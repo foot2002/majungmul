@@ -113,7 +113,7 @@ function baseState(){
   return {v:2,example:false,
     profile:{industry:'restaurant',name:'',area:'',hours:'',menu:[],strengths:[],tone:'warm',banned:IND.restaurant.banned.slice(),extra:{},fields:{},sns:emptySns()},setupDone:false,
     stories:[],posts:[],inbox:[],conn:{blog:true,insta:true,shorts:true,threads:true,facebook:false,place:false},
-    pcOn:true,shortsAudited:false,placeStats:[],topics:null,qIndex:0};
+    pcOn:true,shortsAudited:false,placeStats:[],topics:null,qIndex:0,draftFlow:null};
 }
 function exampleState(){
   const s=baseState(); s.example=true;
@@ -156,47 +156,169 @@ async function apiFetch(path,opts){
   let data=null;try{data=await res.json();}catch(_){data=null;}
   return {res,data};
 }
-function persist(){clearTimeout(saveT);saveT=setTimeout(saveState,600);try{localStorage.setItem('gk2-state',JSON.stringify(S));}catch(_){}}
+function persist(immediate){
+  try{localStorage.setItem('gk2-state',JSON.stringify(S));}catch(_){}
+  clearTimeout(saveT);
+  if(immediate) return saveState();
+  saveT=setTimeout(saveState,600);
+}
+function serializeFlow(f){
+  if(!f||f.stage==='done'||f.stage==='gen') return null;
+  if(f.stage==='input'&&!(f.topic||'').trim()&&!(f.mats||[]).length&&!f.photoMat&&!f.drafts) return null;
+  let copy;
+  try{copy=JSON.parse(JSON.stringify(f));}catch(_){return null;}
+  delete copy.photo; // data URL은 자료함 thumb로 복원
+  delete copy.busy;
+  delete copy.genMsg;
+  return copy;
+}
+function restoreFlow(raw){
+  if(!raw||typeof raw!=='object') return null;
+  const f=Object.assign(newFlow(''), raw);
+  if(f.stage==='gen') f.stage=f.drafts?'review':'input';
+  if(f.stage==='done') return null;
+  f.busy=null; f.genMsg=null;
+  if(f.photoMat&&M[f.photoMat]) f.photo=M[f.photoMat].thumb||null;
+  else f.photo=null;
+  return f;
+}
+function persistFlow(immediate){
+  S.draftFlow=serializeFlow(UI.flow);
+  return persist(immediate);
+}
+function applyDraftFlowFromState(){
+  if(!S.draftFlow) return;
+  const f=restoreFlow(S.draftFlow);
+  if(f) UI.flow=f;
+  else S.draftFlow=null;
+}
 async function saveState(){
   try{localStorage.setItem('gk2-state',JSON.stringify(S));}catch(_){}
   if(!USE_RDS||!AUTH.user){if(cap.db&&cap.uid){/* reserved */}return;}
   if(saving){pendingSave=true;return;}
   saving=true;
-  try{await apiFetch('/api/shop/state',{method:'PUT',body:JSON.stringify({state:S})});}catch(_){}
+  try{
+    const {res,data}=await apiFetch('/api/shop/state',{method:'PUT',body:JSON.stringify({state:S})});
+    if(!res.ok||!data||!data.ok){
+      console.warn('[saveState]', res.status, data);
+      if(UI.view==='store'||UI.view==='setup'||UI.view==='home'||UI.view==='status'||UI.view==='create') toast((data&&data.error)||'클라우드 저장에 실패했어요');
+    }
+  }catch(_){
+    if(UI.view==='store'||UI.view==='setup'||UI.view==='home'||UI.view==='status'||UI.view==='create') toast('클라우드 저장에 실패했어요');
+  }
   saving=false;if(pendingSave){pendingSave=false;saveState();}
 }
 async function saveMat(m){
+  if(!m||!m.id)return;
   try{const all=JSON.parse(localStorage.getItem('gk2-mats')||'{}');all[m.id]=m;localStorage.setItem('gk2-mats',JSON.stringify(all));}catch(_){}
   if(!USE_RDS||!AUTH.user)return;
   if(matWriting.has(m.id)){matPending.add(m.id);return;}
   matWriting.add(m.id);
-  try{await apiFetch('/api/shop/materials',{method:'PUT',body:JSON.stringify({id:m.id,data:m})});}catch(_){}
+  try{
+    const {res,data}=await apiFetch('/api/shop/materials',{method:'PUT',body:JSON.stringify({id:m.id,data:m})});
+    if(!res.ok||!data||!data.ok){
+      console.warn('[saveMat]', m.id, res.status, data);
+      if(UI.view==='library') toast((data&&data.error)||'자료 클라우드 저장에 실패했어요');
+    }
+  }catch(_){
+    if(UI.view==='library') toast('자료 클라우드 저장에 실패했어요');
+  }
   matWriting.delete(m.id);
   if(matPending.has(m.id)){matPending.delete(m.id);if(M[m.id])saveMat(M[m.id]);}
 }
 async function deleteMat(id){
   delete M[id];
   try{const all=JSON.parse(localStorage.getItem('gk2-mats')||'{}');delete all[id];localStorage.setItem('gk2-mats',JSON.stringify(all));}catch(_){}
-  if(USE_RDS&&AUTH.user){try{await apiFetch('/api/shop/materials?id='+encodeURIComponent(id),{method:'DELETE'});}catch(_){}}
+  if(!(USE_RDS&&AUTH.user))return;
+  try{
+    const {res,data}=await apiFetch('/api/shop/materials?id='+encodeURIComponent(id),{method:'DELETE'});
+    if(!res.ok||!data||!data.ok){
+      console.warn('[deleteMat]', id, res.status, data);
+      if(UI.view==='library') toast((data&&data.error)||'자료 클라우드 삭제에 실패했어요');
+    }
+  }catch(_){
+    if(UI.view==='library') toast('자료 클라우드 삭제에 실패했어요');
+  }
+}
+function normalizeMats(raw){
+  const out={};
+  if(!raw||typeof raw!=='object')return out;
+  Object.keys(raw).forEach(id=>{
+    let d=raw[id];
+    if(typeof d==='string'){try{d=JSON.parse(d);}catch(_){d=null;}}
+    if(d&&typeof d==='object'&&!Array.isArray(d)) out[id]=d;
+  });
+  return out;
+}
+async function syncLocalMatsToCloud(){
+  if(!USE_RDS||!AUTH.user)return;
+  const list=Object.values(M).filter(m=>m&&m.id&&!m.example);
+  for(const m of list){await saveMat(m);}
 }
 async function loadCloudData(){
   if(!USE_RDS||!AUTH.user)return;
+  const localState=JSON.parse(JSON.stringify(S));
+  const localMats={...M};
   try{
     const st=await apiFetch('/api/shop/state');
-    if(st.data&&st.data.ok&&st.data.state&&st.data.state.profile){S=Object.assign(baseState(),st.data.state);fixState();}
+    let state=st.data&&st.data.ok?st.data.state:null;
+    if(typeof state==='string'){try{state=JSON.parse(state);}catch(_){state=null;}}
+    if(state&&state.profile){
+      S=Object.assign(baseState(),state);fixState();
+      // 오늘 화면 핵심: stories/topics/qIndex/posts/inbox — 클라우드가 비어 있고 로컬에만 있으면 올려요
+      const cloudEmptyToday=!((state.stories&&state.stories.length)||(state.posts&&state.posts.length)||state.topics||state.qIndex||state.draftFlow||(state.placeStats&&state.placeStats.length));
+      const localHasToday=!localState.example&&((localState.stories&&localState.stories.length)||(localState.posts&&localState.posts.length)||localState.topics||localState.qIndex||localState.draftFlow||(localState.placeStats&&localState.placeStats.length));
+      if(cloudEmptyToday&&localHasToday){
+        if(localState.stories&&localState.stories.length) S.stories=localState.stories;
+        if(localState.posts&&localState.posts.length) S.posts=localState.posts;
+        if(localState.topics) S.topics=localState.topics;
+        if(localState.qIndex) S.qIndex=localState.qIndex;
+        if(localState.inbox&&localState.inbox.length) S.inbox=localState.inbox;
+        if(localState.draftFlow) S.draftFlow=localState.draftFlow;
+        if(localState.placeStats&&localState.placeStats.length) S.placeStats=localState.placeStats;
+        if(typeof localState.pcOn==='boolean') S.pcOn=localState.pcOn;
+        if(typeof localState.shortsAudited==='boolean') S.shortsAudited=localState.shortsAudited;
+        await saveState();
+      }
+    }else if(!localState.example&&localState.setupDone){
+      S=localState; fixState();
+      await saveState();
+    }
   }catch(_){}
   try{
     const mats=await apiFetch('/api/shop/materials');
-    if(mats.data&&mats.data.ok&&mats.data.materials){M=mats.data.materials;}
+    if(mats.data&&mats.data.ok&&mats.data.materials){
+      const cloud=normalizeMats(mats.data.materials);
+      if(Object.keys(cloud).length){M=cloud;try{localStorage.setItem('gk2-mats',JSON.stringify(M));}catch(_){}}
+      else{
+        M=localMats;
+        await syncLocalMatsToCloud();
+      }
+    }
   }catch(_){}
+  applyDraftFlowFromState();
 }
+let DB_STATUS='unknown'; // ok | down | missing | unknown
 async function probeRdsAuth(){
+  DB_STATUS='unknown'; USE_RDS=false;
   try{
-    const {res,data}=await apiFetch('/api/auth/me');
-    USE_RDS=!!(data&&data.db);
+    const health=await apiFetch('/api/health/db');
+    if(health.res.ok&&health.data&&health.data.ok){DB_STATUS='ok'; USE_RDS=true;}
+    else if(health.res.status===503){DB_STATUS='missing';}
+    else {DB_STATUS='down';}
+  }catch(_){DB_STATUS='down';}
+  try{
+    const {data}=await apiFetch('/api/auth/me');
+    if(data&&data.db){USE_RDS=true; if(DB_STATUS!=='ok') DB_STATUS='ok';}
     if(data&&data.ok&&data.user){AUTH.user={email:data.user.email,name:data.user.name||''};try{localStorage.setItem(SESSION_KEY,JSON.stringify(AUTH.user));}catch(_){}}
-    return USE_RDS;
-  }catch(_){USE_RDS=false;return false;}
+  }catch(_){}
+  return USE_RDS;
+}
+function dbStatusLabel(){
+  if(DB_STATUS==='ok'||USE_RDS) return '계정이 RDS에 저장돼요.';
+  if(DB_STATUS==='missing') return '서버에 DATABASE_URL이 없어요.';
+  if(DB_STATUS==='down') return '서버 DB에 연결되지 않았어요. 로컬이면 SSH 터널을 켜 주세요.';
+  return '서버 DB 연결을 확인하는 중이에요.';
 }
 
 /* =========================================================
@@ -650,7 +772,7 @@ function validEmail(e){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e||'').tr
 async function afterAuth(){
   UI.authErr=''; S.seenLanding=true;
   if(USE_RDS) await loadCloudData();
-  persist();
+  persist(true);
   if(S.setupDone&&!S.example) UI.view='home';
   else{ UI.indPicked=false; UI.setupStep=1; UI.view='setup'; }
   render(); window.scrollTo(0,0);
@@ -663,7 +785,7 @@ function viewAuthShell(title,sub,body,footer){
       <div class="stack" style="gap:6px"><h1>${title}</h1><p class="muted">${sub}</p></div>
       <div class="card stack">${body}</div>
       ${footer||''}
-      <p class="xs muted" style="text-align:center">${USE_RDS?'계정이 RDS에 저장돼요.':'서버 DB 연결 전 · 이 브라우저에만 저장돼요.'}</p>
+      <p class="xs muted" style="text-align:center">${esc(dbStatusLabel())}</p>
     </div></div>`;
 }
 function viewLogin(){
@@ -714,6 +836,7 @@ function viewHome(){
   const mats=Object.values(M),photos=mats.filter(m=>m.thumb&&!m.archived&&m.rep).length,ug=unusedGood().length,pend=mats.filter(m=>m.status==='pending').length;
   const lastPost=S.posts[S.posts.length-1];const reward=lastPost&&lastPost.mats&&lastPost.mats.length?`지난 글 ‘${lastPost.topic}’에 자료 ${lastPost.mats.length}개를 썼어요.`:'';
   return `
+  <p class="xs muted" style="margin:0 0 8px">${USE_RDS&&AUTH.user?'로그인 계정 기준으로 오늘의 질문·주제·올린 글이 RDS에 저장돼요.':DB_STATUS==='ok'?'로그인하면 오늘 화면 내용이 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.'}</p>
   ${S.example?`<div class="banner info"><span>지금은 <b>예시 매장(온기카페)</b>이에요. 그대로 눌러보셔도 되고, 내 가게로 바꿔도 돼요.</span><button class="btn sm" data-act="reset">내 가게로 시작</button></div>`:''}
   ${UI.sampleOff?`<div class="banner warn"><span>Claude 연결이 허용되지 않아 기본 문구로 만들어요. 자료 자동 정리도 멈춰 있어요.</span></div>`:''}
   ${!S.example&&reqStatus().missing.length?`<div class="banner warn"><span>필수 정보 <b>${reqStatus().missing.length}개</b>가 비어 있어요. 채워야 우리 가게에 맞는 글이 나와요.</span><button class="btn sm" data-act="openSetup">2분 만에 채우기</button></div>`:''}
@@ -774,7 +897,8 @@ function viewLibrary(){
   const groupCount=g=>g?all.filter(x=>x.group===g).length:1;
   const counts={};all.filter(m=>!m.archived&&m.rep).forEach(m=>counts[m.kind]=(counts[m.kind]||0)+1);
   return `
-  <div class="row between"><div class="stack" style="gap:4px"><h1>자료함</h1><p class="muted">계속 올리셔도 돼요. 정리는 알아서 하고, 글마다 맞는 것만 골라 써요.</p></div>
+  <div class="row between"><div class="stack" style="gap:4px"><h1>자료함</h1><p class="muted">계속 올리셔도 돼요. 정리는 알아서 하고, 글마다 맞는 것만 골라 써요.</p>
+    <p class="xs muted">${USE_RDS&&AUTH.user?'로그인 계정 기준으로 자료가 RDS에 자동 저장돼요.':DB_STATUS==='ok'?'로그인하면 자료가 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.'}</p></div>
     <div class="row"><button class="btn primary" data-act="upload">${ic('box',18)}사진·파일 올리기</button><button class="btn" data-act="textMat">${ic('text',18)}글 붙여넣기</button></div></div>
   <div class="card stack" style="padding:14px"><b>무엇을 올리면 좋나요?</b><div class="grid3"><span class="small"><b>사진</b> · 메뉴, 매장 안팎, 만드는 과정, 사람(동의받은 경우)<br><span class="muted xs">JPG·PNG 등 · 여러 장 한 번에</span></span><span class="small"><b>파일</b> · 메뉴판·전단지·가격표·안내문<br><span class="muted xs">PDF(앞 5쪽), Word(docx), Excel(xlsx), 텍스트</span></span><span class="small"><b>글</b> · 손님 후기, 예전에 쓴 블로그 글, 공지 문구<br><span class="muted xs">복사해서 붙여넣기</span></span></div><span class="xs muted">한글(hwp)·파워포인트는 아직 못 읽어요. PDF로 저장하거나 사진으로 찍어 올려주세요. 파일 속 가격·이벤트는 ‘확인할 것’으로 물어본 뒤에만 써요.</span></div>
   <div class="banner info"><span><b>이렇게 정리해요</b> · 비슷한 사진은 묶어 잘 나온 한 장만 써요 · 가격·이벤트가 보이면 ‘확인할 것’으로 물어봐요 · 얼굴이 보이면 동의 전까지 안 써요 · 3개월 안 쓴 자료와 끝난 이벤트는 보관함으로 옮겨요</span></div>
@@ -854,7 +978,8 @@ function viewStore(){
   const p=S.profile,T=IND[p.industry],r=reqStatus();
   const extra=T.extra||[];const filled=extra.filter(([k])=>p.extra&&p.extra[k]).length;
   return `
-  <div class="row between"><div class="stack" style="gap:4px"><h1>우리 가게</h1><p class="muted">AI는 여기 정보와 자료함으로만 글을 써요. 가격·영업시간이 이 값과 다르면 앱이 고쳐요.</p></div><span class="chip ${r.missing.length?'warn':'good'}" style="font-size:13px;padding:6px 12px">필수 ${r.done}/${r.total}</span></div>
+  <div class="row between"><div class="stack" style="gap:4px"><h1>우리 가게</h1><p class="muted">AI는 여기 정보와 자료함으로만 글을 써요. 가격·영업시간이 이 값과 다르면 앱이 고쳐요.</p>
+    <p class="xs muted">${USE_RDS&&AUTH.user?'로그인 계정 기준으로 RDS에 자동 저장돼요.':DB_STATUS==='ok'?'로그인하면 가게 정보가 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.'}</p></div><span class="chip ${r.missing.length?'warn':'good'}" style="font-size:13px;padding:6px 12px">필수 ${r.done}/${r.total}</span></div>
   ${r.missing.length?`<div class="banner warn"><span>비어 있는 필수 정보: <b>${r.missing.map(x=>x.label).join(', ')}</b></span><button class="btn sm" data-act="openSetup">하나씩 채우기</button></div>`:''}
   <div class="grid2">
     <section class="card stack"><h2>기본 정보</h2>
@@ -918,10 +1043,11 @@ function newFlow(topic,matIds,kind){
 }
 function viewCreate(){
   const f=UI.flow||(UI.flow=newFlow(''));
-  if(f.stage==='input')return createInput(f);
-  if(f.stage==='gen')return `<div class="card stack" style="align-items:center;padding:44px 18px;text-align:center"><div class="spinner"></div><h2>${esc(f.genMsg||'채널별로 글을 쓰고 있어요')}</h2><p class="muted small">자료 ${f.mats.length}개와 가게 이야기 ${S.stories.length}개를 넣어 6개 채널 글을 따로 써요. 보통 20~40초 걸려요.</p>${usedStrip(f,false)}</div>`;
-  if(f.stage==='review')return createReview(f);
-  if(f.stage==='done')return createDone(f);
+  const rdsHint=`<p class="xs muted" style="margin:0 0 8px">${USE_RDS&&AUTH.user?'작성 중인 초안과 승인한 글이 RDS에 저장돼요.':DB_STATUS==='ok'?'로그인하면 새 글 초안·기록이 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.'}</p>`;
+  if(f.stage==='input')return rdsHint+createInput(f);
+  if(f.stage==='gen')return rdsHint+`<div class="card stack" style="align-items:center;padding:44px 18px;text-align:center"><div class="spinner"></div><h2>${esc(f.genMsg||'채널별로 글을 쓰고 있어요')}</h2><p class="muted small">자료 ${f.mats.length}개와 가게 이야기 ${S.stories.length}개를 넣어 6개 채널 글을 따로 써요. 보통 20~40초 걸려요.</p>${usedStrip(f,false)}</div>`;
+  if(f.stage==='review')return rdsHint+createReview(f);
+  if(f.stage==='done')return rdsHint+createDone(f);
   return '';
 }
 function usedStrip(f,editable){
@@ -1117,7 +1243,8 @@ function viewStatus(){
   const mats=Object.values(M).filter(m=>m.rep&&!m.archived),usedN=mats.filter(m=>m.used).length;
   const ls=S.placeStats.slice(-4).reverse();
   const stCls=s=>({done:'var(--good)',sched:'var(--info)',wait:'#E0A100',manual:'var(--accent)'})[s.state]||'var(--line)';
-  return `<div class="row between"><div class="stack" style="gap:4px"><h1>현황</h1><p class="muted">올린 글과 아직 남은 일을 한눈에 봐요.${S.example?' 지금은 예시 기록이에요.':''}</p></div><button class="btn primary" data-act="nav" data-v="create">${ic('plus',16)}새 글</button></div>
+  return `<div class="row between"><div class="stack" style="gap:4px"><h1>현황</h1><p class="muted">올린 글과 아직 남은 일을 한눈에 봐요.${S.example?' 지금은 예시 기록이에요.':''}</p>
+    <p class="xs muted">${USE_RDS&&AUTH.user?'올린 글·할 일·플레이스 기록이 RDS에 저장돼요.':DB_STATUS==='ok'?'로그인하면 현황이 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.'}</p></div><button class="btn primary" data-act="nav" data-v="create">${ic('plus',16)}새 글</button></div>
   ${pa.length?`<section class="card stack" style="border:2px solid var(--accent)"><h2>지금 할 일 ${pa.length}개</h2>${pa.map((x,i)=>`<div class="list-row" style="flex-wrap:wrap">${chMark(CHMAP[x.c])}<span style="flex:1;min-width:180px">${esc(x.text)}</span><div class="row">${x.acts.map(([act,label,cls])=>act.startsWith('nav:')?`<button class="btn sm ${cls}" data-act="nav" data-v="${act.slice(4)}">${label}</button>`:`<button class="btn sm ${cls}" data-act="${act}" data-p="${x.p.id}" data-c="${x.c}">${label}</button>`).join('')}</div></div>`).join('')}</section>`
     :`<div class="banner good"><span>${ic('check',16)} 지금 처리할 일은 없어요.</span></div>`}
   <section class="card stack">
@@ -1383,9 +1510,9 @@ document.addEventListener('input',e=>{
   if(el.dataset.field){const k=el.dataset.field;S.profile[k]=el.value;if(k==='industry'){S.profile.banned=Array.from(new Set(IND[el.value].banned.concat((S.profile.banned||[]).filter(b=>!Object.values(IND).some(t=>t.banned.includes(b))))));S.topics=null;render();}S.example=false;persist();return;}
   if(el.dataset.extra){S.profile.extra=S.profile.extra||{};S.profile.extra[el.dataset.extra]=el.value;persist();return;}
   if(el.dataset.sns){S.profile.sns=S.profile.sns||emptySns();S.profile.sns[el.dataset.sns]=el.value;S.example=false;persist();return;}
-  if(el.dataset.draft&&UI.flow){const f=UI.flow;f.drafts[f.tab][el.dataset.draft]=el.value;clearTimeout(UI.rvT);UI.rvT=setTimeout(()=>{const pos=el.selectionStart,id=el.id;render();const n=document.getElementById(id);if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(_){}}},700);return;}
-  if(el.id==='fWhyD'&&UI.flow){UI.flow.whyDetail=el.value;return;}
-  if(el.dataset.pq!=null&&UI.flow){UI.flow.answers=UI.flow.answers||{};UI.flow.answers[el.dataset.pq]=el.value;return;}
+  if(el.dataset.draft&&UI.flow){const f=UI.flow;f.drafts[f.tab][el.dataset.draft]=el.value;clearTimeout(UI.rvT);UI.rvT=setTimeout(()=>{persistFlow();const pos=el.selectionStart,id=el.id;render();const n=document.getElementById(id);if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(_){}}},700);return;}
+  if(el.id==='fWhyD'&&UI.flow){UI.flow.whyDetail=el.value;persistFlow();return;}
+  if(el.dataset.pq!=null&&UI.flow){UI.flow.answers=UI.flow.answers||{};UI.flow.answers[el.dataset.pq]=el.value;persistFlow();return;}
   if(el.id==='fTopic'||el.id==='fNote'){syncInputs();const b=document.querySelector('[data-act="generate"]');if(b&&el.id==='fTopic'){const ok=!!el.value.trim();b.disabled=!ok;b.textContent=ok?'채널별 초안 만들기':'주제를 먼저 적어주세요';}}
 });
 document.addEventListener('change',e=>{
@@ -1404,24 +1531,22 @@ document.addEventListener('click',async e=>{
   if(b.tagName==='INPUT')return;
   const a=b.dataset.act,v=b.dataset.v;syncInputs();
   switch(a){
-    case 'nav': if(v==='create'&&(!UI.flow||UI.flow.stage==='done'))UI.flow=newFlow(''); UI.view=v; UI.modal=null; UI.authErr=''; render(); window.scrollTo(0,0); break;
+    case 'nav': if(v==='create'&&(!UI.flow||UI.flow.stage==='done')){UI.flow=newFlow(''); S.draftFlow=null; persist();} UI.view=v; UI.modal=null; UI.authErr=''; render(); window.scrollTo(0,0); break;
     case 'doLogin': {
       const email=((($('#authEmail')||{}).value)||'').trim().toLowerCase();
       const pass=((($('#authPass')||{}).value)||'');
       if(!validEmail(email)){UI.authErr='이메일 형식을 확인해 주세요';render();break;}
       if(!pass){UI.authErr='비밀번호를 입력해 주세요';render();break;}
       b.disabled=true;
-      if(USE_RDS){
-        try{
-          const {res,data}=await apiFetch('/api/auth/login',{method:'POST',body:JSON.stringify({email,password:pass})});
-          if(!res.ok||!data||!data.ok){UI.authErr=(data&&data.error)||'로그인에 실패했어요';b.disabled=false;render();break;}
-          saveSession({email:data.user.email,name:data.user.name||''}); toast(`${data.user.name||'사장님'}, 환영해요`); await afterAuth(); break;
-        }catch(_){UI.authErr='서버에 연결하지 못했어요';b.disabled=false;render();break;}
-      }
-      const hash=await hashPass(pass);
-      const acc=loadAccounts().find(a=>a.email===email&&a.pass===hash);
-      if(!acc){UI.authErr='이메일 또는 비밀번호가 맞지 않아요';b.disabled=false;render();break;}
-      saveSession({email:acc.email,name:acc.name||''}); toast(`${acc.name||'사장님'}, 환영해요`); await afterAuth(); break;
+      try{
+        const {res,data}=await apiFetch('/api/auth/login',{method:'POST',body:JSON.stringify({email,password:pass})});
+        if(res.status===503){UI.authErr='서버 DB가 아직 연결되지 않았어요';b.disabled=false;render();break;}
+        if(!res.ok||!data||!data.ok){UI.authErr=(data&&data.error)||'로그인에 실패했어요';b.disabled=false;render();break;}
+        USE_RDS=true;
+        saveSession({email:data.user.email,name:data.user.name||''});
+        toast(`${data.user.name||'사장님'}, 환영해요`);
+        await afterAuth(); break;
+      }catch(_){UI.authErr='서버에 연결하지 못했어요';b.disabled=false;render();break;}
     }
     case 'doSignup': {
       const name=((($('#authName')||{}).value)||'').trim();
@@ -1432,24 +1557,19 @@ document.addEventListener('click',async e=>{
       if(pass.length<8){UI.authErr='비밀번호는 8자 이상으로 해주세요';render();break;}
       if(pass!==pass2){UI.authErr='비밀번호 확인이 같지 않아요';render();break;}
       b.disabled=true;
-      if(USE_RDS){
-        try{
-          const {res,data}=await apiFetch('/api/auth/signup',{method:'POST',body:JSON.stringify({email,password:pass,name})});
-          if(!res.ok||!data||!data.ok){UI.authErr=(data&&data.error)||'가입에 실패했어요';b.disabled=false;render();break;}
-          saveSession({email:data.user.email,name:data.user.name||''}); toast('가입했어요. 가게 정보를 채워볼까요?'); await afterAuth(); break;
-        }catch(_){UI.authErr='서버에 연결하지 못했어요';b.disabled=false;render();break;}
-      }
-      const list=loadAccounts();
-      if(list.some(a=>a.email===email)){UI.authErr='이미 가입된 이메일이에요. 로그인해 주세요';b.disabled=false;render();break;}
-      const hash=await hashPass(pass);
-      list.push({email,pass:hash,name,at:Date.now()});
-      saveAccounts(list);
-      saveSession({email,name});
-      toast('가입했어요. 가게 정보를 채워볼까요?');
-      await afterAuth(); break;
+      try{
+        const {res,data}=await apiFetch('/api/auth/signup',{method:'POST',body:JSON.stringify({email,password:pass,name})});
+        if(res.status===503){UI.authErr='서버 DB가 아직 연결되지 않았어요';b.disabled=false;render();break;}
+        if(!res.ok||!data||!data.ok){UI.authErr=(data&&data.error)||'가입에 실패했어요';b.disabled=false;render();break;}
+        USE_RDS=true;
+        saveSession({email:data.user.email,name:data.user.name||''});
+        toast('가입했어요. 가게 정보를 채워볼까요?');
+        await afterAuth(); break;
+      }catch(_){UI.authErr='서버에 연결하지 못했어요';b.disabled=false;render();break;}
     }
     case 'logout': {
-      if(USE_RDS){try{await apiFetch('/api/auth/logout',{method:'POST',body:'{}'});}catch(_){}}
+      try{await apiFetch('/api/auth/logout',{method:'POST',body:'{}'});}catch(_){}
+      USE_RDS=false;
       saveSession(null); UI.view='landing'; UI.landingByUser=true; toast('로그아웃했어요'); render(); window.scrollTo(0,0); break;
     }
     case 'reset': if(!UI.resetAsk){UI.resetAsk=true;toast('한 번 더 누르면 예시를 지우고 빈 가게로 시작해요');setTimeout(()=>UI.resetAsk=false,4000);break;} { const ind=S.profile.industry; S=baseState(); UI.indPicked=false; S.profile.industry='restaurant'; S.profile.banned=IND[S.profile.industry].banned.slice(); Object.keys(M).filter(id=>M[id].example).forEach(id=>deleteMat(id)); UI.resetAsk=false; UI.setupStep=1; persist(); UI.view='setup'; render(); window.scrollTo(0,0); } break;
@@ -1458,7 +1578,7 @@ document.addEventListener('click',async e=>{
     case 'inboxAll': UI.inboxOpen=true; render(); break;
     case 'inYes': case 'inNo': resolveInbox(b.dataset.i,a==='inYes'); break;
     case 'nextQ': S.qIndex=(S.qIndex||0)+1; UI.qAsk=null; UI.qDraft=''; persist(); render(); setTimeout(()=>{const el=$('#qAsk');el&&el.focus();},0); break;
-    case 'saveQ': { const q=((($('#qAsk')||{}).value)||activeQuestion()).trim(); const t=((UI.qDraft||($('#qAns')||{}).value)||'').trim(); if(!q){toast('질문을 적어주세요'); const qe=$('#qAsk'); qe&&qe.focus(); break;} if(!t){toast('답을 먼저 적어주세요'); const ae=$('#qAns'); ae&&ae.focus(); break;} S.stories.push({q,a:t,at:Date.now()}); S.qIndex=(S.qIndex||0)+1; UI.qAsk=null; UI.qDraft=''; S.example=false; persist(); render(); toast('가게 이야기에 저장했어요. 다음 글부터 들어가요'); break; }
+    case 'saveQ': { const q=((($('#qAsk')||{}).value)||activeQuestion()).trim(); const t=((UI.qDraft||($('#qAns')||{}).value)||'').trim(); if(!q){toast('질문을 적어주세요'); const qe=$('#qAsk'); qe&&qe.focus(); break;} if(!t){toast('답을 먼저 적어주세요'); const ae=$('#qAns'); ae&&ae.focus(); break;} S.stories.push({q,a:t,at:Date.now()}); S.qIndex=(S.qIndex||0)+1; UI.qAsk=null; UI.qDraft=''; S.example=false; await persist(true); render(); toast(USE_RDS&&AUTH.user?'가게 이야기에 저장했어요. RDS에도 반영돼요':'가게 이야기에 저장했어요. 다음 글부터 들어가요'); break; }
     case 'dict': toggleDict(b.dataset.t); break;
     case 'upload': UI.uploadForPost=false; $('#fileLib').click(); break;
     case 'uploadForPost': UI.uploadForPost=true; $('#fileLib').click(); break;
@@ -1470,11 +1590,11 @@ document.addEventListener('click',async e=>{
     case 'openSetup': { const r=reqStatus(); const p=S.profile; UI.setupStep=!p.name||!p.area||!p.hours?2:r.missing.some(x=>x.label==='차별점')&&r.missing.length===1?4:3; UI.view='setup'; render(); window.scrollTo(0,0); break; }
     case 'setInd': UI.indPicked=true; S.profile.industry=v; S.profile.banned=Array.from(new Set(IND[v].banned.concat((S.profile.banned||[]).filter(b=>!Object.values(IND).some(t=>t.banned.includes(b)))))); S.topics=null; S.example=false; persist(); render(); break;
     case 'setupStep': UI.setupStep=Number(v); render(); window.scrollTo(0,0); break;
-    case 'setupDone': S.setupDone=true; S.example=false; persist(); UI.view='home'; render(); window.scrollTo(0,0); toast('준비 끝! 오늘 찍은 사진이나 추천 주제로 첫 글을 만들어 보세요'); break;
+    case 'setupDone': S.setupDone=true; S.example=false; persist(true); UI.view='home'; render(); window.scrollTo(0,0); toast(USE_RDS&&AUTH.user?'준비 끝! 가게 정보를 RDS에 저장했어요':'준비 끝! 오늘 찍은 사진이나 추천 주제로 첫 글을 만들어 보세요'); break;
     case 'fieldChip': { const k=b.dataset.k; const r=IND[S.profile.industry].req.find(x=>x.k===k); S.profile.fields=S.profile.fields||{}; if(r.type==='one'){S.profile.fields[k]=S.profile.fields[k]===v?'':v;} else {const a=S.profile.fields[k]||[]; S.profile.fields[k]=a.includes(v)?a.filter(x=>x!==v):a.concat([v]);} S.example=false; persist(); render(); break; }
     case 'strEx': { const el=$('#strNew'); if(el){el.value=v; el.focus(); toast('우리 가게에 맞게 고친 뒤 [추가]를 누르세요');} break; }
-    case 'tglAud': { const f=UI.flow; f.aud=f.aud||[]; f.aud=f.aud.includes(v)?f.aud.filter(x=>x!==v):f.aud.concat([v]); S.lastAud=f.aud.slice(); persist(); render(); break; }
-    case 'tglWhy': { const f=UI.flow; f.why=f.why||[]; f.why=f.why.includes(v)?f.why.filter(x=>x!==v):f.why.concat([v]); render(); break; }
+    case 'tglAud': { const f=UI.flow; f.aud=f.aud||[]; f.aud=f.aud.includes(v)?f.aud.filter(x=>x!==v):f.aud.concat([v]); S.lastAud=f.aud.slice(); persistFlow(); render(); break; }
+    case 'tglWhy': { const f=UI.flow; f.why=f.why||[]; f.why=f.why.includes(v)?f.why.filter(x=>x!==v):f.why.concat([v]); persistFlow(); render(); break; }
     case 'ackPhoto': UI.flow.photoAck=true; render(); break;
     case 'hideGuide': S.guideHidden=true; persist(); render(); break;
     case 'showGuide': S.guideHidden=false; persist(); render(); break;
@@ -1484,22 +1604,22 @@ document.addEventListener('click',async e=>{
     case 'filter': UI.filter=v; render(); break;
     case 'editMat': { const m=M[v]; if(!m||m.status==='pending')break; UI.editId=v; UI.editMenus=(m.menu||[]).slice(); UI.editDraft=null; UI.modal='editMat'; render(); setTimeout(()=>{const el=$('#emSummary');el&&el.focus();},0); break; }
     case 'editMatMenu': { const a=UI.editMenus||[]; UI.editMenus=a.includes(v)?a.filter(x=>x!==v):a.concat([v]); UI.editDraft=snapEditDraft(); render(); break; }
-    case 'saveEditMat': { const m=M[UI.editId]; if(!m)break; const kind=($('#emKind')||{}).value||m.kind; const summary=((($('#emSummary')||{}).value)||'').trim(); if(!summary){toast('설명을 적어주세요');break;} const body=((($('#emText')||{}).value)||'').trim(); if(editMatNeedsText(kind)&&!body){toast(`${kind} 내용을 적어주세요`); const t=$('#emText'); t&&t.focus(); break;} m.kind=KINDS.includes(kind)?kind:(m.kind||'메뉴'); m.summary=summary.slice(0,80); m.tags=(((($('#emTags')||{}).value)||'').split(/[,，、]/).map(s=>s.trim()).filter(Boolean).slice(0,6)); m.menu=(UI.editMenus||[]).filter(n=>S.profile.menu.some(x=>x.name===n)); const ends=(($('#emEnds')||{}).value)||''; m.ends=ends||null; if(editMatNeedsText(kind))m.text=body.slice(0,3000); else if($('#emText'))m.text=($('#emText').value||'').slice(0,3000); if(m.status==='manual'||m.status==='error')m.status='ready'; saveMat(m); UI.modal=null; UI.editId=null; UI.editMenus=null; UI.editDraft=null; render(); toast('자료를 수정했어요'); break; }
+    case 'saveEditMat': { const m=M[UI.editId]; if(!m)break; const kind=($('#emKind')||{}).value||m.kind; const summary=((($('#emSummary')||{}).value)||'').trim(); if(!summary){toast('설명을 적어주세요');break;} const body=((($('#emText')||{}).value)||'').trim(); if(editMatNeedsText(kind)&&!body){toast(`${kind} 내용을 적어주세요`); const t=$('#emText'); t&&t.focus(); break;} m.kind=KINDS.includes(kind)?kind:(m.kind||'메뉴'); m.summary=summary.slice(0,80); m.tags=(((($('#emTags')||{}).value)||'').split(/[,，、]/).map(s=>s.trim()).filter(Boolean).slice(0,6)); m.menu=(UI.editMenus||[]).filter(n=>S.profile.menu.some(x=>x.name===n)); const ends=(($('#emEnds')||{}).value)||''; m.ends=ends||null; if(editMatNeedsText(kind))m.text=body.slice(0,3000); else if($('#emText'))m.text=($('#emText').value||'').slice(0,3000); if(m.status==='manual'||m.status==='error')m.status='ready'; await saveMat(m); UI.modal=null; UI.editId=null; UI.editMenus=null; UI.editDraft=null; render(); toast(USE_RDS&&AUTH.user?'자료를 수정했어요. RDS에도 반영돼요':'자료를 수정했어요'); break; }
     case 'pin': { const m=M[v]; m.pinned=!m.pinned; if(m.pinned)m.excluded=false; saveMat(m); render(); toast(m.pinned?'이 자료를 먼저 골라요':'고정을 풀었어요'); break; }
     case 'excl': { const m=M[v]; m.excluded=!m.excluded; if(m.excluded)m.pinned=false; saveMat(m); render(); break; }
     case 'unarchive': { const m=M[v]; m.archived=false; m.lastUsed=Date.now(); if(m.ends&&new Date(m.ends).getTime()<Date.now())m.ends=null; saveMat(m); render(); break; }
-    case 'delMat': if(UI.delAsk!==v){UI.delAsk=v;toast('한 번 더 누르면 지워요');setTimeout(()=>UI.delAsk=null,3000);break;} await deleteMat(v); UI.delAsk=null; render(); break;
+    case 'delMat': if(UI.delAsk!==v){UI.delAsk=v;toast('한 번 더 누르면 지워요');setTimeout(()=>UI.delAsk=null,3000);break;} await deleteMat(v); UI.delAsk=null; render(); toast(USE_RDS&&AUTH.user?'자료를 지웠어요. RDS에서도 삭제돼요':'자료를 지웠어요'); break;
     case 'tone': S.profile.tone=v; persist(); render(); break;
-    case 'addMenu': { const n=$('#mName').value.trim(),pr=Number(($('#mPrice').value||'').replace(/[^\d]/g,'')); if(!n||!pr){toast('메뉴 이름과 가격을 모두 적어주세요');break;} S.profile.menu.push({name:n,price:pr}); S.example=false; persist(); render(); break; }
+    case 'addMenu': { const n=$('#mName').value.trim(),pr=Number(($('#mPrice').value||'').replace(/[^\d]/g,'')); if(!n||!pr){toast('메뉴 이름과 가격을 모두 적어주세요');break;} S.profile.menu.push({name:n,price:pr}); S.example=false; persist(true); render(); break; }
     case 'delMenu': S.profile.menu.splice(Number(b.dataset.i),1); persist(); render(); break;
     case 'menuPhoto': if(!cap.sample){toast('Claude 연결이 있어야 메뉴판을 읽어요. 직접 입력해 주세요');break;} $('#fileMenu').click(); break;
     case 'menuApply': UI.menuReview.filter(m=>m.ok&&m.price).forEach(m=>{const cur=S.profile.menu.find(x=>x.name===m.name);if(cur)cur.price=m.price;else S.profile.menu.push({name:m.name,price:m.price});}); UI.menuReview=null; persist(); render(); toast('체크한 메뉴를 넣었어요'); break;
     case 'menuCancel': UI.menuReview=null; render(); break;
     case 'editStr': UI.storeEdit={i:Number(b.dataset.i)}; render(); { const se=$('#strEdit'); if(se)se.focus(); } break;
     case 'cancelEdit': UI.storeEdit=null; render(); break;
-    case 'saveStr': { const t=$('#strEdit').value.trim(); if(t){S.profile.strengths[Number(b.dataset.i)]=t;persist();} UI.storeEdit=null; render(); toast('저장했어요. 다음 글부터 반영돼요'); break; }
-    case 'delStr': S.profile.strengths.splice(Number(b.dataset.i),1); persist(); render(); break;
-    case 'addStr': { const t=$('#strNew').value.trim(); if(!t)break; S.profile.strengths.push(t); persist(); render(); break; }
+    case 'saveStr': { const t=$('#strEdit').value.trim(); if(t){S.profile.strengths[Number(b.dataset.i)]=t;persist(true);} UI.storeEdit=null; render(); toast(USE_RDS&&AUTH.user?'저장했어요. RDS에도 반영돼요':'저장했어요. 다음 글부터 반영돼요'); break; }
+    case 'delStr': S.profile.strengths.splice(Number(b.dataset.i),1); persist(true); render(); break;
+    case 'addStr': { const t=$('#strNew').value.trim(); if(!t)break; S.profile.strengths.push(t); persist(true); render(); break; }
     case 'delBan': S.profile.banned.splice(Number(b.dataset.i),1); persist(); render(); break;
     case 'addBan': { const t=$('#banNew').value.trim(); if(!t)break; S.profile.banned.push(t); persist(); render(); break; }
     case 'delStory': S.stories.splice(Number(b.dataset.i),1); persist(); render(); break;
@@ -1510,8 +1630,8 @@ document.addEventListener('click',async e=>{
     case 'pickPhotoOnly': { UI.modal=null; setPhotoFromMats(UI.flow); render(); break; }
     case 'unuse': { const f=UI.flow; f.mats=f.mats.filter(x=>x!==v); setPhotoFromMats(f); render(); break; }
     case 'generate': await doGenerate(); break;
-    case 'backInput': UI.flow.stage='input'; render(); break;
-    case 'tab': UI.flow.tab=v; render(); break;
+    case 'backInput': UI.flow.stage='input'; persistFlow(); render(); break;
+    case 'tab': UI.flow.tab=v; persistFlow(); render(); break;
     case 'toggleSel': toggleSel(v); break;
     case 'rw': await doRewrite({short:'핵심만 남겨 절반 길이로 줄여라',friendly:'더 친근하고 말하듯 바꿔라',detail:'이번 글 자료와 가게 이야기의 구체적인 디테일을 하나 더 넣어라'}[v]); break;
     case 'restore': { const f=UI.flow; f.drafts[f.tab]=JSON.parse(JSON.stringify(f.orig[f.tab])); render(); break; }
@@ -1522,16 +1642,16 @@ document.addEventListener('click',async e=>{
     case 'postTab': UI.postTab=v; render(); break;
     case 'copyPost': { const p=S.posts.find(x=>x.id===UI.postId); const d=p&&v&&p.drafts[v]; if(!d)break; try{await navigator.clipboard.writeText((d.title?d.title+'\n\n':'')+d.body);toast('복사했어요');}catch(_){toast('복사가 막혀 있어요. 글을 길게 눌러 복사해 주세요');} break; }
     case 'reusePost': { const p=S.posts.find(x=>x.id===UI.postId); if(!p)break; UI.modal=null; UI.flow=newFlow(p.topic,(p.mats||[]).filter(id=>M[id])); setPhotoFromMats(UI.flow); UI.view='create'; render(); window.scrollTo(0,0); break; }
-    case 'delPost': if(UI.delPostAsk!==UI.postId){UI.delPostAsk=UI.postId;toast('한 번 더 누르면 기록을 지워요 (채널에 올라간 글은 그대로예요)');setTimeout(()=>UI.delPostAsk=null,3000);break;} S.posts=S.posts.filter(x=>x.id!==UI.postId); UI.modal=null; persist(); render(); break;
+    case 'delPost': if(UI.delPostAsk!==UI.postId){UI.delPostAsk=UI.postId;toast('한 번 더 누르면 기록을 지워요 (채널에 올라간 글은 그대로예요)');setTimeout(()=>UI.delPostAsk=null,3000);break;} S.posts=S.posts.filter(x=>x.id!==UI.postId); UI.modal=null; await persist(true); render(); toast(USE_RDS&&AUTH.user?'기록을 지웠어요. RDS에서도 삭제돼요':'기록을 지웠어요'); break;
     case 'fixReplace': case 'fixDrop': { const f=UI.flow; const t=todos(f).find(x=>x.id===v); if(t){applyFix(f.drafts[t.ch],t.pb,a==='fixReplace'?'replace':'drop'); toast('고쳤어요');} render(); break; }
     case 'dropPhotoCh': { const f=UI.flow; f.selected=f.selected.filter(c=>!CHMAP[c].photo); toast('사진 없이 되는 채널만 남겼어요'); render(); break; }
-    case 'approve': doApprove(); break;
-    case 'newPost': UI.flow=newFlow(''); render(); break;
+    case 'approve': await doApprove(); break;
+    case 'newPost': UI.flow=newFlow(''); S.draftFlow=null; persist(); render(); break;
     case 'copy': { const p=S.posts.find(x=>x.id===b.dataset.p); const d=p&&p.drafts[b.dataset.c==='place'?'blog':b.dataset.c]; if(!d)break; try{await navigator.clipboard.writeText((d.title?d.title+'\n\n':'')+d.body);toast('글을 복사했어요. 앱에 붙여넣고 사진을 넣어주세요');}catch(_){toast('복사가 막혀 있어요. 글을 길게 눌러 복사해 주세요');} break; }
-    case 'retry': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'매장 PC가 올렸어요'};persist();render();toast('매장 PC로 다시 보냈어요 (시연)');} break; }
-    case 'markDone': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'사장님이 올렸어요'};persist();render();} break; }
-    case 'savePs': { const dir=Number(($('#psDir').value||'').replace(/[^\d]/g,'')),call=Number(($('#psCall').value||'').replace(/[^\d]/g,'')); if(!$('#psDir').value&&!$('#psCall').value){toast('숫자를 적어주세요');break;} const d=new Date(); S.placeStats.push({week:(d.getMonth()+1)+'월 '+Math.ceil(d.getDate()/7)+'주',dir,call,posts:weekPosts().length,at:Date.now()}); persist(); render(); toast('기록했어요'); break; }
-    case 'pc': S.pcOn=!S.pcOn; if(S.pcOn){let n=0;S.posts.forEach(p=>{if(p.status.blog&&p.status.blog.state==='wait'){p.status.blog={state:'done',text:'PC가 켜져 올렸어요'};n++;}});if(n)toast(`기다리던 블로그 글 ${n}개를 올렸어요 (시연)`);} persist(); render(); break;
+    case 'retry': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'매장 PC가 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'매장 PC로 다시 보냈어요. RDS에도 반영돼요':'매장 PC로 다시 보냈어요 (시연)');} break; }
+    case 'markDone': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'사장님이 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'완료로 표시했어요. RDS에도 반영돼요':'완료로 표시했어요');} break; }
+    case 'savePs': { const dir=Number(($('#psDir').value||'').replace(/[^\d]/g,'')),call=Number(($('#psCall').value||'').replace(/[^\d]/g,'')); if(!$('#psDir').value&&!$('#psCall').value){toast('숫자를 적어주세요');break;} const d=new Date(); S.placeStats.push({week:(d.getMonth()+1)+'월 '+Math.ceil(d.getDate()/7)+'주',dir,call,posts:weekPosts().length,at:Date.now()}); await persist(true); render(); toast(USE_RDS&&AUTH.user?'플레이스 기록을 저장했어요. RDS에도 반영돼요':'기록했어요'); break; }
+    case 'pc': { S.pcOn=!S.pcOn; let n=0; if(S.pcOn){S.posts.forEach(p=>{if(p.status.blog&&p.status.blog.state==='wait'){p.status.blog={state:'done',text:'PC가 켜져 올렸어요'};n++;}});} await persist(true); render(); if(n)toast(USE_RDS&&AUTH.user?`기다리던 블로그 글 ${n}개를 올렸어요. RDS에도 반영돼요`:`기다리던 블로그 글 ${n}개를 올렸어요 (시연)`); else toast(USE_RDS&&AUTH.user?(S.pcOn?'PC 켜짐 · RDS에 저장돼요':'PC 꺼짐 · RDS에 저장돼요'):(S.pcOn?'시연: PC 켜짐':'시연: PC 꺼짐')); break; }
     case 'conn': S.conn[v]=!S.conn[v]; persist(); render(); break;
     case 'audit': S.shortsAudited=!S.shortsAudited; persist(); render(); break;
   }
@@ -1560,12 +1680,12 @@ async function startFromTopic(t){
 async function doTopics(btn){
   if(!cap.sample){toast('Claude 연결이 허용되지 않아 기본 제안을 보여드려요');return;}
   btn.disabled=true;btn.textContent='고르는 중…';
-  try{const list=await aiTopics();S.topics={date:today(),list};persist();}
+  try{const list=await aiTopics();S.topics={date:today(),list};await persist(true);toast(USE_RDS&&AUTH.user?'맞춤 추천을 저장했어요. RDS에도 반영돼요':'맞춤 추천을 골랐어요');}
   catch(e){toast(e&&e.code==='rate_limited'?'잠시 후 다시 눌러주세요':'추천을 못 받았어요. 기본 제안을 보여드려요');}
   render();
 }
 async function doGenerate(){
-  const f=UI.flow;if(!f.topic.trim())return;
+  const f=UI.flow;syncInputs();if(!f||!f.topic.trim())return;
   const pm=M[f.photoMat];const qs=photoQuestions(pm);f.qa=[];Object.entries(f.answers||{}).forEach(([i,a])=>{if(a&&a.trim()&&qs[i]){f.qa.push({q:qs[i],a:a.trim()});if(!S.stories.some(x=>x.a===a.trim()))S.stories.push({q:qs[i],a:a.trim(),at:Date.now()});}});if(f.qa.length)persist();
   if(!f.mats.length){f.stage='gen';f.genMsg='주제에 맞는 자료를 고르는 중';render();f.mats=await selectMaterials(f.topic,f.kind);setPhotoFromMats(f);}
   f.stage='gen';f.genMsg='채널별로 글을 쓰고 있어요';render();window.scrollTo(0,0);
@@ -1576,7 +1696,9 @@ async function doGenerate(){
   f.drafts=drafts;f.genMsg='매장 정보와 맞는지 검사하는 중';render();
   await autoFixAll(f);
   f.orig=JSON.parse(JSON.stringify(f.drafts));f.stage='review';f.tab='blog';f.startedAt=Date.now();
+  await persistFlow(true);
   render();window.scrollTo(0,0);
+  if(USE_RDS&&AUTH.user) toast('초안을 만들었어요. RDS에도 임시 저장돼요');
 }
 async function doRewrite(instruction,issues){
   const f=UI.flow,c=f.tab;
@@ -1586,7 +1708,7 @@ async function doRewrite(instruction,issues){
   catch(_){toast('못 고쳤어요. 잠시 후 다시 눌러주세요');}
   f.busy=null;render();
 }
-function doApprove(){
+async function doApprove(){
   const f=UI.flow;if(todos(f).length){goTodo();return;}f.selected=f.selected.filter(c=>!paceBlocked(c,f.whenMode==='now'?Date.now():f.when));if(!f.selected.length){toast('올릴 채널이 없어요');render();return;}
   const id='p'+Date.now(),when=f.whenMode==='now'?Date.now():f.when;
   const status={};f.selected.forEach(c=>status[c]=simulateStatus(c,f.whenMode,when));
@@ -1595,7 +1717,10 @@ function doApprove(){
   S.posts.push({id,topic:f.topic,when,whenMode:f.whenMode,channels:f.selected.slice().sort((a,b)=>order(a)-order(b)),status,drafts:f.drafts,mats:f.mats.slice(),edited:changed,approveSec:Math.round((Date.now()-f.startedAt)/1000),caught:f.caught||0,appeal:appeal('blog',f.drafts.blog,f).score,photoMat:f.photoMat||null,at:Date.now()});
   if(S.posts.length>40)S.posts=S.posts.slice(-40);
   f.mats.forEach(mid=>{const m=M[mid];if(m){m.used=(m.used||0)+1;m.lastUsed=Date.now();saveMat(m);}});
-  S.example=false;persist();f.stage='done';f.postId=id;render();window.scrollTo(0,0);
+  S.example=false; S.draftFlow=null; f.stage='done'; f.postId=id;
+  await persist(true);
+  render();window.scrollTo(0,0);
+  toast(USE_RDS&&AUTH.user?'올렸어요. 현황·기록이 RDS에 저장돼요':(f.whenMode==='now'?'올렸어요 (시연)':'예약했어요 (시연)'));
 }
 
 /* 파일 입력 */
@@ -1655,6 +1780,7 @@ UI.sampleOff=true;UI.sampleKnown=true;
 (async()=>{
   await probeRdsAuth();
   if(USE_RDS&&AUTH.user) await loadCloudData();
+  else applyDraftFlowFromState();
   if(S.seenLanding&&UI.view==='landing'&&!UI.landingByUser)UI.view='home';
   housekeeping();render();runQueue();
 })();

@@ -9,34 +9,53 @@ export const Route = createFileRoute("/api/shop/state")({
         if (!hasDatabaseUrl()) {
           return json({ ok: false, error: "DATABASE_URL missing" }, { status: 503 });
         }
-        const user = await getUserFromRequest(request);
-        if (!user) return json({ ok: false, error: "unauthorized" }, { status: 401 });
-        const db = getDb();
-        const rows = await db`
-          select state from shop_state where user_id = ${user.id}::uuid limit 1
-        `;
-        return json({ ok: true, state: rows[0]?.state ?? null });
+        try {
+          const user = await getUserFromRequest(request);
+          if (!user) return json({ ok: false, error: "unauthorized" }, { status: 401 });
+          const db = getDb();
+          const rows = await db`
+            select state from shop_state where user_id = ${user.id}::uuid limit 1
+          `;
+          let state = rows[0]?.state ?? null;
+          if (typeof state === "string") {
+            try {
+              state = JSON.parse(state);
+            } catch {
+              state = null;
+            }
+          }
+          return json({ ok: true, state });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          console.error("[shop.state GET]", message);
+          return json({ ok: false, error: "가게 정보 조회에 실패했어요" }, { status: 500 });
+        }
       },
       PUT: async ({ request }) => {
         if (!hasDatabaseUrl()) {
           return json({ ok: false, error: "DATABASE_URL missing" }, { status: 503 });
         }
-        const user = await getUserFromRequest(request);
-        if (!user) return json({ ok: false, error: "unauthorized" }, { status: 401 });
-        const body = (await request.json().catch(() => ({}))) as { state?: unknown };
-        if (!body.state || typeof body.state !== "object") {
-          return json({ ok: false, error: "state required" }, { status: 400 });
+        try {
+          const user = await getUserFromRequest(request);
+          if (!user) return json({ ok: false, error: "unauthorized" }, { status: 401 });
+          const body = (await request.json().catch(() => ({}))) as { state?: unknown };
+          if (!body.state || typeof body.state !== "object" || Array.isArray(body.state)) {
+            return json({ ok: false, error: "state required" }, { status: 400 });
+          }
+          const db = getDb();
+          await db`
+            insert into shop_state (user_id, state, updated_at)
+            values (${user.id}::uuid, ${db.json(body.state as Record<string, unknown>)}, now())
+            on conflict (user_id) do update
+              set state = excluded.state,
+                  updated_at = now()
+          `;
+          return json({ ok: true });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          console.error("[shop.state PUT]", message);
+          return json({ ok: false, error: "가게 정보 저장에 실패했어요" }, { status: 500 });
         }
-        const db = getDb();
-        const stateJson = JSON.stringify(body.state);
-        await db`
-          insert into shop_state (user_id, state, updated_at)
-          values (${user.id}::uuid, ${stateJson}::jsonb, now())
-          on conflict (user_id) do update
-            set state = excluded.state,
-                updated_at = now()
-        `;
-        return json({ ok: true });
       },
     },
   },

@@ -93,4 +93,7 @@ sudo systemctl restart majungmul
 curl -s http://127.0.0.1:3000/api/health/db
 ```
 
-로그인·회원가입·가게 상태·자료함은 RDS에 저장된다. DB가 없거나 `DATABASE_URL`이 비어 있으면 브라우저 localStorage로 폴백한다.
+로그인·회원가입·가게 상태·자료함은 RDS에 저장된다.
+로컬 개발은 RDS가 private이라 EC2로 SSH 터널이 필요하다. `deploy/rds/local-tunnel.ps1` 참고.
+
+앱을 재배포한 뒤 `/api/health/db` 가 `{"ok":true}` 인지 확인한다. (구 배포는 API가 없어 404가 난다.)

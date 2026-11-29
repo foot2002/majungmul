@@ -34,23 +34,29 @@ export const Route = createFileRoute("/api/auth/signup")({
         if (password.length < 8) {
           return json({ ok: false, error: "비밀번호는 8자 이상으로 해주세요" }, { status: 400 });
         }
-        const db = getDb();
-        const existing = await db`select id from users where email = ${email} limit 1`;
-        if (existing[0]) {
-          return json({ ok: false, error: "이미 가입된 이메일이에요. 로그인해 주세요" }, { status: 409 });
+        try {
+          const db = getDb();
+          const existing = await db`select id from users where email = ${email} limit 1`;
+          if (existing[0]) {
+            return json({ ok: false, error: "이미 가입된 이메일이에요. 로그인해 주세요" }, { status: 409 });
+          }
+          const passwordHash = hashPassword(password);
+          const rows = await db`
+            insert into users (email, password_hash, name)
+            values (${email}, ${passwordHash}, ${name})
+            returning id, email, name
+          `;
+          const user = rows[0];
+          const { token } = await createSession(String(user.id));
+          return json(
+            { ok: true, user: { email: user.email, name: user.name || "" } },
+            { headers: { "set-cookie": sessionCookieValue(token) } },
+          );
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          console.error("[auth.signup]", message);
+          return json({ ok: false, error: "DB 저장에 실패했어요. 잠시 후 다시 시도해 주세요" }, { status: 500 });
         }
-        const passwordHash = hashPassword(password);
-        const rows = await db`
-          insert into users (email, password_hash, name)
-          values (${email}, ${passwordHash}, ${name})
-          returning id, email, name
-        `;
-        const user = rows[0];
-        const { token } = await createSession(String(user.id));
-        return json(
-          { ok: true, user: { email: user.email, name: user.name || "" } },
-          { headers: { "set-cookie": sessionCookieValue(token) } },
-        );
       },
     },
   },

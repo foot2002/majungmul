@@ -24,3 +24,19 @@ curl -s http://127.0.0.1:3000/api/health/db
 ```
 
 비밀번호·계정 정보는 저장소에 넣지 않는다.
+
+## 로컬 개발 (SSH 터널)
+
+RDS는 VPC private이라 로컬 Vite는 EC2를 통해 터널링한다.
+
+```powershell
+# 1) TCP 22 가 열려 있어야 함 (안 되면 핫스팟 / SG)
+.\deploy\rds\local-tunnel.ps1
+
+# 2) 프로젝트 .env (gitignored)
+# DATABASE_URL=postgresql://USER:PASS@127.0.0.1:5433/majungmul?sslmode=require
+
+# 3) 확인
+# http://localhost:8080/api/health/db  → {"ok":true}
+# 로그인/회원가입 → /api/auth/login|signup → users 테이블
+```
