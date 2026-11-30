@@ -93,4 +93,13 @@ sudo systemctl restart majungmul
 curl -s http://127.0.0.1:3000/api/health/db
 ```
 
-로그인·회원가입·가게 상태·자료함은 RDS에 저장된다. DB가 없거나 `DATABASE_URL`이 비어 있으면 브라우저 localStorage로 폴백한다.
+로그인·회원가입·가게 상태·자료함은 RDS에 저장된다.
+
+데이터베이스는 환경을 나눈다.
+
+- 운영 `http://16.208.56.91` → 데이터베이스 `majungmul` (`/etc/majungmul/.env`)
+- 개발 `http://16.208.56.91:8080` → 데이터베이스 `majungmul_dev` (`/etc/majungmul/.env_dev`)
+
+로컬 개발은 RDS가 private이라 EC2로 SSH 터널이 필요하다. `deploy/rds/local-tunnel.ps1` 참고. 로컬 `DATABASE_URL`의 데이터베이스 이름은 `majungmul_dev`다.
+
+앱을 재배포한 뒤 `/api/health/db` 가 `{"ok":true}` 인지 확인한다. (구 배포는 API가 없어 404가 난다.)

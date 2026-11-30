@@ -38,3 +38,25 @@ CREATE TABLE IF NOT EXISTS materials (
 );
 
 CREATE INDEX IF NOT EXISTS materials_user_id_idx ON materials(user_id);
+
+-- Per-member new-post permission. Defaults: 1 create / day, 3 edits / post.
+-- status: active | inactive. period: day | week | month | year.
+CREATE TABLE IF NOT EXISTS member_post_grants (
+  user_id      UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  period       TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day', 'week', 'month', 'year')),
+  create_limit INTEGER NOT NULL DEFAULT 1 CHECK (create_limit >= 0),
+  edit_limit   INTEGER NOT NULL DEFAULT 3 CHECK (edit_limit >= 0),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS member_post_ledger (
+  user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  post_id    TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  edit_count INTEGER NOT NULL DEFAULT 0 CHECK (edit_count >= 0),
+  PRIMARY KEY (user_id, post_id)
+);
+
+CREATE INDEX IF NOT EXISTS member_post_ledger_created_idx
+  ON member_post_ledger (user_id, created_at);

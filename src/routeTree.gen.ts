@@ -15,6 +15,7 @@ import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth.logout'
 import { Route as ApiAuthMeRouteImport } from './routes/api/auth.me'
 import { Route as ApiAuthSignupRouteImport } from './routes/api/auth.signup'
 import { Route as ApiHealthDbRouteImport } from './routes/api/health.db'
+import { Route as ApiPostQuotaRouteImport } from './routes/api/post.quota'
 import { Route as ApiShopMaterialsRouteImport } from './routes/api/shop.materials'
 import { Route as ApiShopStateRouteImport } from './routes/api/shop.state'
 
@@ -48,6 +49,11 @@ const ApiHealthDbRoute = ApiHealthDbRouteImport.update({
   path: '/api/health/db',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPostQuotaRoute = ApiPostQuotaRouteImport.update({
+  id: '/api/post/quota',
+  path: '/api/post/quota',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiShopMaterialsRoute = ApiShopMaterialsRouteImport.update({
   id: '/api/shop/materials',
   path: '/api/shop/materials',
@@ -66,6 +72,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/health/db': typeof ApiHealthDbRoute
+  '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/state': typeof ApiShopStateRoute
 }
@@ -76,6 +83,7 @@ export interface FileRoutesByTo {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/health/db': typeof ApiHealthDbRoute
+  '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/state': typeof ApiShopStateRoute
 }
@@ -87,6 +95,7 @@ export interface FileRoutesById {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/health/db': typeof ApiHealthDbRoute
+  '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/state': typeof ApiShopStateRoute
 }
@@ -99,6 +108,7 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/signup'
     | '/api/health/db'
+    | '/api/post/quota'
     | '/api/shop/materials'
     | '/api/shop/state'
   fileRoutesByTo: FileRoutesByTo
@@ -109,6 +119,7 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/signup'
     | '/api/health/db'
+    | '/api/post/quota'
     | '/api/shop/materials'
     | '/api/shop/state'
   id:
@@ -119,6 +130,7 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/signup'
     | '/api/health/db'
+    | '/api/post/quota'
     | '/api/shop/materials'
     | '/api/shop/state'
   fileRoutesById: FileRoutesById
@@ -130,6 +142,7 @@ export interface RootRouteChildren {
   ApiAuthMeRoute: typeof ApiAuthMeRoute
   ApiAuthSignupRoute: typeof ApiAuthSignupRoute
   ApiHealthDbRoute: typeof ApiHealthDbRoute
+  ApiPostQuotaRoute: typeof ApiPostQuotaRoute
   ApiShopMaterialsRoute: typeof ApiShopMaterialsRoute
   ApiShopStateRoute: typeof ApiShopStateRoute
 }
@@ -178,6 +191,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthDbRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/post/quota': {
+      id: '/api/post/quota'
+      path: '/api/post/quota'
+      fullPath: '/api/post/quota'
+      preLoaderRoute: typeof ApiPostQuotaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/shop/materials': {
       id: '/api/shop/materials'
       path: '/api/shop/materials'
@@ -202,6 +222,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthMeRoute: ApiAuthMeRoute,
   ApiAuthSignupRoute: ApiAuthSignupRoute,
   ApiHealthDbRoute: ApiHealthDbRoute,
+  ApiPostQuotaRoute: ApiPostQuotaRoute,
   ApiShopMaterialsRoute: ApiShopMaterialsRoute,
   ApiShopStateRoute: ApiShopStateRoute,
 }
