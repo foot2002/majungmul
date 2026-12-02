@@ -52,11 +52,8 @@ sudo systemctl restart majungmul-prod
 ## 데이터와 접근 분리
 
 - 초기 분리에서는 운영의 기존 `00c809e` 배포본을 그대로 보존했다. 개발에는 최신 AI 기능을 배포했다.
-- 현재 배포한 앱의 가게 정보·게시물은 브라우저 localStorage에 저장된다.
-  포트가 달라 운영과 개발의 브라우저 데이터가 분리된다.
-- 개발 DB는 운영 데이터를 복사하지 않은 빈 DB다. 개발 DB 계정에는 운영 테이블 접근 권한이 없다.
-  DB 연결 기능은 별도 `feature/DBconnect` 브랜치에 있어, 현재 앱이 DB를 사용하는 것은 아니다.
-  이 브랜치를 통합할 때 개발 DB에 스키마를 준비하고 인증 흐름을 별도로 검증해야 한다.
+- 로그인한 계정의 가게 정보·게시물·자료함은 RDS에 저장된다. 로그인 전 예시 둘러보기는 브라우저에만 남는다.
+- 개발 DB는 운영 데이터를 복사하지 않은 별도 DB `majungmul_dev`다. 개발 DB 계정에는 운영 테이블 접근 권한이 없다.
 - 쿠키는 포트별로 격리되지 않는다. 현재 인증이 없는 개발 앱에서는 Nginx가
   요청의 `Cookie`와 응답의 `Set-Cookie`를 제거한다. DB 인증 통합 시 이 설정을
   무작정 해제하지 말고, 별도 호스트명 또는 SSH 터널의 다른 호스트로 인증을 분리한다.
@@ -112,6 +109,27 @@ readlink -f /srv/majungmul/dev/current
 curl --fail http://127.0.0.1:3000/ -o /dev/null
 curl --fail http://127.0.0.1:3001/ -o /dev/null
 ```
+
+## RDS (PostgreSQL)
+
+엔드포인트 예: `majungmuldb.cav6wiwhibh6.ap-northeast-3.rds.amazonaws.com:5432`
+
+스키마는 환경별 데이터베이스에 적용한다. 운영은 `majungmul`, 개발은 `majungmul_dev`.
+
+```sh
+sudo dnf install -y postgresql15
+export DATABASE_URL='postgresql://USER:PASSWORD@majungmuldb.cav6wiwhibh6.ap-northeast-3.rds.amazonaws.com:5432/majungmul_dev?sslmode=require'
+psql "$DATABASE_URL" -f deploy/rds/schema.sql
+```
+
+로그인·회원가입·가게 상태·자료함은 로그인한 계정의 RDS에 저장된다.
+
+- 운영 `/etc/majungmul/.env` → 데이터베이스 `majungmul`
+- 개발 `/etc/majungmul/.env_dev` → 데이터베이스 `majungmul_dev`
+
+로컬 개발은 RDS가 private이라 EC2로 SSH 터널이 필요하다. `deploy/rds/local-tunnel.ps1` 참고. 로컬 `DATABASE_URL`의 데이터베이스 이름은 `majungmul_dev`다.
+
+앱을 재배포한 뒤 `/api/health/db` 가 `{"ok":true}` 인지 확인한다.
 
 수동 롤백은 해당 환경의 `current` 링크를 이전 `releases/<배포 ID>`로 바꾸고
 그 환경의 서비스만 재시작한다. 운영과 개발의 링크를 함께 바꾸지 않는다.

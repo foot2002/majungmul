@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { periodStart, planPostWrites, type LedgerRow, type PostGrant, type PostSnap } from "./post-quota";
+
+const grant: PostGrant = { status: "active", period: "day", createLimit: 1, editLimit: 3 };
+const now = new Date("2026-12-02T06:30:00.000Z"); // 2026-12-02 15:30 KST, Wednesday
+
+function post(id: string, body: string, at = now.getTime()): PostSnap {
+  return { id, at, drafts: { blog: { title: "제목", body } } };
+}
+
+describe("periodStart", () => {
+  it("uses the Asia/Seoul calendar", () => {
+    expect(periodStart("day", now).toISOString()).toBe("2026-12-01T15:00:00.000Z");
+    expect(periodStart("week", now).toISOString()).toBe("2026-11-29T15:00:00.000Z");
+    expect(periodStart("month", now).toISOString()).toBe("2026-11-30T15:00:00.000Z");
+    expect(periodStart("year", now).toISOString()).toBe("2025-12-31T15:00:00.000Z");
+  });
+});
+
+describe("planPostWrites", () => {
+  it("allows the first post of the day and records it", () => {
+    const plan = planPostWrites({ grant, now, oldPosts: [], newPosts: [post("p1", "본문")], ledger: [] });
+    expect(plan.ok).toBe(true);
+    expect(plan.create.map((row) => row.postId)).toEqual(["p1"]);
+  });
+
+  it("rejects a second post in the same day", () => {
+    const ledger: LedgerRow[] = [{ postId: "p1", createdAt: now, editCount: 0 }];
+    const plan = planPostWrites({
+      grant,
+      now,
+      oldPosts: [post("p1", "본문")],
+      newPosts: [post("p1", "본문"), post("p2", "다른 글")],
+      ledger,
+    });
+    expect(plan.ok).toBe(false);
+    expect(plan.error).toContain("1건");
+  });
+
+  it("does not treat an existing post as a new create", () => {
+    const existing = post("p1", "본문", now.getTime() - 86400000);
+    const plan = planPostWrites({ grant, now, oldPosts: [existing], newPosts: [existing], ledger: [] });
+    expect(plan.ok).toBe(true);
+    expect(plan.create).toEqual([]);
+    expect(plan.backfill).toHaveLength(1);
+  });
+
+  it("counts a draft change as one edit and stops after the limit", () => {
+    const ledger: LedgerRow[] = [{ postId: "p1", createdAt: now, editCount: 3 }];
+    const plan = planPostWrites({
+      grant,
+      now,
+      oldPosts: [post("p1", "이전")],
+      newPosts: [post("p1", "수정")],
+      ledger,
+    });
+    expect(plan.ok).toBe(false);
+    expect(plan.error).toContain("3번");
+  });
+
+  it("allows an edit while edits remain", () => {
+    const ledger: LedgerRow[] = [{ postId: "p1", createdAt: now, editCount: 2 }];
+    const plan = planPostWrites({
+      grant,
+      now,
+      oldPosts: [post("p1", "이전")],
+      newPosts: [post("p1", "수정")],
+      ledger,
+    });
+    expect(plan.ok).toBe(true);
+    expect(plan.edits).toEqual([{ postId: "p1", nextCount: 3 }]);
+  });
+
+  it("keeps older local posts when the cloud row does not exist yet", () => {
+    const old = post("p-old", "예전", now.getTime() - 3 * 86400000);
+    const plan = planPostWrites({
+      grant,
+      now,
+      oldPosts: [],
+      newPosts: [old],
+      ledger: [],
+      hadStoredState: false,
+    });
+    expect(plan.ok).toBe(true);
+    expect(plan.create).toEqual([]);
+    expect(plan.backfill.map((row) => row.postId)).toEqual(["p-old"]);
+  });
+
+  it("ignores example posts", () => {
+    const plan = planPostWrites({
+      grant,
+      now,
+      oldPosts: [],
+      newPosts: [{ id: "ex1", example: true, drafts: { blog: { title: "", body: "예시" } } }],
+      ledger: [],
+    });
+    expect(plan.ok).toBe(true);
+    expect(plan.create).toEqual([]);
+  });
+
+  it("blocks creates and edits while the grant is inactive", () => {
+    const plan = planPostWrites({
+      grant: { ...grant, status: "inactive" },
+      now,
+      oldPosts: [],
+      newPosts: [post("p1", "본문")],
+      ledger: [],
+    });
+    expect(plan.ok).toBe(false);
+    expect(plan.error).toContain("꺼져");
+  });
+});
