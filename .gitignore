@@ -14,10 +14,12 @@ dist-ssr
 .vinxi
 .tanstack/**
 .nitro
+artifacts/
 *.local
 .env
 .env.*
 !.env.example
+.env_*
 
 # Wrangler / Cloudflare
 .wrangler/

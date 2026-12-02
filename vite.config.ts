@@ -8,11 +8,26 @@
 // hosting already compresses at the edge.
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { type ConfigEnv } from "vite";
+import { developmentEnvironment } from "./src/lib/ai/environment.server";
 
-export default defineConfig({
+const config = defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
   },
 });
+
+export default (env: ConfigEnv) => {
+  if (env.command === "serve") {
+    // .env is reserved for production; custom .env_dev is server-only.
+    const local = developmentEnvironment(process.cwd());
+    for (const [key, value] of Object.entries(local)) {
+      if (process.env[key] === undefined) {
+        process.env[key] = value;
+      }
+    }
+  }
+  return config(env);
+};
