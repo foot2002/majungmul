@@ -60,3 +60,21 @@ CREATE TABLE IF NOT EXISTS member_post_ledger (
 
 CREATE INDEX IF NOT EXISTS member_post_ledger_created_idx
   ON member_post_ledger (user_id, created_at);
+
+-- 업종 사용 여부. status: active(화면에 표시) | inactive(숨김).
+-- 화면 문구는 앱에 있고, 여기 상태값만 바꿔 노출을 고릅니다.
+CREATE TABLE IF NOT EXISTS industries (
+  id         TEXT PRIMARY KEY,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  status     TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO industries (id, sort_order, status) VALUES
+  ('restaurant', 1, 'active'),
+  ('cafe', 2, 'active'),
+  ('academy', 3, 'active'),
+  ('beauty', 4, 'active'),
+  ('retail', 5, 'active'),
+  ('hospital', 6, 'inactive')
+ON CONFLICT (id) DO NOTHING;

@@ -10,6 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiIndustriesRouteImport } from './routes/api/industries'
+import { Route as ApiAuthAccountRouteImport } from './routes/api/auth.account'
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth.login'
 import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth.logout'
 import { Route as ApiAuthMeRouteImport } from './routes/api/auth.me'
@@ -22,6 +24,16 @@ import { Route as ApiShopStateRouteImport } from './routes/api/shop.state'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiIndustriesRoute = ApiIndustriesRouteImport.update({
+  id: '/api/industries',
+  path: '/api/industries',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthAccountRoute = ApiAuthAccountRouteImport.update({
+  id: '/api/auth/account',
+  path: '/api/auth/account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthLoginRoute = ApiAuthLoginRouteImport.update({
@@ -67,6 +79,8 @@ const ApiShopStateRoute = ApiShopStateRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/industries': typeof ApiIndustriesRoute
+  '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
@@ -78,6 +92,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/industries': typeof ApiIndustriesRoute
+  '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
@@ -90,6 +106,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/industries': typeof ApiIndustriesRoute
+  '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
@@ -103,6 +121,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/api/industries'
+    | '/api/auth/account'
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
@@ -114,6 +134,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/api/industries'
+    | '/api/auth/account'
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
@@ -125,6 +147,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/api/industries'
+    | '/api/auth/account'
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
@@ -137,6 +161,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiIndustriesRoute: typeof ApiIndustriesRoute
+  ApiAuthAccountRoute: typeof ApiAuthAccountRoute
   ApiAuthLoginRoute: typeof ApiAuthLoginRoute
   ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
   ApiAuthMeRoute: typeof ApiAuthMeRoute
@@ -154,6 +180,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/industries': {
+      id: '/api/industries'
+      path: '/api/industries'
+      fullPath: '/api/industries'
+      preLoaderRoute: typeof ApiIndustriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/account': {
+      id: '/api/auth/account'
+      path: '/api/auth/account'
+      fullPath: '/api/auth/account'
+      preLoaderRoute: typeof ApiAuthAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/login': {
@@ -217,6 +257,8 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiIndustriesRoute: ApiIndustriesRoute,
+  ApiAuthAccountRoute: ApiAuthAccountRoute,
   ApiAuthLoginRoute: ApiAuthLoginRoute,
   ApiAuthLogoutRoute: ApiAuthLogoutRoute,
   ApiAuthMeRoute: ApiAuthMeRoute,

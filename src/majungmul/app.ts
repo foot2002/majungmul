@@ -14,6 +14,9 @@ if(started)return;started=true;
    ========================================================= */
 /* 많이 쓸 업종 순서 (소상공인실태조사 2024: 숙박·음식점 79.6만 개, 도·소매 210만 개 중 동네 매장, 교육·개인서비스) */
 const IND_ORDER=['restaurant','cafe','academy','beauty','retail','hospital'];
+// DB industries.status 가 active 인 업종만 화면에 보여요. 응답 전에는 병원을 숨긴 목록을 씁니다.
+let IND_VISIBLE=['restaurant','cafe','academy','beauty','retail'];
+function visibleIndustries(){return IND_VISIBLE.filter(k=>IND[k]);}
 const IND = {
   restaurant:{label:'음식점',desc:'한식·분식·고깃집·치킨 등',item:'메뉴',itemPh:'예) 돼지국밥',sheet:'메뉴판',postHour:[11,0],
     req:[{k:'food',label:'음식 종류',type:'one',options:['한식','분식','고기·구이','중식','일식','양식','치킨·호프','기타']},
@@ -75,7 +78,8 @@ const IND = {
     aud:['초진 환자','재진·관리 환자','직장인','아이 동반 보호자','근처 거주 환자'],why:['예약 안내','야간·휴일 진료','전문의 소개','건강 정보','검진·상담','새 진료 시작'],
     banned:['최고','1등','무조건','완치','완치 보장','치료 보장','100% 효과','부작용 없는','기적','무조건 낫']}
 };
-function reqStatus(p){p=p||S.profile;const T=IND[p.industry];const f=p.fields||{};
+function reqStatus(p){p=p||S.profile;const T=IND[p.industry];
+  if(!T) return {list:[{label:'업종',ok:false}],done:0,total:1,missing:[{label:'업종'}]};const f=p.fields||{};
   const list=[{label:'가게 이름',ok:!!p.name.trim()},{label:'동네',ok:!!p.area.trim()},{label:'영업시간',ok:!!p.hours.trim()}]
     .concat(T.req.map(r=>({label:r.label,ok:Array.isArray(f[r.k])?f[r.k].length>0:!!f[r.k]})))
     .concat(T.itemOptional?[]:[{label:T.item+'·가격',ok:p.menu.length>0}])
@@ -157,7 +161,33 @@ async function apiFetch(path,opts){
   let data=null;try{data=await res.json();}catch(_){data=null;}
   return {res,data};
 }
+function isSeedShop(s){
+  if(!s) return false;
+  if(s.example) return true;
+  const posts=Array.isArray(s.posts)?s.posts:[];
+  if(posts.some(p=>p&&(p.example||p.id==='ex1'||p.id==='ex2'||p.id==='ex3'))) return true;
+  const p=s.profile||{};
+  const names=(p.menu||[]).map(m=>m&&m.name);
+  return p.name==='온기카페'&&p.area==='성수동'&&names.includes('유자 라떼')&&names.includes('브런치 세트');
+}
+function stampAccount(){
+  if(AUTH.user&&AUTH.user.email) S.accountEmail=AUTH.user.email;
+}
+function beginFreshShop(){
+  const email=AUTH.user&&AUTH.user.email;
+  S=baseState();
+  S.seenLanding=true;
+  if(email) S.accountEmail=email;
+  UI.flow=null; UI.indPicked=false; UI.setupStep=1;
+  M={};
+  try{localStorage.setItem('gk2-mats','{}');}catch(_){}
+  fixState();
+}
+function shopBelongsToUser(){
+  return !!(AUTH.user&&AUTH.user.email&&S.accountEmail===AUTH.user.email&&!S.example);
+}
 function persist(immediate){
+  stampAccount();
   try{localStorage.setItem('gk2-state',JSON.stringify(S));}catch(_){}
   clearTimeout(saveT);
   if(immediate) return saveState();
@@ -194,6 +224,8 @@ function applyDraftFlowFromState(){
   else S.draftFlow=null;
 }
 async function saveState(){
+  if(AUTH.user&&isSeedShop(S)) beginFreshShop();
+  stampAccount();
   try{localStorage.setItem('gk2-state',JSON.stringify(S));}catch(_){}
   if(!USE_RDS||!AUTH.user){if(cap.db&&cap.uid){/* reserved */}return true;}
   if(saving){pendingSave=true;return true;}
@@ -255,67 +287,67 @@ function normalizeMats(raw){
   });
   return out;
 }
-async function syncLocalMatsToCloud(){
-  if(!USE_RDS||!AUTH.user)return;
-  const list=Object.values(M).filter(m=>m&&m.id&&!m.example);
-  for(const m of list){await saveMat(m);}
+function cacheAccountShop(){
+  try{localStorage.setItem('gk2-state',JSON.stringify(S));}catch(_){}
+  try{localStorage.setItem('gk2-mats',JSON.stringify(M));}catch(_){}
 }
 async function loadCloudData(){
-  if(!USE_RDS||!AUTH.user)return;
-  const localState=JSON.parse(JSON.stringify(S));
-  const localMats={...M};
+  if(!USE_RDS||!AUTH.user)return 'skip';
+  const email=AUTH.user.email;
+  S=baseState(); S.seenLanding=true; S.accountEmail=email; M={};
+  let mode='fresh';
   try{
     const st=await apiFetch('/api/shop/state');
-    let state=st.data&&st.data.ok?st.data.state:null;
-    if(typeof state==='string'){try{state=JSON.parse(state);}catch(_){state=null;}}
-    if(state&&state.profile){
-      S=Object.assign(baseState(),state);fixState();
-      // 오늘 화면 핵심: stories/topics/qIndex/posts/inbox — 클라우드가 비어 있고 로컬에만 있으면 올려요
-      const cloudEmptyToday=!((state.stories&&state.stories.length)||(state.posts&&state.posts.length)||state.topics||state.qIndex||state.draftFlow||(state.placeStats&&state.placeStats.length));
-      const localHasToday=!localState.example&&((localState.stories&&localState.stories.length)||(localState.posts&&localState.posts.length)||localState.topics||localState.qIndex||localState.draftFlow||(localState.placeStats&&localState.placeStats.length));
-      if(cloudEmptyToday&&localHasToday){
-        if(localState.stories&&localState.stories.length) S.stories=localState.stories;
-        if(localState.posts&&localState.posts.length) S.posts=localState.posts;
-        if(localState.topics) S.topics=localState.topics;
-        if(localState.qIndex) S.qIndex=localState.qIndex;
-        if(localState.inbox&&localState.inbox.length) S.inbox=localState.inbox;
-        if(localState.draftFlow) S.draftFlow=localState.draftFlow;
-        if(localState.placeStats&&localState.placeStats.length) S.placeStats=localState.placeStats;
-        if(typeof localState.pcOn==='boolean') S.pcOn=localState.pcOn;
-        if(typeof localState.shortsAudited==='boolean') S.shortsAudited=localState.shortsAudited;
-        await saveState();
+    if(st.res.ok&&st.data&&st.data.ok){
+      let state=st.data.state;
+      if(typeof state==='string'){try{state=JSON.parse(state);}catch(_){state=null;}}
+      if(state&&state.profile&&!isSeedShop(state)){
+        S=Object.assign(baseState(),state);
+        S.accountEmail=email;
+        S.example=false;
+        fixState();
+        mode='cloud';
       }
-    }else if(!localState.example&&localState.setupDone){
-      S=localState; fixState();
-      await saveState();
     }
   }catch(_){}
   try{
     const mats=await apiFetch('/api/shop/materials');
-    if(mats.data&&mats.data.ok&&mats.data.materials){
+    if(mats.res.ok&&mats.data&&mats.data.ok&&mats.data.materials){
       const cloud=normalizeMats(mats.data.materials);
-      if(Object.keys(cloud).length){M=cloud;try{localStorage.setItem('gk2-mats',JSON.stringify(M));}catch(_){}}
-      else{
-        M=localMats;
-        await syncLocalMatsToCloud();
-      }
-    }
-  }catch(_){}
+      Object.keys(cloud).forEach(id=>{ if(cloud[id]&&cloud[id].example) delete cloud[id]; });
+      M=cloud;
+    }else M={};
+  }catch(_){ M={}; }
+  cacheAccountShop();
   applyDraftFlowFromState();
+  return mode;
+}
+async function loadIndustries(){
+  try{
+    const {res,data}=await apiFetch('/api/industries');
+    if(!res.ok||!data||!data.ok||!Array.isArray(data.industries)) return;
+    const ids=data.industries.filter(x=>x&&x.status==='active'&&IND[x.id]).map(x=>x.id);
+    if(ids.length) IND_VISIBLE=ids;
+  }catch(_){}
 }
 let DB_STATUS='unknown'; // ok | down | missing | unknown
+let authGen=0;
 async function probeRdsAuth(){
+  const gen=authGen;
   DB_STATUS='unknown'; USE_RDS=false;
   try{
     const health=await apiFetch('/api/health/db');
+    if(gen!==authGen) return USE_RDS;
     if(health.res.ok&&health.data&&health.data.ok){DB_STATUS='ok'; USE_RDS=true;}
     else if(health.res.status===503){DB_STATUS='missing';}
     else {DB_STATUS='down';}
-  }catch(_){DB_STATUS='down';}
+  }catch(_){if(gen===authGen)DB_STATUS='down';}
   try{
     const {data}=await apiFetch('/api/auth/me');
+    if(gen!==authGen) return USE_RDS;
     if(data&&data.db){USE_RDS=true; if(DB_STATUS!=='ok') DB_STATUS='ok';}
     if(data&&data.ok&&data.user){AUTH.user={email:data.user.email,name:data.user.name||''};try{localStorage.setItem(SESSION_KEY,JSON.stringify(AUTH.user));}catch(_){}}
+    else if(data&&data.db&&!data.user){saveSession(null);}
   }catch(_){}
   return USE_RDS;
 }
@@ -773,7 +805,7 @@ function fallbackDrafts(f){
 /* =========================================================
    아이콘 · 공용 조각
    ========================================================= */
-const I={home:'<path d="M4 11l8-6 8 6v9H4z"/>',plus:'<path d="M12 5v14M5 12h14"/>',store:'<path d="M4 9l1.5-4h13L20 9M4 9v11h16V9M4 9h16M10 20v-5h4v5"/>',chart:'<path d="M5 20V10M12 20V4M19 20v-7"/>',box:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',check:'<path d="M5 12l5 5 9-10"/>',back:'<path d="M15 6l-6 6 6 6"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',trash:'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',spark:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>',pin:'<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>',ban:'<circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/>',text:'<path d="M5 6h14M5 11h14M5 16h9"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',user:'<circle cx="12" cy="8" r="3.5"/><path d="M5 19c1.5-3.5 4-5 7-5s5.5 1.5 7 5"/>'};
+const I={home:'<path d="M4 11l8-6 8 6v9H4z"/>',plus:'<path d="M12 5v14M5 12h14"/>',store:'<path d="M4 9l1.5-4h13L20 9M4 9v11h16V9M4 9h16M10 20v-5h4v5"/>',chart:'<path d="M5 20V10M12 20V4M19 20v-7"/>',box:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',check:'<path d="M5 12l5 5 9-10"/>',back:'<path d="M15 6l-6 6 6 6"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',trash:'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',spark:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>',pin:'<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>',ban:'<circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/>',text:'<path d="M5 6h14M5 11h14M5 16h9"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',user:'<circle cx="12" cy="8" r="3.5"/><path d="M5 19c1.5-3.5 4-5 7-5s5.5 1.5 7 5"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'};
 const ic=(n,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 const chMark=(c,s=30)=>`<span style="width:${s}px;height:${s}px;border-radius:9px;background:${c.color};color:#fff;font-size:${Math.round(s*.42)}px;font-weight:800;display:inline-grid;place-items:center;flex:none">${c.mark}</span>`;
 const matThumb=(m,cls='')=>m&&m.thumb?`<img src="${m.thumb}" alt="${esc(m.summary)}" class="${cls}">`:`<span class="ph">${ic(m&&m.src==='text'?'text':'cam',20)}</span>`;
@@ -787,13 +819,12 @@ function renderNav(){
   const pend=Object.values(M).filter(m=>m.status==='pending').length, inbox=S.inbox.length;
   const waiting=S.posts.filter(p=>Object.values(p.status).some(v=>v.state==='wait'||v.state==='manual')).length;
   const badge=id=>id==='home'&&inbox?inbox:id==='library'&&pend?pend:id==='status'&&waiting?waiting:0;
-  const inStore=!!(AUTH.user||(S.setupDone&&!S.example));
-  const authBlock=inStore
-    ?`<div class="stack" style="gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">${AUTH.user?`<div class="row" style="gap:8px;align-items:flex-start">${ic('user',18)}<div class="stack" style="gap:0;flex:1;min-width:0"><b class="small" style="overflow:hidden;text-overflow:ellipsis">${esc(AUTH.user.name||'사장님')}</b><span class="xs muted" style="overflow:hidden;text-overflow:ellipsis">${esc(AUTH.user.email)}</span></div></div>`:''}<button class="btn sm ghost block" data-act="logout">로그아웃</button></div>`
-    :`<div class="stack" style="gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><button class="btn sm dark block" data-act="nav" data-v="login">${ic('user',14)}로그인</button><button class="btn sm ghost block" data-act="nav" data-v="signup">회원가입</button></div>`;
-  $('#sideNav').innerHTML=NAV.map(n=>n.id==='create'
-    ?`<button class="nav-btn new" data-act="nav" data-v="create">${ic('plus')}새 글 만들기</button>`
-    :`<button class="nav-btn" data-act="nav" data-v="${n.id}" ${UI.view===n.id?'aria-current="page"':''}>${ic(n.icon)}${n.label}${badge(n.id)?`<span class="badge">${badge(n.id)}</span>`:''}</button>`).join('')+authBlock;
+  const item=n=>`<button class="nav-btn" data-act="nav" data-v="${n.id}" ${UI.view===n.id?'aria-current="page"':''}>${ic(n.icon)}${n.label}${badge(n.id)?`<span class="badge">${badge(n.id)}</span>`:''}</button>`;
+  const by=id=>NAV.find(n=>n.id===id);
+  const authBlock=AUTH.user
+    ?`<div class="nav-auth"><div class="acct">${ic('user',18)}<div class="acct-main"><div class="acct-name"><b class="small">${esc(AUTH.user.name||'사장님')}</b><button class="icon-btn" data-act="nav" data-v="account" aria-label="가입 정보 수정" ${UI.view==='account'?'aria-current="page"':''}>${ic('settings',16)}</button></div><span class="xs muted">${esc(AUTH.user.email)}</span></div></div><button class="btn sm ghost block" data-act="logout">로그아웃</button></div>`
+    :`<div class="nav-auth"><button class="btn sm dark block" data-act="nav" data-v="login">${ic('user',14)}로그인</button><button class="btn sm ghost block" data-act="nav" data-v="signup">회원가입</button></div>`;
+  $('#sideNav').innerHTML=`<button class="nav-btn new" data-act="nav" data-v="create" ${UI.view==='create'?'aria-current="page"':''}>${ic('plus')}새 글 만들기</button>${item(by('home'))}<div class="nav-group">${['status','store','library'].map(id=>item(by(id))).join('')}</div>${authBlock}`;
   $('#bottomNav').innerHTML=BNAV.map(id=>NAV.find(n=>n.id===id)).map(n=>n.id==='create'
     ?`<button class="fab" data-act="nav" data-v="create" aria-label="새 글 만들기">${ic('plus',26)}</button>`
     :`<button data-act="nav" data-v="${n.id}" ${UI.view===n.id?'aria-current="page"':''}>${ic(n.icon,22)}${n.label}${badge(n.id)?`<span class="badge nb">${badge(n.id)}</span>`:''}</button>`).join('');
@@ -814,8 +845,11 @@ async function hashPass(pw){
 }
 function validEmail(e){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e||'').trim());}
 async function afterAuth(){
-  UI.authErr=''; S.seenLanding=true;
+  UI.authErr='';
   if(USE_RDS){ await loadCloudData(); await loadQuota(); }
+  else beginFreshShop();
+  if(!shopBelongsToUser()) beginFreshShop();
+  S.seenLanding=true;
   persist(true);
   if(S.setupDone&&!S.example) UI.view='home';
   else{ UI.indPicked=false; UI.setupStep=1; UI.view='setup'; }
@@ -852,6 +886,22 @@ function viewSignup(){
     <button class="btn primary lg block" data-act="doSignup">가입하고 시작하기</button>`,
     `<p class="small muted" style="text-align:center">이미 계정이 있나요? <button class="btn sm ghost" data-act="nav" data-v="login">로그인</button></p>`);
 }
+function viewAccount(){
+  if(!AUTH.user) return viewLogin();
+  const err=UI.authErr?`<div class="banner warn"><span>${esc(UI.authErr)}</span></div>`:'';
+  return `<div class="stack" style="max-width:480px;gap:16px">
+    <div class="stack" style="gap:4px"><h1>계정 설정</h1><p class="muted">가입할 때 입력한 이름, 이메일, 비밀번호를 고칠 수 있어요.</p></div>
+    <div class="card stack">
+      ${err}
+      <div class="stack" style="gap:6px"><label class="lbl" for="acctName">이름·호칭 <span class="muted xs">(선택)</span></label><input id="acctName" class="inp" autocomplete="name" value="${esc(AUTH.user.name||'')}" placeholder="예) 온기카페 사장님"></div>
+      <div class="stack" style="gap:6px"><label class="lbl" for="acctEmail">이메일</label><input id="acctEmail" class="inp" type="email" autocomplete="username" value="${esc(AUTH.user.email||'')}"></div>
+      <div class="stack" style="gap:6px"><label class="lbl" for="acctPass">새 비밀번호 <span class="muted xs">바꾸지 않으면 비워두세요</span></label><input id="acctPass" class="inp" type="password" autocomplete="new-password" placeholder="8자 이상"></div>
+      <div class="stack" style="gap:6px"><label class="lbl" for="acctPass2">새 비밀번호 확인</label><input id="acctPass2" class="inp" type="password" autocomplete="new-password" placeholder="한 번 더"></div>
+      <div class="stack" style="gap:6px"><label class="lbl" for="acctCur">현재 비밀번호 <span class="muted xs">이메일이나 비밀번호를 바꿀 때</span></label><input id="acctCur" class="inp" type="password" autocomplete="current-password" placeholder="현재 비밀번호"></div>
+      <button class="btn primary block" data-act="saveAccount">저장</button>
+    </div>
+  </div>`;
+}
 
 /* =========================================================
    화면: 오늘
@@ -860,11 +910,11 @@ function curTopics(){
   if(S.topics&&S.topics.date===today())return{list:S.topics.list,ai:true};
   // 기본 제안: 업종 기본 + 아직 안 쓴 좋은 자료로 만든 주제
   const ug=unusedGood().sort((a,b)=>(b.pinned-a.pinned)||(b.quality-a.quality));
-  const base=IND[S.profile.industry].topics.map(t=>{const ids=Object.values(M).filter(usable).filter(m=>m.kind===t.kind).sort((a,b)=>a.used-b.used).slice(0,2).map(m=>m.id);return Object.assign({},t,{matIds:ids,basis:[{k:'업종',v:'기본 제안'}].concat(ids.length?[{k:'자료',v:`${ids.length}개 연결`}]:[])});});
+  const base=(IND[S.profile.industry]?IND[S.profile.industry].topics:[]).map(t=>{const ids=Object.values(M).filter(usable).filter(m=>m.kind===t.kind).sort((a,b)=>a.used-b.used).slice(0,2).map(m=>m.id);return Object.assign({},t,{matIds:ids,basis:[{k:'업종',v:'기본 제안'}].concat(ids.length?[{k:'자료',v:`${ids.length}개 연결`}]:[])});});
   if(ug[0]){base[2]={title:`${(ug[0].menu[0]||ug[0].summary.split(/[,·:]/)[0]).slice(0,16)} 보여주기`,why:'아직 한 번도 안 쓴 좋은 자료예요',tag:ug[0].kind,kind:ug[0].kind,matIds:[ug[0].id],basis:[{k:'자료',v:'아직 안 씀'},{k:'사진 품질',v:Math.round(ug[0].quality*100)+'점'}]};}
   return{list:base,ai:false};
 }
-function curQuestion(){const qs=IND[S.profile.industry].questions;return qs[(S.qIndex||0)%qs.length];}
+function curQuestion(){const qs=IND[S.profile.industry]?IND[S.profile.industry].questions:['오늘 손님에게 알리고 싶은 것이 있나요?'];return qs[(S.qIndex||0)%qs.length];}
 function activeQuestion(){const q=(UI.qAsk!=null?UI.qAsk:curQuestion()).trim();return q;}
 function weekPosts(){const now=new Date();const mon=new Date(now);mon.setHours(0,0,0,0);mon.setDate(now.getDate()-((now.getDay()+6)%7));return S.posts.filter(p=>p.when>=mon.getTime());}
 function inboxCard(it){
@@ -876,95 +926,170 @@ function inboxCard(it){
   return '';
 }
 function viewHome(){
-  const t=curTopics(),wk=weekPosts().length,goal=3,d=new Date();
+  const t=curTopics(),wk=weekPosts().length,goal=3;
   const mats=Object.values(M),photos=mats.filter(m=>m.thumb&&!m.archived&&m.rep).length,ug=unusedGood().length,pend=mats.filter(m=>m.status==='pending').length;
-  const lastPost=S.posts[S.posts.length-1];const reward=lastPost&&lastPost.mats&&lastPost.mats.length?`지난 글 ‘${lastPost.topic}’에 자료 ${lastPost.mats.length}개를 썼어요.`:'';
-  return `
-  <p class="xs muted" style="margin:0 0 8px">${USE_RDS&&AUTH.user?'로그인 계정 기준으로 오늘의 질문·주제·올린 글이 RDS에 저장돼요.':DB_STATUS==='ok'?'로그인하면 오늘 화면 내용이 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.'}</p>
+  const lastPost=S.posts[S.posts.length-1];
+  const reward=lastPost&&lastPost.mats&&lastPost.mats.length?`지난 글 ‘${lastPost.topic}’에 자료 ${lastPost.mats.length}개를 썼어요.`:'';
+  const weekText=wk?(reward||`${wk}건을 올렸어요. ${wk>=goal?'목표를 채웠어요.':'하루 한 개면 충분해요.'}`):'아직 작성한 글이 없어요. 첫 글을 가볍게 시작해 보세요.';
+  const libText=pend?`${pend}개를 정리하고 있어요. 끝나면 추천에 들어가요.`:(photos||S.stories.length||ug)?`사진 ${photos}개, 이야기 ${S.stories.length}개${ug?`, 아직 안 쓴 좋은 사진 ${ug}개`:''}를 새 글에 다시 쓸 수 있어요.`:'이전에 올린 사진이나 저장한 자료가 있다면 새 글을 만들 때 다시 활용할 수 있어요.';
+  const notice=USE_RDS&&AUTH.user?'로그인 계정 기준으로 오늘의 질문·주제·올린 글이 RDS에 저장돼요.':DB_STATUS==='ok'?'로그인하면 오늘 화면 내용이 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.';
+  return `<div class="home">
   ${S.example?`<div class="banner info"><span>지금은 <b>예시 매장(온기카페)</b>이에요. 그대로 눌러보셔도 되고, 내 가게로 바꿔도 돼요.</span><button class="btn sm" data-act="reset">내 가게로 시작</button></div>`:''}
   ${UI.sampleOff?`<div class="banner warn"><span>Claude 연결이 허용되지 않아 기본 문구로 만들어요. 자료 자동 정리도 멈춰 있어요.</span></div>`:''}
   ${!S.example&&reqStatus().missing.length?`<div class="banner warn"><span>필수 정보 <b>${reqStatus().missing.length}개</b>가 비어 있어요. 채워야 우리 가게에 맞는 글이 나와요.</span><button class="btn sm" data-act="openSetup">2분 만에 채우기</button></div>`:''}
   ${S.inbox.length?`<section class="card stack" style="border-color:var(--accent)"><div class="row between"><h2>확인할 것 ${S.inbox.length}건</h2><span class="muted xs">올린 자료에서 찾았어요. 확인한 것만 글에 써요</span></div><div>${S.inbox.slice(0,UI.inboxOpen?50:3).map(inboxCard).join('')}</div>${S.inbox.length>3&&!UI.inboxOpen?`<button class="btn sm ghost" data-act="inboxAll">모두 보기</button>`:''}</section>`:''}
-  ${S.guideHidden?'':`<section class="card stack" style="background:var(--info-soft);border-color:transparent">
-    <div class="row between"><h2 style="color:var(--info)">이렇게 써요</h2><button class="btn sm ghost" data-act="hideGuide">알겠어요, 접기</button></div>
-    <div class="grid3">
-      <div class="stack" style="gap:4px"><b>① 시작하기</b><span class="small"><b>오늘 찍은 사진</b>을 올리거나, 아래 <b>추천 주제</b>를 고르세요.</span></div>
-      <div class="stack" style="gap:4px"><b>② 글 확인</b><span class="small">사진·가게 정보로 6개 채널 글을 써요. 고칠 곳만 고치면 돼요.</span></div>
-      <div class="stack" style="gap:4px"><b>③ 올리기</b><span class="small"><b>승인</b>을 누르면 채널에 올라가요. 결과와 남은 일은 <b>현황</b>에서 봐요.</span></div>
-    </div><p class="xs" style="color:var(--info)">메뉴판·전단지·예전 사진은 시간 날 때 맨 뒤 <b>자료함</b>에 모아두세요. 모일수록 글이 좋아져요.</p></section>`}
-  <section class="card stack" style="border:2px solid var(--accent)">
-    <h2>오늘 찍은 사진이 있나요?</h2>
-    <p class="small muted">사진 한 장만 올리면 무엇을 알릴지 주제를 제안하고, 바로 글을 써요.</p>
-    <div class="row"><button class="btn primary lg" data-act="shoot" data-v="new">${ic('cam',20)}사진 찍기</button><button class="btn lg" data-act="uploadForPost">${ic('box',20)}앨범·파일에서 고르기</button></div>
-  </section>
-  <div class="row between" style="align-items:flex-end">
-    <div class="stack" style="gap:4px"><span class="muted small">${d.getMonth()+1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일 · ${esc(seasonHint())}</span><h1>사진이 없다면, 추천 주제로 시작해요</h1></div>
-    <button class="btn sm" data-act="aiTopics">${ic('spark',16)}${t.ai?'다시 추천받기':'우리 가게 맞춤 추천'}</button>
+  <div class="home-top">
+    <div>
+      <h1>오늘</h1>
+      <p class="home-sub">오늘의 이야기를 편한 방법으로 시작해 보세요.</p>
+      ${quotaLine()}
+    </div>
+    <button class="home-help" type="button" data-act="homeHelp">? 이용 방법</button>
   </div>
-  <p class="muted small" style="margin-top:-10px">${t.ai?'매장 정보·가게 이야기·자료함·최근 글을 보고 Claude가 골랐어요.':'기본 제안이에요. [우리 가게 맞춤 추천]을 누르면 자료함까지 보고 골라드려요.'} 카드 위 사진은 <b>자료함에 이미 있는 사진</b>이에요. 누르면 사진과 내용을 확인하는 화면으로 가요.</p>
-  <div class="topics">${t.list.map((x,i)=>{const m=(x.matIds||[]).map(id=>M[id]).find(m=>m&&m.thumb);return `
-    <button class="topic" data-act="pickTopic" data-i="${i}">
-      <span class="th" style="position:relative">${m?`<img src="${m.thumb}" alt=""><span class="chip" style="position:absolute;left:8px;bottom:8px">자료함 사진</span>`:`<span class="stack" style="align-items:center;gap:4px">${ic('cam',28)}<span class="xs">맞는 사진이 없어요 · 다음 화면에서 찍을 수 있어요</span></span>`}</span>
-      <span class="tb"><span class="chip accent" style="align-self:flex-start">${esc(x.tag||x.kind||'')}</span><span class="t">${esc(x.title)}</span><span class="muted small">${esc(x.why)}</span>
-      <span class="basis">${(x.basis||[]).map(b=>`<span><b>${esc(b.k)}</b> ${esc(b.v)}</span>`).join('')}</span><span class="go">이 주제로 준비하기 →</span></span>
-    </button>`;}).join('')}</div>
-  <section class="card stack">
-    <div class="row between"><h2>이번 주</h2><button class="btn sm" data-act="nav" data-v="status">현황 보기</button></div>
-    <div class="row between"><span class="small"><b>${wk}</b> / ${goal}건 올림${pendingActions().length?` · <b style="color:var(--accent-text)">할 일 ${pendingActions().length}개</b>`:''}</span><span class="xs muted">${wk>=goal?'목표 달성! 무리해서 더 올리지 않아도 돼요':'하루 한 개면 충분해요'}</span></div>
-    <div style="height:8px;border-radius:99px;background:var(--chip);overflow:hidden"><div style="height:100%;width:${Math.min(100,wk/goal*100)}%;background:var(--accent)"></div></div>
+  <div class="home-start">
+    <button class="home-card primary" type="button" data-act="homePhoto">
+      <span class="home-ico">${ic('cam',24)}</span>
+      <h2>사진으로 시작하기</h2>
+      <p>오늘 찍은 사진이나 가지고 있는 사진을 고르고<br>사진에 맞는 글을 만들어 보세요.</p>
+      <span class="home-go">사진 선택하기 →</span>
+    </button>
+    <button class="home-card" type="button" data-act="scrollTopics">
+      <span class="home-ico">${ic('edit',24)}</span>
+      <h2>글부터 시작하기</h2>
+      <p>사진이 없어도 괜찮아요.<br>쓰고 싶은 주제를 먼저 정하고 시작할 수 있어요.</p>
+      <span class="home-go">주제 선택하기 →</span>
+    </button>
+  </div>
+  <section class="home-rec" id="homeTopics">
+    <div class="home-sec">
+      <div><h2>무엇을 쓸지 고민되시나요?</h2><p>${t.ai?'매장 정보·가게 이야기·자료함·최근 글을 보고 골랐어요.':'자주 쓰는 주제 중 하나를 고르면 바로 시작할 수 있어요.'}</p></div>
+      <button class="home-more" type="button" data-act="aiTopics">${t.ai?'다른 주제 보기 →':'우리 가게 맞춤 추천 →'}</button>
+    </div>
+    <div class="home-list">${t.list.map((x,i)=>{const n=(x.matIds||[]).length;return `
+      <button class="home-topic" type="button" data-act="pickTopic" data-i="${i}">
+        <span class="badge">${esc(x.tag||x.kind||'주제')}</span>
+        <span class="main"><span class="title">${esc(x.title)}</span><span class="desc">${esc(x.why)}${n?` · 자료 ${n}개 연결`:''}</span></span>
+        <span class="arrow">›</span>
+      </button>`;}).join('')}</div>
   </section>
-  <div class="grid2">
-    <section class="card stack">
-      <div class="row"><span class="chip ink">오늘의 질문</span><span class="muted xs">30초 · 답이 ‘가게 이야기’에 쌓여 글에 들어가요</span></div>
-      <label class="lbl" for="qAsk">질문 <span class="muted xs">제안 질문을 고치거나 직접 적어도 돼요</span></label>
-      <textarea id="qAsk" class="inp" rows="2" placeholder="예) 단골손님이 가장 자주 시키는 메뉴는요?">${esc(UI.qAsk!=null?UI.qAsk:curQuestion())}</textarea>
-      <label class="lbl" for="qAns">답변</label>
-      <textarea id="qAns" class="inp" rows="3" placeholder="말하듯 짧게 적어주세요">${esc(UI.qDraft)}</textarea>
-      <div class="row">${cap.dict?`<button class="btn sm mic ${dictTarget==='qAns'?'on':''}" data-act="dict" data-t="qAns">${ic('mic',16)}${dictTarget==='qAns'?'듣는 중… 누르면 멈춤':'말로 답하기'}</button>`:''}<button class="btn sm ghost" data-act="nextQ">다른 질문</button><button class="btn sm dark" data-act="saveQ" style="margin-left:auto">저장</button></div>
-    </section>
-    <section class="card stack">
-      <div class="row between"><h2>자료함</h2><button class="btn sm" data-act="nav" data-v="library">열기</button></div>
-      <div class="row" style="gap:18px"><span><b style="font-size:24px">${photos}</b> <span class="muted small">사진</span></span><span><b style="font-size:24px">${S.stories.length}</b> <span class="muted small">이야기</span></span><span><b style="font-size:24px;color:var(--accent-text)">${ug}</b> <span class="muted small">아직 안 쓴 좋은 사진</span></span></div>
-      ${pend?`<div class="row small"><span class="spinner s"></span>${pend}개 정리 중 · 끝나면 추천에 들어가요</div>`:''}
-      <p class="small muted">${reward||'메뉴판·전단지·예전 사진을 모아두면 글이 좋아져요. 정리는 앱이 해요.'}</p>
-    </section>
+  <section class="home-q">
+    <div class="home-qtop"><span class="qbadge">오늘의 질문</span><span class="qmeta">30초 · 답변이 새로운 글감이 돼요</span></div>
+    <h3>${esc(activeQuestion())}</h3>
+    <textarea id="qAns" class="inp" rows="3" placeholder="말하듯 편하게 적어주세요">${esc(UI.qDraft)}</textarea>
+    <div class="home-q-actions">
+      <span>짧게 적어도 괜찮아요. 나중에 글로 다듬을 수 있어요.</span>
+      <span class="home-q-btns">${cap.dict?`<button class="btn sm mic ${dictTarget==='qAns'?'on':''}" type="button" data-act="dict" data-t="qAns">${ic('mic',16)}${dictTarget==='qAns'?'듣는 중':'말로 답하기'}</button>`:''}<button class="btn sm ghost" type="button" data-act="nextQ">다른 질문</button><button class="btn sm dark" type="button" data-act="saveQ">저장</button></span>
+    </div>
+  </section>
+  <div class="home-bottom">
+    <div class="home-mini">
+      <h3>이번 주 글</h3>
+      <p>${esc(weekText)}${pendingActions().length?` 할 일 ${pendingActions().length}개가 있어요.`:''}</p>
+      <div class="home-bar"><i style="width:${Math.min(100,wk/goal*100)}%"></i></div>
+      <p>${wk} / ${goal}건</p>
+      <div class="home-mini-go"><button class="home-more" type="button" data-act="nav" data-v="status">현황 보기 →</button></div>
+    </div>
+    <div class="home-mini">
+      <h3>자료함</h3>
+      <p>${pend?`<span class="row small"><span class="spinner s"></span>${esc(libText)}</span>`:esc(libText)}</p>
+      <div class="home-mini-go"><button class="home-more" type="button" data-act="nav" data-v="library">자료함 열기 →</button></div>
+    </div>
+  </div>
+  <div class="home-notice">${esc(notice)}</div>
   </div>`;
 }
 
 /* =========================================================
    화면: 자료함
    ========================================================= */
+function matTitle(m){
+  if(m.menu&&m.menu[0]) return m.menu[0];
+  const s=(m.summary||'').split(/[,，.·]/)[0].trim();
+  return (s||'자료').slice(0,24);
+}
+function matBadge(m,n){
+  if(m.status==='pending') return '정리 중';
+  if(m.status==='error') return '정리 실패';
+  if(m.pinned) return '자주 써요';
+  if(m.faces) return '얼굴';
+  if(m.src==='doc') return '문서';
+  if(n>1) return `비슷한 사진 ${n}장`;
+  return m.kind||'분류 전';
+}
 function viewLibrary(){
   const all=Object.values(M).sort((a,b)=>b.at-a.at);
   const f=UI.filter;
-  const list=all.filter(m=>f==='보관함'?m.archived:!m.archived&&m.rep&&(f==='전체'||m.kind===f||(f==='쓰지 않음'&&m.excluded)));
+  const reps=all.filter(m=>!m.archived&&m.rep);
+  const counts={};reps.forEach(m=>{counts[m.kind]=(counts[m.kind]||0)+1;});
+  const unusedN=reps.filter(m=>m.excluded).length;
+  const archN=all.filter(m=>m.archived).length;
   const groupCount=g=>g?all.filter(x=>x.group===g).length:1;
-  const counts={};all.filter(m=>!m.archived&&m.rep).forEach(m=>counts[m.kind]=(counts[m.kind]||0)+1);
-  return `
-  <div class="row between"><div class="stack" style="gap:4px"><h1>자료함</h1><p class="muted">계속 올리셔도 돼요. 정리는 알아서 하고, 글마다 맞는 것만 골라 써요.</p>
-    <p class="xs muted">${USE_RDS&&AUTH.user?'로그인 계정 기준으로 자료가 RDS에 자동 저장돼요.':DB_STATUS==='ok'?'로그인하면 자료가 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.'}</p></div>
-    <div class="row"><button class="btn primary" data-act="upload">${ic('box',18)}사진·파일 올리기</button><button class="btn" data-act="textMat">${ic('text',18)}글 붙여넣기</button></div></div>
-  <div class="card stack" style="padding:14px"><b>무엇을 올리면 좋나요?</b><div class="grid3"><span class="small"><b>사진</b> · 메뉴, 매장 안팎, 만드는 과정, 사람(동의받은 경우)<br><span class="muted xs">JPG·PNG 등 · 여러 장 한 번에</span></span><span class="small"><b>파일</b> · 메뉴판·전단지·가격표·안내문<br><span class="muted xs">PDF(앞 5쪽), Word(docx), Excel(xlsx), 텍스트</span></span><span class="small"><b>글</b> · 손님 후기, 예전에 쓴 블로그 글, 공지 문구<br><span class="muted xs">복사해서 붙여넣기</span></span></div><span class="xs muted">한글(hwp)·파워포인트는 아직 못 읽어요. PDF로 저장하거나 사진으로 찍어 올려주세요. 파일 속 가격·이벤트는 ‘확인할 것’으로 물어본 뒤에만 써요.</span></div>
-  <div class="banner info"><span><b>이렇게 정리해요</b> · 비슷한 사진은 묶어 잘 나온 한 장만 써요 · 가격·이벤트가 보이면 ‘확인할 것’으로 물어봐요 · 얼굴이 보이면 동의 전까지 안 써요 · 3개월 안 쓴 자료와 끝난 이벤트는 보관함으로 옮겨요</span></div>
-  <div class="tabs" role="tablist">${['전체'].concat(KINDS).concat(['쓰지 않음','보관함']).map(k=>`<button class="tab" role="tab" aria-selected="${f===k}" data-act="filter" data-v="${k}">${k}${counts[k]?` <span class="muted xs">${counts[k]}</span>`:''}</button>`).join('')}</div>
-  ${list.length?`<div class="lib">${list.map(m=>`
-    <article class="mat ${m.excluded?'excl':''}">
-      <div class="mi">${m.thumb?`<img src="${m.thumb}" alt="${esc(m.summary)}" style="${m.src==='doc'?'object-fit:contain;background:#fff':''}">`:`<div class="stack" style="align-items:center;gap:6px;padding:12px;text-align:center">${ic('text',26)}<span class="xs">${esc((m.text||'').slice(0,60))}</span></div>`}
-        <div class="ov">${m.src==='doc'?'<span class="chip info">문서</span>':''}${m.status==='pending'?'<span class="chip info">정리 중</span>':''}${m.status==='error'?'<span class="chip bad">정리 실패</span>':''}${m.pinned?'<span class="chip accent">자주 써요</span>':''}${m.faces?'<span class="chip warn">얼굴</span>':''}${groupCount(m.group)>1?`<span class="chip">비슷한 사진 ${groupCount(m.group)}장</span>`:''}${m.example?'<span class="chip">예시</span>':''}</div></div>
-      <div class="mb">
-        <div class="row" style="gap:6px"><span class="chip ${m.kind==='이벤트'?'warn':''}">${esc(m.kind||'분류 전')}</span>${m.menu.map(n=>`<span class="chip">${esc(n)}</span>`).join('')}</div>
-        <span class="small">${esc(m.summary||'정리하는 중이에요')}</span>
-        <span class="xs muted">${m.used?`글에 ${m.used}번 씀 · 마지막 ${fmtDay(m.lastUsed)}`:'아직 안 씀'}${m.ends?` · ${esc(m.ends)}까지`:''}${m.src==='photo'?` · 품질 ${Math.round((m.quality||0)*100)}`:''}</span>
-        ${m.status==='manual'?`<label class="sr" for="k${m.id}">종류</label><select id="k${m.id}" class="inp" style="min-height:36px;padding:4px 8px" data-kind="${m.id}">${KINDS.map(k=>`<option ${m.kind===k?'selected':''}>${k}</option>`).join('')}</select>`:''}
-        <div class="acts">
-          ${m.archived?`<button class="btn" data-act="unarchive" data-v="${m.id}">꺼내기</button>`:`
-          <button class="btn" data-act="pin" data-v="${m.id}" aria-pressed="${m.pinned}">${ic('pin',14)}${m.pinned?'고정 해제':'자주 써줘'}</button>
-          <button class="btn" data-act="excl" data-v="${m.id}" aria-pressed="${m.excluded}">${ic('ban',14)}${m.excluded?'다시 쓰기':'쓰지 마'}</button>`}
-          ${m.status!=='pending'?`<button class="btn" data-act="editMat" data-v="${m.id}">${ic('edit',14)}수정</button>`:''}
-          <button class="btn ghost" data-act="delMat" data-v="${m.id}" aria-label="지우기" style="flex:none;width:36px">${ic('trash',14)}</button>
+  let list=all.filter(m=>f==='보관함'?m.archived:!m.archived&&m.rep&&(f==='전체'||m.kind===f||(f==='쓰지 않음'&&m.excluded)));
+  const q=(UI.libQ||'').trim().toLowerCase();
+  if(q) list=list.filter(m=>[m.summary,m.kind,m.text,(m.tags||[]).join(' '),(m.menu||[]).join(' ')].join(' ').toLowerCase().includes(q));
+  if(UI.libSort==='pin') list.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.at-a.at);
+  const sortLabel=UI.libSort==='pin'?'자주 쓰는 순':'최근 추가한 순';
+  const notice=USE_RDS&&AUTH.user?'로그인 계정 기준으로 자료가 RDS에 자동 저장돼요.':DB_STATUS==='ok'?'로그인하면 자료가 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.';
+  const filters=[['전체',reps.length],...KINDS.map(k=>[k,counts[k]||0]),['쓰지 않음',unusedN],['보관함',archN]];
+  const empty=q?'찾는 자료가 없어요.':f==='보관함'?'보관함이 비어 있어요.':f==='쓰지 않음'?'쓰지 않음으로 둔 자료가 없어요.':'아직 자료가 없어요. 메뉴·공간·만드는 과정·손님 후기 캡처를 올려보세요.';
+  return `<div class="libp">
+  <div class="libp-head">
+    <div><h1>자료함</h1><p class="libp-lead">사진, 메뉴판, 글감을 모아두고 새 글을 만들 때 바로 활용하세요.</p><p class="libp-note">${esc(notice)}</p></div>
+    <button class="libp-add" type="button" data-act="libAdd">＋ 자료 추가</button>
+  </div>
+  <div class="libp-quick">
+    <div class="libp-box">
+      <h2>새 자료를 넣어보세요</h2>
+      <p>사진이나 파일, 글을 모아두면 새 글을 만들 때 바로 활용할 수 있어요.</p>
+      <div class="libp-actions">
+        <button class="btn primary" type="button" data-act="upload">${ic('box',16)}사진·파일 올리기</button>
+        <button class="btn" type="button" data-act="textMat">${ic('text',16)}글 붙여넣기</button>
+      </div>
+      <button class="libp-link" type="button" data-act="libHelp" aria-expanded="${UI.libHelp?'true':'false'}">무엇을 올리면 좋나요?</button>
+      ${UI.libHelp?`<div class="libp-help"><b>무엇을 올리면 좋나요?</b><div class="libp-helpgrid"><div><strong>사진</strong><span>메뉴, 매장 안팎, 만드는 과정, 사람(동의받은 경우). JPG·PNG, 여러 장 한 번에.</span></div><div><strong>파일</strong><span>메뉴판, 전단지, 가격표, 안내문. PDF는 앞 5쪽, Word·Excel·텍스트도 읽을 수 있어요.</span></div><div><strong>글</strong><span>손님 후기, 예전에 쓴 블로그 글, 공지 문구처럼 다시 활용할 내용.</span></div></div><p>한글(hwp)·파워포인트는 아직 못 읽어요. PDF로 저장하거나 사진으로 찍어 올려주세요. 파일 속 가격·이벤트는 확인한 뒤에만 써요.</p></div>`:''}
+    </div>
+    <div class="libp-box libp-guide">
+      <h2>이렇게 정리해요</h2>
+      <ul>
+        <li>비슷한 사진은 묶어 잘 나온 한 장만 써요.</li>
+        <li>메뉴·공간·사람·과정·이벤트처럼 분류를 붙여요.</li>
+        <li>얼굴이 보이면 동의 전까지 쓰지 않아요.</li>
+        <li>3개월 안 쓴 자료와 끝난 이벤트는 보관함으로 옮겨요.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="libp-search">
+    <label class="sr" for="libQ">자료 검색</label>
+    <input id="libQ" class="inp" placeholder="자료 이름이나 내용을 검색하세요" value="${esc(UI.libQ||'')}">
+    <button class="btn" type="button" data-act="libSort">${sortLabel} ▾</button>
+  </div>
+  <div class="libp-filters" role="tablist">${filters.map(([k,n])=>`<button class="libp-filter" type="button" role="tab" aria-selected="${f===k}" data-act="filter" data-v="${k}">${k}${n?` ${n}`:''}</button>`).join('')}</div>
+  <div class="libp-sec"><h2>내 자료</h2><span>${sortLabel}</span></div>
+  ${list.length?`<div class="libp-grid">${list.map(m=>{
+    const n=groupCount(m.group);
+    const title=matTitle(m);
+    const meta=[m.kind||'분류 전'].concat(m.menu||[]).join(' · ');
+    const more=UI.libMore===m.id;
+    return `<article class="libp-card ${m.excluded?'excl':''}">
+      <div class="libp-thumb">${m.thumb?`<img src="${m.thumb}" alt="${esc(m.summary||title)}" style="${m.src==='doc'?'object-fit:contain;background:#fff':''}">`:`<span class="libp-glyph">${ic('text',32)}</span>`}
+        <span class="libp-badge">${esc(matBadge(m,n))}</span>
+        ${m.archived?'':`<button class="libp-fav" type="button" data-act="pin" data-v="${m.id}" aria-pressed="${m.pinned}" aria-label="${m.pinned?'고정 해제':'자주 써요'}">${m.pinned?'★':'☆'}</button>`}
+      </div>
+      <div class="libp-body">
+        <div class="libp-meta">${esc(meta)}</div>
+        <div class="libp-title">${esc(title)}</div>
+        <div class="libp-desc">${esc(m.summary||(m.text||'').slice(0,80)||'정리하는 중이에요')}</div>
+        <div class="libp-used">${m.used?`글에 ${m.used}번 씀 · 마지막 ${fmtDay(m.lastUsed)}`:'아직 안 씀'}${m.ends?` · ${esc(m.ends)}까지`:''}</div>
+        ${m.status==='manual'?`<label class="sr" for="k${m.id}">종류</label><select id="k${m.id}" class="inp" data-kind="${m.id}">${KINDS.map(k=>`<option ${m.kind===k?'selected':''}>${k}</option>`).join('')}</select>`:''}
+        <div class="libp-cardacts">
+          ${m.archived?`<button class="use" type="button" data-act="unarchive" data-v="${m.id}">꺼내기</button>`:`<button class="use" type="button" data-act="useMat" data-v="${m.id}">이 자료로 글쓰기</button><button type="button" data-act="excl" data-v="${m.id}" aria-pressed="${m.excluded}">${m.excluded?'다시 쓰기':'쓰지 않음'}</button>`}
+          <button type="button" data-act="libMore" data-v="${m.id}" aria-expanded="${more}" aria-label="더보기">⋯</button>
+          ${more?`<div class="libp-more">${m.status!=='pending'?`<button type="button" data-act="editMat" data-v="${m.id}">수정</button>`:''}<button type="button" data-act="delMat" data-v="${m.id}">지우기</button></div>`:''}
         </div>
       </div>
-    </article>`).join('')}</div>`:`<div class="card muted">${f==='보관함'?'보관함이 비어 있어요.':'아직 자료가 없어요. 메뉴·공간·만드는 과정·손님 후기 캡처를 올려보세요.'}</div>`}`;
+    </article>`;
+  }).join('')}</div>`:`<div class="libp-empty">${empty}</div>`}
+  </div>`;
 }
 
 /* =========================================================
@@ -999,7 +1124,7 @@ function viewSetup(){
   const need={1:'업종을 골라주세요',2:'이름·동네·영업시간을 적어주세요',3:`남은 것: ${miss3.join(', ')}`,4:'자랑을 1개 이상 넣어주세요'}[st];
   let body='';
   if(st===1)body=`<h1>어떤 가게인가요?</h1><p class="muted">업종에 맞는 질문만 드릴게요. 나중에 바꿀 수 있어요.</p>
-    <div class="grid3">${IND_ORDER.map(k=>`<button class="card stack" style="text-align:left;gap:4px;${(UI.indPicked||S.setupDone)&&p.industry===k?'border:2px solid var(--accent);background:var(--accent-soft)':''}" data-act="setInd" data-v="${k}" aria-pressed="${p.industry===k}"><b style="font-size:17px">${IND[k].label}</b><span class="small muted">${IND[k].desc}</span></button>`).join('')}</div>`;
+    <div class="grid3">${visibleIndustries().map(k=>`<button class="card stack" style="text-align:left;gap:4px;${(UI.indPicked||S.setupDone)&&p.industry===k?'border:2px solid var(--accent);background:var(--accent-soft)':''}" data-act="setInd" data-v="${k}" aria-pressed="${p.industry===k}"><b style="font-size:17px">${IND[k].label}</b><span class="small muted">${IND[k].desc}</span></button>`).join('')}</div>`;
   if(st===2)body=`<h1>기본 정보</h1><p class="muted">손님이 찾아올 때 꼭 필요한 것만 받아요.</p>
     <div class="card stack"><div class="grid2" style="gap:12px">
       <div class="stack" style="gap:6px"><label class="lbl" for="pName">${p.industry==='academy'?'학원 이름':p.industry==='hospital'?'병원 이름':'가게 이름'}</label><input id="pName" class="inp" data-field="name" value="${esc(p.name)}"></div>
@@ -1020,78 +1145,127 @@ function viewSetup(){
 }
 function viewStore(){
   const p=S.profile,T=IND[p.industry],r=reqStatus();
-  const extra=T.extra||[];const filled=extra.filter(([k])=>p.extra&&p.extra[k]).length;
-  return `
-  <div class="row between"><div class="stack" style="gap:4px"><h1>우리 가게</h1><p class="muted">AI는 여기 정보와 자료함으로만 글을 써요. 가격·영업시간이 이 값과 다르면 앱이 고쳐요.</p>
-    <p class="xs muted">${USE_RDS&&AUTH.user?'로그인 계정 기준으로 RDS에 자동 저장돼요.':DB_STATUS==='ok'?'로그인하면 가게 정보가 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.'}</p></div><span class="chip ${r.missing.length?'warn':'good'}" style="font-size:13px;padding:6px 12px">필수 ${r.done}/${r.total}</span></div>
-  ${r.missing.length?`<div class="banner warn"><span>비어 있는 필수 정보: <b>${r.missing.map(x=>x.label).join(', ')}</b></span><button class="btn sm" data-act="openSetup">하나씩 채우기</button></div>`:''}
-  <div class="grid2">
-    <section class="card stack"><h2>기본 정보</h2>
-      <div class="stack" style="gap:6px"><label class="lbl" for="pIndustry">업종 <span class="muted xs">(바꾸면 아래 필수 항목이 바뀌어요)</span></label><select id="pIndustry" class="inp" data-field="industry">${IND_ORDER.map(k=>`<option value="${k}" ${p.industry===k?'selected':''}>${IND[k].label} · ${IND[k].desc}</option>`).join('')}</select></div>
-      <div class="grid2" style="gap:12px">
-        <div class="stack" style="gap:6px"><label class="lbl" for="pName">이름</label><input id="pName" class="inp" data-field="name" value="${esc(p.name)}"></div>
-        <div class="stack" style="gap:6px"><label class="lbl" for="pArea">동네</label><input id="pArea" class="inp" data-field="area" value="${esc(p.area)}" placeholder="예) 성수동"></div>
-      </div>
-      <div class="stack" style="gap:6px"><label class="lbl" for="pHours">영업·운영 시간</label><input id="pHours" class="inp" data-field="hours" value="${esc(p.hours)}" placeholder="예) 매일 10:00–21:00, 월요일 휴무"></div>
-      <div class="stack" style="gap:6px"><span class="lbl">글 말투</span><div class="row">${[['warm','다정하게'],['clean','깔끔하게'],['fun','유쾌하게']].map(([k,l])=>`<button class="tab" aria-pressed="${p.tone===k}" aria-selected="${p.tone===k}" data-act="tone" data-v="${k}">${l}</button>`).join('')}</div></div>
-    </section>
-    <section class="card stack"><h2>${T.label} 필수 정보</h2>${reqChipsHtml()}</section>
+  const extra=(T&&T.extra)||[];
+  const nameLabel=p.industry==='academy'?'학원 이름':p.industry==='hospital'?'병원 이름':'가게 이름';
+  const hoursLabel=p.industry==='academy'?'운영 시간':p.industry==='hospital'?'진료 시간':'영업·운영 시간';
+  const hoursPh=p.industry==='hospital'?'예) 평일 09:00–18:00, 토 09:00–13:00, 일요일 휴진':'예) 매일 10:00–21:00, 월요일 휴무';
+  const notice=USE_RDS&&AUTH.user?'로그인 계정 기준으로 RDS에 자동 저장돼요.':DB_STATUS==='ok'?'로그인하면 가게 정보가 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.';
+  const e=UI.storeEdit;
+  const features=T?T.req.map(req=>{const v=(p.fields||{})[req.k];const has=x=>Array.isArray(v)?v.includes(x):v===x;
+    return `<div class="st-label">${esc(req.label)} <span>· ${req.type==='one'?'하나 고르기':'여러 개 선택 가능'}</span></div>
+      <div class="st-chips">${req.options.map(o=>`<button class="st-chip${has(o)?' on':''}" type="button" aria-pressed="${has(o)}" data-act="fieldChip" data-k="${req.k}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;}).join(''):'';
+  const menuRows=p.menu.map((m,i)=>`<div class="st-saved"><span>${esc(m.name)}</span><b>${won(m.price)}</b><button class="st-x" type="button" data-act="delMenu" data-i="${i}" aria-label="${esc(m.name)} 지우기">×</button></div>`).join('');
+  const strengthRows=p.strengths.map((s,i)=>e&&e.i===i
+    ?`<div class="st-line st-edit"><input id="strEdit" class="inp" value="${esc(s)}"><button class="st-mini" type="button" data-act="cancelEdit">취소</button><button class="st-mini dark" type="button" data-act="saveStr" data-i="${i}">저장</button></div>`
+    :`<span class="st-chip on">${esc(s)}<button type="button" data-act="editStr" data-i="${i}" aria-label="고치기">${ic('edit',14)}</button><button type="button" data-act="delStr" data-i="${i}" aria-label="지우기">×</button></span>`).join('');
+  return `<div class="store">
+  <div class="st-intro">
+    <div class="st-head">
+      <div><h1>우리 가게</h1><p class="st-lead">글을 만들 때 필요한 가게 정보를 간단하게 알려주세요. 나중에 언제든 수정할 수 있어요.</p><p class="st-note">${esc(notice)}</p></div>
+    </div>
+    <div class="st-status">
+      <div class="st-count ${r.missing.length?'warn':''}">필수정보 ${r.done}/${r.total}</div>
+      <div class="st-progress" aria-hidden="true"><span style="width:${r.total?Math.round(r.done/r.total*100):0}%"></span></div>
+      ${r.missing.length?`<div class="banner warn"><span>비어 있는 필수 정보: <b>${r.missing.map(x=>x.label).join(', ')}</b></span><button class="btn sm" data-act="openSetup">하나씩 채우기</button></div>`:''}
+    </div>
   </div>
-  <div class="grid2">
-    <section class="card stack">${itemsHtml()}</section>
-    <section class="card stack"><div class="row between"><h2>우리 가게 자랑</h2>${p.strengths.length?'<span class="chip good">✓</span>':'<span class="chip warn">필수</span>'}</div>${strengthsHtml()}</section>
-  </div>
-  <div class="grid2">
-    <section class="card stack"><div class="row between"><h2>있으면 좋은 정보 <span class="muted small">(선택)</span></h2><span class="chip">${filled}/${extra.length}</span></div>
-      ${extra.map(([k,l,ph])=>`<div class="stack" style="gap:4px"><label class="lbl" for="x_${k}">${l}</label><input id="x_${k}" class="inp" data-extra="${k}" value="${esc((p.extra||{})[k]||'')}" placeholder="${esc(ph)}"></div>`).join('')}
-    </section>
-    <section class="card stack"><h2>쓰지 말 것</h2><p class="small muted">이 표현은 글에서 앱이 빼요.</p>
-      <div class="row">${p.banned.map((b,i)=>`<span class="chip" style="height:36px;padding:0 2px 0 12px">${esc(b)}<button class="btn sm ghost" style="height:30px;padding:0 6px" data-act="delBan" data-i="${i}" aria-label="${esc(b)} 빼기">${ic('x',14)}</button></span>`).join('')}</div>
-      <div class="row" style="flex-wrap:nowrap"><label class="sr" for="banNew">추가할 표현</label><input id="banNew" class="inp" placeholder="예) 가성비 끝판왕"><button class="btn" data-act="addBan">추가</button></div>
-    </section>
-  </div>
-  <section class="card stack"><div class="row between"><h2>가게 이야기</h2><span class="muted small">오늘의 질문·사진 질문 답변</span></div>
-    ${S.stories.length?S.stories.slice().reverse().map((s,ri)=>{const i=S.stories.length-1-ri;return `<div class="list-row" style="align-items:flex-start"><div class="stack" style="gap:2px;flex:1"><span class="muted small">Q. ${esc(s.q)}</span><span>${esc(s.a)}</span></div><button class="btn sm ghost" data-act="delStory" data-i="${i}" aria-label="지우기">${ic('trash',16)}</button></div>`;}).join(''):'<p class="muted small">오늘 화면의 질문에 답해 보세요.</p>'}
+  <section class="st-card">
+    <div class="st-cardhead"><div class="st-title"><div class="st-num">1</div><h2>기본 정보</h2><span class="st-req">필수</span></div></div>
+    <div class="st-grid">
+      <div class="st-field full"><label class="st-label" for="pIndustry">업종 <span>· 바꾸면 아래 항목이 바뀌어요</span></label><select id="pIndustry" class="inp" data-field="industry">${visibleIndustries().map(k=>`<option value="${k}" ${p.industry===k?'selected':''}>${IND[k].label} · ${IND[k].desc}</option>`).join('')}</select></div>
+      <div class="st-field"><label class="st-label" for="pName">${nameLabel}</label><input id="pName" class="inp" data-field="name" value="${esc(p.name)}"></div>
+      <div class="st-field"><label class="st-label" for="pArea">동네</label><input id="pArea" class="inp" data-field="area" value="${esc(p.area)}" placeholder="예) 성수동"></div>
+      <div class="st-field full"><label class="st-label" for="pHours">${hoursLabel}</label><input id="pHours" class="inp" data-field="hours" value="${esc(p.hours)}" placeholder="${hoursPh}"></div>
+    </div>
+    <div class="st-label">글 말투</div>
+    <div class="st-chips">${[['warm','다정하게'],['clean','깔끔하게'],['fun','유쾌하게']].map(([k,l])=>`<button class="st-chip${p.tone===k?' on':''}" type="button" aria-pressed="${p.tone===k}" data-act="tone" data-v="${k}">${l}</button>`).join('')}</div>
   </section>
+  ${T?`<section class="st-card">
+    <div class="st-cardhead"><div class="st-title"><div class="st-num">2</div><h2>가게 특징</h2><span class="st-req">필수</span></div></div>
+    ${features}
+  </section>
+  <section class="st-card">
+    <div class="st-cardhead"><div class="st-title"><div class="st-num">3</div><h2>${T.item==='메뉴'?'대표 메뉴와 가격':esc(T.item)+'과 가격'}</h2>${T.itemOptional?'<span class="st-opt">선택</span>':'<span class="st-req">필수</span>'}</div><button class="st-mini" type="button" data-act="menuPhoto">${ic('cam',14)}${esc(T.sheet)}으로 채우기</button></div>
+    ${UI.menuBusy?`<div class="row small"><span class="spinner s"></span>${esc(T.sheet)}를 읽고 있어요…</div>`:''}
+    ${UI.menuReview?`<div class="banner warn" style="flex-direction:column;align-items:stretch"><b>사진에서 읽은 내용이에요. 맞는 것만 체크해 주세요.</b>${UI.menuReview.map((m,i)=>`<label class="row small" style="gap:8px"><input type="checkbox" data-mr="${i}" ${m.ok?'checked':''}> ${esc(m.name)} · ${m.price?won(m.price):'가격 못 읽음'}</label>`).join('')}<div class="row"><button class="btn sm dark" data-act="menuApply">체크한 것 넣기</button><button class="btn sm ghost" data-act="menuCancel">취소</button></div></div>`:''}
+    <div>${menuRows||`<p class="st-help">아직 없어요. ${esc(T.sheet)} 사진으로 채우거나 직접 추가하세요.</p>`}</div>
+    <div class="st-menu">
+      <label class="sr" for="mName">${esc(T.item)} 이름</label><input id="mName" class="inp" placeholder="${esc(T.itemPh)}">
+      <label class="sr" for="mPrice">가격</label><input id="mPrice" class="inp" inputmode="numeric" placeholder="가격">
+      <button class="st-mini" type="button" data-act="addMenu">추가</button>
+    </div>
+    <p class="st-help">${T.itemOptional?'가격을 공개하지 않으면 비워두세요.':'대표 항목 2~3개만 입력해도 충분해요.'}</p>
+  </section>`:''}
+  <section class="st-card">
+    <div class="st-cardhead"><div class="st-title"><div class="st-num">4</div><h2>우리 가게 자랑</h2>${p.strengths.length?'':'<span class="st-req">필수</span>'}</div></div>
+    <div class="st-chips">${strengthRows}</div>
+    <div class="st-line"><label class="sr" for="strNew">새 장점</label><input id="strNew" class="inp" placeholder="손님이 이 가게를 고를 이유 한 가지"><button class="st-mini" type="button" data-act="addStr">추가</button></div>
+    ${T?`<div class="st-label">예시를 누르면 추가돼요</div><div class="st-chips">${T.strengthsEx.map(x=>`<button class="st-chip" type="button" data-act="strEx" data-v="${esc(x)}">＋ ${esc(x)}</button>`).join('')}</div>`:''}
+    <p class="st-help">글을 만들 때 자연스럽게 가게의 장점으로 활용해요.</p>
+  </section>
+  <details class="st-card st-fold">
+    <summary><span>있으면 좋은 정보 <small>(선택)</small></span></summary>
+    <div class="st-body st-grid">${extra.map(([k,l,ph])=>`<div class="st-field"><label class="st-label" for="x_${k}">${esc(l)}</label><input id="x_${k}" class="inp" data-extra="${k}" value="${esc((p.extra||{})[k]||'')}" placeholder="${esc(ph)}"></div>`).join('')||'<p class="st-help">이 업종에는 추가 항목이 없어요.</p>'}</div>
+  </details>
+  <details class="st-card st-fold">
+    <summary><span>쓰지 말 표현 <small>(선택 · 글에서 빼요)</small></span></summary>
+    <div class="st-body">
+      <div class="st-chips">${p.banned.map((b,i)=>`<span class="st-chip on">${esc(b)}<button type="button" data-act="delBan" data-i="${i}" aria-label="${esc(b)} 빼기">×</button></span>`).join('')}</div>
+      <div class="st-line"><label class="sr" for="banNew">추가할 표현</label><input id="banNew" class="inp" placeholder="예) 가성비 끝판왕"><button class="st-mini" type="button" data-act="addBan">추가</button></div>
+    </div>
+  </details>
   ${snsCard()}
-  ${channelsCard()}`;
+  ${channelsCard()}
+  <details class="st-card st-fold">
+    <summary><span>가게 이야기 <small>오늘의 질문 답변</small></span></summary>
+    <div class="st-body">${S.stories.length?S.stories.slice().reverse().map((s,ri)=>{const i=S.stories.length-1-ri;return `<div class="st-story"><b>Q. ${esc(s.q)}</b><span>${esc(s.a)}</span><button class="st-x" type="button" data-act="delStory" data-i="${i}" aria-label="지우기">×</button></div>`;}).join(''):'<p class="st-help">오늘 화면의 질문에 답해 보세요.</p>'}</div>
+  </details>
+  <div class="st-sticky"><span>필수 정보부터 저장하고, 선택 정보는 나중에 추가해도 됩니다.</span><button class="st-save" type="button" data-act="saveStore">저장하기</button></div>
+  </div>`;
 }
 function snsCard(){
   const sns=S.profile.sns||(S.profile.sns=emptySns());
-  const filled=SNS_FIELDS.filter(x=>(sns[x.k]||'').trim()).length;
-  return `<section class="card stack"><div class="row between"><h2>SNS</h2><span class="chip">${filled}/${SNS_FIELDS.length}</span></div>
-    <p class="small muted">손님에게 알려줄 계정·주소예요. 비워 두면 글에 넣지 않아요. 채널 연결과 별개입니다.</p>
-    <div class="grid2" style="gap:12px">${SNS_FIELDS.map(x=>`<div class="stack" style="gap:4px"><label class="lbl" for="sns_${x.k}">${x.label}</label><input id="sns_${x.k}" class="inp" data-sns="${x.k}" value="${esc(sns[x.k]||'')}" placeholder="${esc(x.ph)}" inputmode="url" autocomplete="url"></div>`).join('')}</div>
-  </section>`;
+  return `<details class="st-card st-fold"><summary><span>SNS 주소 <small>선택 · 비우면 글에 넣지 않아요</small></span></summary>
+    <div class="st-body st-grid">${SNS_FIELDS.map(x=>`<div class="st-field"><label class="st-label" for="sns_${x.k}">${x.label}</label><input id="sns_${x.k}" class="inp" data-sns="${x.k}" value="${esc(sns[x.k]||'')}" placeholder="${esc(x.ph)}" inputmode="url" autocomplete="url"></div>`).join('')}</div>
+  </details>`;
 }
 function channelsCard(){
-  return `<section class="card stack"><div class="row between"><h2>채널 연결</h2><span class="chip warn">시연 모드</span></div>
-    <div class="grid2" style="align-items:start">
-      <div class="stack"><div class="row">${chMark(CHMAP.blog,40)}<div class="stack" style="gap:0;flex:1"><b>매장 PC · 네이버 블로그</b><span class="small muted">크롬 확장이 설치된 PC가 올려요</span></div><span class="chip ${S.pcOn?'good':'warn'}">${S.pcOn?'켜짐':'꺼짐'}</span></div>
-        <p class="small muted">휴대폰 크롬은 확장을 지원하지 않아요. 승인은 어디서든, 블로그 올리기는 매장 PC가 해요. 꺼져 있으면 켜질 때 올리고, 급하면 복사해서 올려요.</p>
-        <button class="btn" data-act="pc">${S.pcOn?'시연: PC 끄기':'시연: PC 켜기'}</button></div>
-      <div>${CH.filter(c=>c.id!=='blog').map(c=>{const on=!!S.conn[c.id];let sub=c.how;if(c.id==='shorts')sub=S.shortsAudited?'공개 업로드 가능':'구글 감사 전 · 비공개 업로드만';if(c.id==='place')sub='스마트플레이스 › 내 업체 › 솔루션 › 블로그 새소식 연결 (1회)';
-        return `<div class="list-row">${chMark(c)}<div class="stack" style="gap:0;flex:1"><b>${c.name}</b><span class="xs muted">${esc(sub)}</span></div>${c.id==='daangn'?'<span class="chip accent">복사 방식</span>':`<button class="btn sm ${on?'':'dark'}" data-act="conn" data-v="${c.id}">${on?'해제':c.id==='place'?'설정했어요':'연결'}</button>`}</div>`;}).join('')}
-        <div class="list-row"><span class="small" style="flex:1">시연: 유튜브 구글 감사</span><button class="btn sm" data-act="audit">${S.shortsAudited?'감사 전으로':'통과로'}</button></div></div>
-    </div></section>`;
+  const blog=CHMAP.blog;
+  const rest=CH.filter(c=>c.id!=='blog').map(c=>{const on=!!S.conn[c.id];let sub=c.how;if(c.id==='shorts')sub=S.shortsAudited?'공개 업로드 가능':'구글 감사 전 · 비공개 업로드만';if(c.id==='place')sub='블로그 새소식 연결 (1회)';
+    const btn=c.id==='daangn'?'<span class="st-tag">복사</span>':`<button class="st-mini" type="button" data-act="conn" data-v="${c.id}">${on?'해제':c.id==='place'?'설정':'연결'}</button>`;
+    return `<div class="st-ch"><i style="background:${c.color}">${c.mark}</i><div><b>${esc(c.name)}</b><span>${on&&c.id!=='daangn'?'연결됨 · ':''}${esc(sub)}</span></div>${btn}</div>`;}).join('');
+  return `<details class="st-card st-fold"><summary><span>채널 연결 <small>블로그·SNS 연결 관리 · 시연</small></span></summary>
+    <div class="st-body">
+      <div class="st-channels"><div class="st-ch"><i style="background:${blog.color}">${blog.mark}</i><div><b>네이버 블로그</b><span>매장 PC ${S.pcOn?'켜짐':'꺼짐'}</span></div><button class="st-mini" type="button" data-act="pc">${S.pcOn?'끄기':'켜기'}</button></div>${rest}</div>
+      <p class="st-help">휴대폰에서는 블로그 확장을 쓸 수 없어요. 매장 PC가 켜져 있으면 올리고, 꺼져 있으면 켜질 때 올리거나 복사해서 올려요.</p>
+      <button class="st-mini" type="button" data-act="audit">${S.shortsAudited?'유튜브 감사 전으로':'유튜브 감사 통과로'}</button>
+    </div>
+  </details>`;
 }
 
 /* =========================================================
    화면: 새 글
    ========================================================= */
 function newFlow(topic,matIds,kind){
-  const lastAud=(S.lastAud||[]).filter(a=>(AUD[S.profile.industry]||[]).includes(a));
-  const h=IND[S.profile.industry].postHour;const rec=new Date();rec.setHours(h[0],h[1],0,0);if(rec.getTime()<Date.now()+10*60e3)rec.setDate(rec.getDate()+1);
-  return {stage:'input',topic:topic||'',kind:kind||null,note:'',mats:matIds||[],photo:null,photoMat:null,drafts:null,orig:null,tab:'blog',
+  const spec=IND[S.profile.industry];
+  const lastAud=spec?(S.lastAud||[]).filter(a=>(spec.aud||[]).includes(a)):[];
+  const h=spec?spec.postHour:[14,0];const rec=new Date();rec.setHours(h[0],h[1],0,0);if(rec.getTime()<Date.now()+10*60e3)rec.setDate(rec.getDate()+1);
+  return {stage:'input',topic:topic||'',industry:spec?S.profile.industry:'',kind:kind||null,note:'',mats:matIds||[],photo:null,photoMat:null,drafts:null,orig:null,tab:'blog',
     selected:['blog','insta','shorts','threads','daangn'].filter(c=>S.conn[c]||c==='daangn').concat(S.conn.place?['place']:[]),whenMode:'rec',recAt:rec.getTime(),when:rec.getTime(),startedAt:null,busy:null,fellBack:false,aud:lastAud,why:[],whyDetail:''};
+}
+function prepSteps(current){
+  const items=['준비','글 확인','올리기'];
+  return `<div class="prep-steps" aria-label="진행 단계">${items.map((label,i)=>{
+    const n=i+1;
+    return `${i?`<div class="prep-line"></div>`:''}<div class="prep-step ${n===current?'on':''}"><div class="prep-dot">${n}</div><span>${label}</span></div>`;
+  }).join('')}</div>`;
 }
 function viewCreate(){
   const f=UI.flow||(UI.flow=newFlow(''));
-  const rdsHint=`<p class="xs muted" style="margin:0 0 8px">${USE_RDS&&AUTH.user?'작성 중인 초안과 승인한 글이 RDS에 저장돼요.':DB_STATUS==='ok'?'로그인하면 새 글 초안·기록이 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.'}</p>${quotaLine()}`;
-  if(f.stage==='input')return rdsHint+createInput(f);
-  if(f.stage==='gen')return rdsHint+`<div class="card stack" style="align-items:center;padding:44px 18px;text-align:center"><div class="spinner"></div><h2>${esc(f.genMsg||'채널별로 글을 쓰고 있어요')}</h2><p class="muted small">자료 ${f.mats.length}개와 가게 이야기 ${S.stories.length}개를 넣어 6개 채널 글을 따로 써요. 보통 20~40초 걸려요.</p>${usedStrip(f,false)}</div>`;
-  if(f.stage==='review')return rdsHint+createReview(f);
-  if(f.stage==='done')return rdsHint+createDone(f);
+  if(f.stage==='input')return createInput(f);
+  if(f.stage==='gen')return prepSteps(1)+`<div class="card stack" style="align-items:center;padding:44px 18px;text-align:center"><div class="spinner"></div><h2>${esc(f.genMsg||'채널별로 글을 쓰고 있어요')}</h2><p class="muted small">자료 ${f.mats.length}개와 가게 이야기 ${S.stories.length}개를 넣어 글을 써요. 보통 20~40초 걸려요.</p>${usedStrip(f,false)}</div>`;
+  if(f.stage==='review')return prepSteps(2)+createReview(f);
+  if(f.stage==='done')return prepSteps(3)+createDone(f);
   return '';
 }
 function usedStrip(f,editable){
@@ -1102,77 +1276,113 @@ function usedStrip(f,editable){
 function missingInfo(){const r=reqStatus();return r.missing.length?[[`필수 정보 ${r.missing.length}개가 비어 있어요: ${r.missing.map(x=>x.label).join(', ')}. 채우면 글이 정확해져요.`,'setup']]:[];}
 const AUD=Object.fromEntries(Object.entries(IND).map(([k,v])=>[k,v.aud]));
 const WHY=Object.fromEntries(Object.entries(IND).map(([k,v])=>[k,v.why]));
+function photoTopic(pm){
+  if(!pm) return '';
+  const idea=String(pm.topicIdea||'').trim();
+  if(idea) return idea;
+  if(pm.menu&&pm.menu[0]) return pm.menu[0]+' 소개';
+  const sum=String(pm.summary||'').trim().replace(/^후기:\s*/,'');
+  if(sum&&!sum.startsWith('정리 전 자료')) return sum.length>24?sum.slice(0,24):sum;
+  const tag=(pm.tags||[]).find(t=>t&&String(t).trim().length>=2);
+  if(tag) return String(tag).trim()+' 소개';
+  return '';
+}
+function shopHasIndustry(){return !!IND[S.profile.industry];}
+function flowIndustry(f){
+  if(shopHasIndustry()){
+    if(f) f.industry=S.profile.industry;
+    return S.profile.industry;
+  }
+  const id=f&&f.industry;
+  return IND[id]?id:'';
+}
+function shopTopic(industry){
+  const ind=IND[industry]?industry:'';
+  if(!ind) return '';
+  const titled=(IND[ind].topics||[])[0];
+  if(titled&&titled.title) return titled.title;
+  return (WHY[ind]||[])[0]||'';
+}
 const WHY_DETAIL=['이번 주만','할인·혜택','신규 모집','특강 개설','레벨 테스트','신규 할인','이벤트','이번 주 빈 시간'];
 const KIND_Q={메뉴:['이 메뉴는 언제부터, 왜 만들게 됐어요?','다른 곳과 다른 재료나 만드는 방법이 있나요?'],공간:['이 자리는 어떤 손님이 주로 앉나요?','이 공간에서 사장님이 가장 좋아하는 순간은요?'],과정:['이 과정은 얼마나 걸리고, 왜 직접 하세요?','손님이 모르는 이 과정의 비밀이 있나요?'],사람:['이 분은 어떤 일을 맡고 계세요?','손님들이 이 분을 좋아하는 이유는요?'],이벤트:['언제까지, 누구에게 어떤 혜택이에요?','이 이벤트를 하는 이유가 있나요?'],후기:['이 후기를 받았을 때 어떤 마음이었어요?','이 손님은 주로 무엇을 드세요?'],글:['이 내용 중 손님이 꼭 알았으면 하는 건요?','요즘 바뀐 점이 있나요?']};
 function photoQuestions(pm){if(!pm)return [];if(pm.questions&&pm.questions.length)return pm.questions;if(pm.status==='pending')return [];return KIND_Q[pm.kind]||KIND_Q['메뉴'];}
-function ingredients(f){
-  const pm=M[f.photoMat];const realPhoto=!!(f.photo&&(f.photoAck||!pm||pm.storePhoto!==false));
-  const answers=Object.values(f.answers||{}).filter(x=>x&&x.trim()).length;
-  const extra=f.mats.filter(id=>id!==f.photoMat&&M[id]).length;
-  return [
-    {ok:realPhoto,label:'직접 찍은 가게 사진',hint:'1번에서 찍거나 골라요'},
-    {ok:answers>0,label:'사장님만 아는 한 줄',hint:'사진 질문에 한 줄만'},
-    {ok:(f.aud||[]).length>0&&((f.why||[]).length>0||(f.note||'').trim().length>0),label:'누구에게 · 왜 지금',hint:'버튼 두 번이면 돼요'},
-    {ok:extra>0||S.stories.length>0,label:'함께 넣을 자료',hint:'후기·메뉴판이 있으면 더 좋아요'}
-  ];
+function photoSourceModal(){
+  return `<div class="modal-bg" data-act="closeModal"><div class="modal prep-modal" role="dialog" aria-modal="true" aria-labelledby="psh" data-stop="1">
+    <h2 id="psh">사진을 어디에서 가져올까요?</h2>
+    <p class="small muted">원하는 방법 하나를 선택하세요.</p>
+    <button class="prep-source" type="button" data-act="photoShoot">지금 촬영하기</button>
+    <button class="prep-source" type="button" data-act="photoAlbum">앨범·파일에서 선택</button>
+    <button class="prep-source" type="button" data-act="photoLib">자료함에서 선택</button>
+    <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" type="button" data-act="closeModal">닫기</button></div>
+  </div></div>`;
 }
 function createInput(f){
   const ph=f.photo,pm=M[f.photoMat],miss=missingInfo(),pending=pm&&pm.status==='pending';
   const notStore=pm&&pm.storePhoto===false&&!f.photoAck;
+  const photoOk=!!(ph&&!notStore);
+  const topicOk=!!(f.topic||'').trim();
   const qs=photoQuestions(pm);f.answers=f.answers||{};
-  const ing=ingredients(f),okN=ing.filter(i=>i.ok).length;
   const extra=f.mats.filter(id=>id!==f.photoMat).map(id=>M[id]).filter(Boolean);
-  const kindLabel=m=>m.src==='text'?'글·후기':m.src==='doc'?'문서':'사진 설명';
-  return `
-  <div class="row"><button class="btn sm ghost" data-act="nav" data-v="home">${ic('back',16)}오늘로</button></div>
-  <div class="stack" style="gap:4px"><h1>글 준비</h1><p class="muted">사진을 확인하고, 사진에 대한 질문에 한 줄만 답해주세요. 그게 다른 가게 글과의 차이를 만들어요.</p></div>
-  ${miss.map(([t,v])=>`<div class="banner warn"><span>${t}</span><button class="btn sm" data-act="openSetup">채우러 가기</button></div>`).join('')}
-  <div class="grid2">
-    <section class="card stack">
-      <div class="row"><span class="chip ink">1</span><h2>대표 사진</h2></div>
-      ${ph?`<div class="photo"><img src="${ph}" alt="대표 사진"></div>
-        ${pending?`<div class="row small"><span class="spinner s"></span>사진을 읽는 중이에요. 무엇이 찍혔는지 보고 주제와 질문을 준비할게요.</div>`:''}
-        ${notStore?`<div class="banner warn" style="flex-direction:column;align-items:stretch"><span><b>가게 사진이 아니라 화면 캡처나 문서로 보여요.</b> 손님에게 보여줄 대표 사진으로는 맞지 않아요. 메뉴·매장·만드는 모습을 찍은 사진이 좋아요.</span><div class="row"><button class="btn sm primary" data-act="shoot">${ic('cam',14)}가게 사진 찍기</button><button class="btn sm" data-act="openPicker">자료함에서 고르기</button><button class="btn sm ghost" data-act="ackPhoto">그래도 이 사진 쓰기</button></div></div>`
-          :`<p class="small muted">${UI.lastShotId===f.photoMat?'방금 올린 사진이에요. 자료함에도 저장됐어요.':'자료함에서 이 주제에 가장 잘 맞는 사진을 골랐어요.'}${pm&&pm.summary&&!pending?` <b>찍힌 것: ${esc(pm.summary)}</b>`:''}</p>
-          <div class="row"><button class="btn sm" data-act="shoot">${ic('cam',14)}${UI.lastShotId===f.photoMat?'다시 찍기':'새로 찍기'}</button><button class="btn sm" data-act="openPicker">자료함에서 다른 사진</button></div>`}`
-        :`<div class="banner warn" style="flex-direction:column;align-items:stretch"><span><b>아직 사진이 없어요.</b> 블로그·인스타·쇼츠는 사진이 있어야 올라가요.</span>
-          <div class="row"><button class="btn primary" data-act="shoot">${ic('cam',16)}지금 찍기</button><button class="btn" data-act="openPicker">자료함에서 고르기</button><button class="btn ghost" data-act="uploadForPost">앨범에서</button></div></div>`}
-    </section>
-    <section class="card stack">
-      <div class="row"><span class="chip ink">2</span><h2>무엇을 알릴까요?</h2></div>
-      <label class="lbl" for="fTopic">주제</label><input id="fTopic" class="inp" value="${esc(f.topic)}" placeholder="${pending?'사진을 보고 주제를 제안하는 중이에요…':notStore?'가게 사진을 올리면 주제를 제안해요':'예) 겨울 신메뉴 유자 라떼'}">
-      ${f.topicAuto?'<span class="xs muted">사진을 보고 제안한 주제예요. 바꿔도 돼요.</span>':''}
-      ${qs.length&&!notStore?`<div class="stack" style="gap:10px;background:var(--accent-soft);border-radius:14px;padding:14px">
-        <b style="color:var(--accent-text)">이 사진에 대해 30초만 알려주세요</b>
-        <span class="xs" style="color:var(--accent-text)">AI는 사진만 보고는 모르는 사실이에요. 답은 ‘가게 이야기’에도 저장돼 다음 글에 또 쓰여요.</span>
-        ${qs.map((q,i)=>`<div class="stack" style="gap:4px"><label class="lbl" for="pq${i}" style="color:var(--ink)">${esc(q)}</label><div class="row" style="flex-wrap:nowrap"><input id="pq${i}" class="inp" data-pq="${i}" value="${esc(f.answers[i]||'')}" placeholder="짧게, 말하듯">${cap.dict?`<button class="btn mic ${dictTarget==='pq'+i?'on':''}" data-act="dict" data-t="pq${i}" aria-label="말로 답하기">${ic('mic',18)}</button>`:''}</div></div>`).join('')}
-      </div>`:''}
-      <div class="stack" style="gap:6px"><span class="lbl">누구에게 알릴까요? <span class="muted">(눌러서 고르기 · 여러 개 가능)</span></span>
-        <div class="row" style="gap:6px">${(AUD[S.profile.industry]||[]).map(a=>`<button class="tab" style="height:38px" aria-pressed="${(f.aud||[]).includes(a)}" aria-selected="${(f.aud||[]).includes(a)}" data-act="tglAud" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>
-      <div class="stack" style="gap:6px"><span class="lbl">왜 지금 와야 하나요? <span class="muted">(눌러서 고르기)</span></span>
-        <div class="row" style="gap:6px">${(WHY[S.profile.industry]||[]).map(a=>`<button class="tab" style="height:38px" aria-pressed="${(f.why||[]).includes(a)}" aria-selected="${(f.why||[]).includes(a)}" data-act="tglWhy" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div>
-        ${(f.why||[]).some(w=>WHY_DETAIL.includes(w))?`<label class="sr" for="fWhyD">기간·혜택 내용</label><input id="fWhyD" class="inp" value="${esc(f.whyDetail)}" placeholder="얼마나·언제까지? 예) 11/24까지 2잔 주문 시 1천원 할인">`:''}</div>
-      <details ${f.note?'open':''}><summary class="small" style="cursor:pointer;color:var(--muted)">그 밖에 꼭 넣고 싶은 말 (선택)</summary>
-        <div class="row" style="flex-wrap:nowrap;margin-top:8px"><label class="sr" for="fNote">꼭 넣고 싶은 말</label><input id="fNote" class="inp" value="${esc(f.note)}" placeholder="예) 주차는 건물 뒤에 하세요">${cap.dict?`<button class="btn mic ${dictTarget==='fNote'?'on':''}" data-act="dict" data-t="fNote" aria-label="말로 입력">${ic('mic',18)}</button>`:''}</div></details>
-    </section>
+  const ind=flowIndustry(f);
+  const askInd=!shopHasIndustry();
+  const indInfo=ind?IND[ind]:null;
+  const topics=indInfo?(indInfo.topics||[]).map(t=>t.title):[];
+  const moreOpen=!!(UI.prepOpen||(f.answers[0]||'').trim()||(f.answers[1]||'').trim()||(f.aud||[]).length||(f.why||[]).length||(f.note||'').trim()||extra.length);
+  const showQ2=!!(UI.moreQ||(f.answers[1]||'').trim());
+  const q0=qs[0]||'이 사진에서 손님이 알았으면 하는 점은요?';
+  const q1=qs[1]||'';
+  return `<div class="prep">
+  <div class="prep-intro">
+    <button class="prep-back" type="button" data-act="nav" data-v="home">‹ 오늘</button>
+    <h1>글 준비</h1>
+    <p class="prep-lead">사진과 주제만 정하면 글을 만들어 드려요.</p>
   </div>
-  <section class="card stack">
-    <div class="row between"><div class="row"><span class="chip ink">3</span><h2>함께 넣을 자료</h2><span class="chip">자동으로 골라요</span></div><div class="row"><button class="btn sm" data-act="openPicker">자료함에서 더 고르기</button></div></div>
-    <div class="grid3" style="background:var(--chip);border-radius:14px;padding:12px">
-      <span class="small"><b>왜 넣나요?</b><br>AI는 우리 가게를 몰라요. 진짜 손님 후기, 메뉴판, 다른 사진 설명을 같이 줘야 <b>남의 가게 같은 글</b>이 안 나와요.</span>
-      <span class="small"><b>무엇이 들어가나요?</b><br>자료함에 모아둔 <b>사진 설명 · 손님 후기 · 메뉴판/전단지 내용</b> 중 이 주제와 맞는 것을 앱이 골라요.</span>
-      <span class="small"><b>제가 할 일은요?</b><br>없어요. 빼고 싶은 것만 ✕를 누르세요. 더 넣고 싶으면 [자료함에서 더 고르기].</span>
+  ${prepSteps(1)}
+  ${miss.map(([t])=>`<div class="banner warn"><span>${t}</span><button class="btn sm" data-act="openSetup">채우러 가기</button></div>`).join('')}
+  <section class="card prep-card">
+    <div class="prep-head"><div class="prep-num">1</div><div><h2>대표 사진을 선택해 주세요</h2><div class="prep-desc">글에 가장 먼저 보여줄 사진이에요.</div></div></div>
+    ${photoOk?`<div class="photo"><img src="${ph}" alt="대표 사진"></div>
+      ${pending?`<div class="row small"><span class="spinner s"></span>사진을 읽는 중이에요.</div>`:''}
+      ${pm&&pm.summary&&!pending?`<p class="prep-desc">찍힌 것: ${esc(pm.summary)}</p>`:''}
+      <div class="prep-row"><button class="btn" type="button" data-act="openPhotoSrc">다른 사진</button><button class="btn" type="button" data-act="openPicker">자료함에서 선택</button></div>`
+      :`<div class="prep-upload">
+        <div class="prep-plus">+</div><strong>사진을 추가해 주세요</strong>
+        <p>직접 촬영하거나 가지고 있는 사진을 선택할 수 있어요.</p>
+        <div class="prep-row"><button class="btn primary" type="button" data-act="openPhotoSrc">사진 추가</button><button class="btn" type="button" data-act="openPicker">자료함에서 선택</button></div>
+      </div>`}
+    ${notStore?`<div class="banner warn" style="margin-top:12px"><span>가게 사진이 아니라 화면 캡처나 문서로 보여요. 메뉴·매장·만드는 모습을 찍은 사진이 좋아요.</span><button class="btn sm" data-act="ackPhoto">그래도 이 사진 쓰기</button></div>`:''}
+  </section>
+  <section class="card prep-card">
+    <div class="prep-head"><div class="prep-num">2</div><div><h2>어떤 이야기를 올릴까요?</h2><div class="prep-desc">${indInfo?esc(indInfo.label)+'에 맞는 주제를 고르거나 직접 적어 보세요.':'가게 정보에 업종이 없어요. 업종을 고르면 주제를 맞춰 드려요.'}</div></div></div>
+    ${askInd?`<div class="prep-label">업종</div><p class="prep-desc">고르면 가게 기본 정보에도 저장돼요.</p><div class="prep-chips">${visibleIndustries().map(k=>`<button class="prep-chip ${ind===k?'selected':''}" type="button" aria-pressed="${ind===k}" data-act="setFlowInd" data-v="${k}">${esc(IND[k].label)}</button>`).join('')}</div>`:''}
+    <label class="sr" for="fTopic">주제</label>
+    <input id="fTopic" class="inp prep-topic" value="${esc(f.topic)}" placeholder="${pending?'사진을 보고 주제를 제안하는 중이에요':esc(indInfo?(indInfo.topics[0]||{}).title||'':'업종을 먼저 골라주세요')}">
+    ${topics.length?`<div class="prep-label">자주 쓰는 주제</div><div class="prep-chips">${topics.map(a=>`<button class="prep-chip ${f.topic===a?'selected':''}" type="button" data-act="setTopic" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div>`:''}
+    <div class="prep-hint"><span>${f.topicAuto?(f.topicFrom==='shop'&&indInfo?esc(indInfo.label)+'에 맞춰 제안한 주제예요. 바꿔도 돼요.':'사진을 보고 제안한 주제예요. 바꿔도 돼요.'):(askInd&&!ind?'업종을 고르면 주제를 추천받을 수 있어요.':'사진을 보고 주제를 추천받을 수도 있어요.')}</span><button class="prep-link" type="button" data-act="suggestTopic">주제 추천받기</button></div>
+  </section>
+  <details class="card prep-card prep-optional" id="prepMore" ${moreOpen?'open':''}>
+    <summary>더 알려주기 <span class="prep-desc">(선택)</span></summary>
+    <div class="prep-optional-body">
+      <label class="prep-label" for="pq0">${esc(q0)}</label>
+      <div class="row" style="flex-wrap:nowrap"><input id="pq0" class="inp" data-pq="0" value="${esc(f.answers[0]||'')}" placeholder="짧게, 말하듯">${cap.dict?`<button class="btn mic ${dictTarget==='pq0'?'on':''}" data-act="dict" data-t="pq0" aria-label="말로 답하기">${ic('mic',18)}</button>`:''}</div>
+      ${q1&&showQ2?`<label class="prep-label" for="pq1">${esc(q1)}</label><input id="pq1" class="inp" data-pq="1" value="${esc(f.answers[1]||'')}" placeholder="없어도 돼요">`:q1?`<button class="prep-link" type="button" data-act="moreQ">질문 하나 더</button>`:''}
+      ${ind?`<div class="prep-label">누구에게</div>
+      <div class="prep-chips">${(AUD[ind]||[]).map(a=>`<button class="prep-chip ${(f.aud||[]).includes(a)?'selected':''}" type="button" aria-pressed="${(f.aud||[]).includes(a)}" data-act="tglAud" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div>
+      <div class="prep-label">왜 지금</div>
+      <div class="prep-chips">${(WHY[ind]||[]).map(a=>`<button class="prep-chip ${(f.why||[]).includes(a)?'selected':''}" type="button" aria-pressed="${(f.why||[]).includes(a)}" data-act="tglWhy" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div>`:`<p class="prep-desc">업종을 고르면 누구에게, 왜 지금을 그 업종에 맞게 보여드려요.</p>`}
+      ${(f.why||[]).some(w=>WHY_DETAIL.includes(w))?`<label class="sr" for="fWhyD">기간·혜택 내용</label><input id="fWhyD" class="inp" value="${esc(f.whyDetail)}" placeholder="11/24까지 2잔 주문 시 1천원 할인">`:''}
+      <div class="prep-label">참고자료</div>
+      <p class="prep-desc">메뉴판, 이전 사진, 손님 후기처럼 글에 참고할 자료가 있다면 추가하세요.</p>
+      ${extra.length?`<div class="stack" style="gap:8px;margin-top:10px">${extra.map(m=>`<div class="row" style="flex-wrap:nowrap"><span class="small" style="flex:1">${esc(m.summary)}</span><button class="btn ghost" style="height:32px;width:32px;padding:0" data-act="unuse" data-v="${m.id}" aria-label="빼기">${ic('x',16)}</button></div>`).join('')}</div>`:''}
+      <div style="margin-top:12px"><button class="btn" type="button" data-act="openPicker">+ 자료 선택</button></div>
     </div>
-    ${extra.length?`<div class="stack" style="gap:8px">${extra.map(m=>`<div class="row" style="flex-wrap:nowrap;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:8px">${m.thumb?`<img src="${m.thumb}" alt="" style="width:52px;height:52px;border-radius:8px;object-fit:cover;flex:none">`:`<span style="width:52px;height:52px;border-radius:8px;background:var(--chip);display:grid;place-items:center;flex:none">${ic('text',20)}</span>`}<span class="stack" style="gap:2px;flex:1;min-width:0"><span class="chip ${m.src==='text'?'accent':m.src==='doc'?'info':''}" style="align-self:flex-start">${kindLabel(m)}</span><span class="small">${esc(m.summary)}</span><span class="xs muted">글에는 이렇게 쓰여요: ${m.src==='text'?'손님이 한 말·예전 글의 사실을 인용':m.src==='doc'?'적힌 가격·기간 같은 사실 (확인된 것만)':'사진에 담긴 장면을 문장으로 묘사'}</span></span><button class="btn ghost" style="height:32px;width:32px;padding:0;flex:none" data-act="unuse" data-v="${m.id}" aria-label="빼기">${ic('x',16)}</button></div>`).join('')}</div>`
-      :`<div class="banner info"><span>이 주제에 맞는 자료가 아직 없어요. <b>없어도 글은 써요.</b> 다음부터는 손님 후기 캡처나 메뉴판 사진을 자료함에 넣어두면 여기에 자동으로 들어와요.</span><button class="btn sm" data-act="nav" data-v="library">자료함 가기</button></div>`}
-    <details><summary class="small" style="cursor:pointer;color:var(--muted)">항상 함께 참고하는 것: 가게 이야기 ${S.stories.length}개 · 차별점 ${S.profile.strengths.length}개 · 메뉴 ${S.profile.menu.length}개</summary>
-      <div class="stack" style="gap:6px;margin-top:8px">${S.stories.slice(-3).reverse().map(x=>`<span class="small" style="background:var(--chip);border-radius:10px;padding:8px 10px">${esc(x.a.slice(0,70))}${x.a.length>70?'…':''}</span>`).join('')}<span class="xs muted">가격·영업시간은 ‘우리 가게’에 적힌 값만 써요.</span></div></details>
-  </section>
-  <section class="card stack" style="background:${okN>=3?'var(--good-soft)':'var(--warn-soft)'};border-color:transparent">
-    <div class="row between"><b>재료가 충분한가요? ${okN}/4</b><span class="small">${okN>=3?'좋아요, 우리 가게다운 글이 나올 거예요':'이대로도 쓸 수 있지만, 비어 있는 걸 채우면 훨씬 좋아져요'}</span></div>
-    <div class="grid2" style="gap:6px">${ing.map(i=>`<span class="small"><span class="sev ${i.ok?'ok':'no'}" style="display:inline-grid;width:18px;height:18px;font-size:11px;margin-right:6px">${i.ok?'✓':'·'}</span><b>${i.label}</b>${i.ok?'':` <span class="muted xs">${i.hint}</span>`}</span>`).join('')}</div>
-  </section>
-  <button class="btn primary lg block" data-act="generate" ${f.topic.trim()?'':'disabled'}>${f.topic.trim()?'이대로 글 만들기 · 20~40초':'2번에 주제를 적어주세요'}</button>`;
+  </details>
+  <div class="prep-foot">
+    <div class="prep-status"><span class="${photoOk?'ok':''}">${photoOk?'✓':'○'} 사진 선택</span><span id="stTopic" class="${topicOk?'ok':''}">${topicOk?'✓':'○'} 주제 입력</span><span>○ 더 알려주기는 선택사항</span></div>
+    ${quotaLine()}
+    <div class="prep-actions"><button class="btn" type="button" data-act="nav" data-v="home">취소</button><button class="btn primary" type="button" data-act="generate">글 만들기</button></div>
+  </div>
+  </div>`;
 }
 function createReview(f){
   const td=todos(f);const c=f.tab,ch=CHMAP[c],d=f.drafts[c]||{body:''};
@@ -1278,49 +1488,72 @@ function viewStatus(){
   const ps=S.posts.slice().sort((a,b)=>b.when-a.when),wk=weekPosts();
   const noEdit=ps.length?Math.round(ps.filter(p=>!p.edited).length/ps.length*100):null;
   const avgSec=ps.length?Math.round(ps.reduce((a,p)=>a+(p.approveSec||0),0)/ps.length):null;
+  const avgTxt=avgSec===null?'–':avgSec<60?avgSec+'초':Math.round(avgSec/60)+'분';
   const caught=ps.reduce((a,p)=>a+(p.caught||0),0);
   const pa=pendingActions();
-  // 이번 주 달력
   const now=new Date();const mon=new Date(now);mon.setHours(0,0,0,0);mon.setDate(now.getDate()-((now.getDay()+6)%7));
   const days=[...Array(7)].map((_,i)=>{const d=new Date(mon);d.setDate(mon.getDate()+i);return d;});
   const sel=UI.statusDay;
   const list=sel?ps.filter(p=>dayKey(p.when)===sel):ps;
   const mats=Object.values(M).filter(m=>m.rep&&!m.archived),usedN=mats.filter(m=>m.used).length;
   const ls=S.placeStats.slice(-4).reverse();
-  const stCls=s=>({done:'var(--good)',sched:'var(--info)',wait:'#E0A100',manual:'var(--accent)'})[s.state]||'var(--line)';
-  return `<div class="row between"><div class="stack" style="gap:4px"><h1>현황</h1><p class="muted">올린 글과 아직 남은 일을 한눈에 봐요.${S.example?' 지금은 예시 기록이에요.':''}</p>
-    <p class="xs muted">${USE_RDS&&AUTH.user?'올린 글·할 일·플레이스 기록이 RDS에 저장돼요.':DB_STATUS==='ok'?'로그인하면 현황이 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.'}</p>${quotaLine()}</div><button class="btn primary" data-act="nav" data-v="create">${ic('plus',16)}새 글</button></div>
-  ${pa.length?`<section class="card stack" style="border:2px solid var(--accent)"><h2>지금 할 일 ${pa.length}개</h2>${pa.map((x,i)=>`<div class="list-row" style="flex-wrap:wrap">${chMark(CHMAP[x.c])}<span style="flex:1;min-width:180px">${esc(x.text)}</span><div class="row">${x.acts.map(([act,label,cls])=>act.startsWith('nav:')?`<button class="btn sm ${cls}" data-act="nav" data-v="${act.slice(4)}">${label}</button>`:`<button class="btn sm ${cls}" data-act="${act}" data-p="${x.p.id}" data-c="${x.c}">${label}</button>`).join('')}</div></div>`).join('')}</section>`
-    :`<div class="banner good"><span>${ic('check',16)} 지금 처리할 일은 없어요.</span></div>`}
-  <section class="card stack">
-    <div class="row between"><h2>이번 주</h2><span class="muted small">${wk.length}건 올림 · 날짜를 누르면 그날 글만 봐요</span></div>
-    <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px">${days.map(d=>{const k=dayKey(d.getTime());const dp=ps.filter(p=>dayKey(p.when)===k);const isT=k===today();return `<button data-act="statusDay" data-v="${k}" aria-pressed="${sel===k}" style="border:${sel===k?'2px solid var(--ink)':'1px solid var(--line)'};background:${isT?'var(--accent-soft)':'var(--surface)'};border-radius:12px;padding:8px 4px;min-height:72px;display:flex;flex-direction:column;align-items:center;gap:4px"><span class="xs muted">${WD[d.getDay()]}</span><b style="font-size:16px">${d.getDate()}</b><span style="display:flex;gap:3px">${dp.map(p=>`<span class="dot" style="background:${p.when>Date.now()?'var(--info)':'var(--good)'}"></span>`).join('')}</span></button>`;}).join('')}</div>
-    ${sel?`<button class="btn sm ghost" data-act="statusDay" data-v="">전체 보기</button>`:''}
+  const notice=USE_RDS&&AUTH.user?'올린 글·할 일·플레이스 기록이 RDS에 저장돼요.':DB_STATUS==='ok'?'로그인하면 현황이 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.';
+  const hint=ps.length?`최근 글 ${ps.length}건 중 ${ps.filter(p=>!p.edited).length}건은 고치지 않고 승인했어요. 자료 ${mats.length}개 중 ${usedN}개를 글에 썼어요. 인스타·쇼츠·스레드의 저장·조회 수는 채널을 연결한 뒤에만 가져와요.`:'아직 올린 글이 없어요. 오늘 화면에서 주제를 고르면 여기서 진행을 볼 수 있어요.';
+  const tasks=pa.map(x=>{
+    const sub=(x.p.status[x.c]||{}).text||'';
+    const acts=x.acts.map(([act,label,cls])=>act.startsWith('nav:')
+      ?`<button class="stt-btn ${cls==='dark'?'dark':''}" type="button" data-act="nav" data-v="${act.slice(4)}">${label}</button>`
+      :`<button class="stt-btn ${cls==='dark'?'dark':''}" type="button" data-act="${act}" data-p="${x.p.id}" data-c="${x.c}">${label}</button>`).join('');
+    return `<div class="stt-task">${chMark(CHMAP[x.c],32)}<div class="stt-tasktext"><b>${esc(x.text)}</b><span>${esc(sub)}</span></div><div class="stt-taskacts">${acts}</div></div>`;
+  }).join('');
+  return `<div class="stt">
+  <div class="stt-head">
+    <div><h1>현황</h1><p class="stt-lead">이번 주에 할 일과 올린 글의 반응을 한눈에 확인하세요.${S.example?' 지금은 예시 기록이에요.':''}</p><p class="stt-note">${esc(notice)}</p>${quotaLine()}</div>
+  </div>
+  <section class="stt-card stt-todo">
+    <div class="stt-top"><div><h2>오늘 할 일</h2><p>먼저 처리하면 좋은 일만 보여드려요.</p></div>${pa.length?`<span class="stt-count">${pa.length}개 남음</span>`:''}</div>
+    ${tasks||'<p class="stt-empty">지금 처리할 일은 없어요.</p>'}
   </section>
-  <div class="grid2" style="align-items:start">
-    <section class="stack"><h2>${sel?fmtDay(new Date(sel).getTime())+' 글':'올린 글'} <span class="muted small">눌러서 자세히</span></h2>
-      ${list.length?list.map(p=>{const m=M[p.photoMat]||M[(p.mats||[])[0]];return `<button class="card" data-act="openPost" data-v="${p.id}" style="text-align:left;display:flex;gap:12px;align-items:center;padding:12px;width:100%">
-        <span style="width:64px;height:64px;border-radius:12px;overflow:hidden;background:var(--chip);flex:none;display:grid;place-items:center">${m&&m.thumb?`<img src="${m.thumb}" alt="" style="width:100%;height:100%;object-fit:cover">`:ic('text',22)}</span>
-        <span class="stack" style="gap:6px;flex:1;min-width:0"><b>${esc(p.topic)}</b><span class="xs muted">${fmtTime(p.when)}${p.when>Date.now()?' 예정':''}${p.edited?' · 사장님이 고침':''}</span>
-          <span class="row" style="gap:6px">${p.channels.map(c=>`<span style="position:relative">${chMark(CHMAP[c],24)}<span class="dot" style="position:absolute;right:-2px;bottom:-2px;border:2px solid var(--surface);width:10px;height:10px;background:${stCls(p.status[c]||{})}"></span></span>`).join('')}</span></span>
-        <span class="muted">›</span></button>`;}).join('')
-      :`<div class="card stack" style="align-items:flex-start"><span class="muted">${sel?'이날은 올린 글이 없어요.':'아직 올린 글이 없어요.'}</span><button class="btn primary" data-act="nav" data-v="home">오늘의 주제 보러 가기</button></div>`}
-      <p class="xs muted">점 색: 초록 올라감 · 파랑 예약 · 노랑 PC 대기 · 주황 사장님 확인 필요</p>
+  <section class="stt-card">
+    <div class="stt-top"><div><h2>이번 주</h2><p>날짜를 누르면 그날 글만 봐요.</p></div><span class="stt-goal">이번 주 ${wk.length}건</span></div>
+    <div class="stt-days">${days.map(d=>{const k=dayKey(d.getTime());const dp=ps.filter(p=>dayKey(p.when)===k);const isT=k===today();const soon=dp.some(p=>p.when>Date.now());
+      return `<button class="stt-day${isT?' today':''}" type="button" data-act="statusDay" data-v="${k}" aria-pressed="${sel===k}"><span>${WD[d.getDay()]}</span><b>${d.getDate()}</b>${dp.length?`<i class="stt-dot${soon?' soon':''}"></i>`:''}</button>`;}).join('')}</div>
+    <div class="stt-summary">
+      <div><span>올린 글</span><strong>${ps.length}</strong><small>건</small></div>
+      <div><span>이번 주</span><strong>${wk.length}</strong><small>건</small></div>
+      <div><span>승인까지 평균</span><strong>${avgSec===null?'–':avgSec<60?avgSec:Math.round(avgSec/60)}</strong><small>${avgSec===null?'':avgSec<60?'초':'분'}</small></div>
+      <div><span>활용한 자료</span><strong>${usedN}/${mats.length}</strong><small>개</small></div>
+    </div>
+  </section>
+  <div class="stt-split">
+    <section class="stt-card">
+      <div class="stt-top"><div><h2>${sel?fmtDay(new Date(sel).getTime())+' 글':'최근 올린 글'}</h2><p>어디에 올렸는지와 현재 상태를 확인하세요.</p></div><button class="stt-link" type="button" data-act="statusDay" data-v="">전체 보기 →</button></div>
+      ${list.length?list.map(p=>{const m=M[p.photoMat]||M[(p.mats||[])[0]];
+        return `<button class="stt-post" type="button" data-act="openPost" data-v="${p.id}"><span class="stt-thumb">${m&&m.thumb?`<img src="${m.thumb}" alt="">`:ic('text',22)}</span><span class="stt-postmain"><b>${esc(p.topic)}</b><span>${fmtTime(p.when)}${p.when>Date.now()?' 예정':''}${p.edited?' · 고침':''}</span><span class="stt-chs">${p.channels.map(c=>`<i style="background:${CHMAP[c].color}">${CHMAP[c].mark}</i>`).join('')}</span></span><span class="stt-go">›</span></button>`;}).join('')
+        :`<p class="stt-empty">${sel?'이날은 올린 글이 없어요.':'아직 올린 글이 없어요.'}</p><button class="stt-btn dark" type="button" data-act="nav" data-v="home">오늘로 가기</button>`}
     </section>
-    <section class="stack">
-      <div class="card stack"><h2>잘 되고 있나요?</h2>
-        <div class="list-row"><span style="flex:1">손대지 않고 승인한 글</span><b>${noEdit===null?'–':noEdit+'%'}</b></div>
-        <div class="list-row"><span style="flex:1">승인까지 걸린 시간 (평균)</span><b>${avgSec===null?'–':avgSec<60?avgSec+'초':Math.round(avgSec/60)+'분'}</b></div>
-        <div class="list-row"><span style="flex:1">올리기 전에 앱이 잡아 고친 실수</span><b>${caught}건</b></div>
-        <div class="list-row"><span style="flex:1">글에 쓴 자료</span><b>${usedN} / ${mats.length}개</b></div>
-        <p class="xs muted">인스타·쇼츠·스레드의 저장·조회 수는 실제 채널을 연결하면 가져와요. 지어낸 숫자는 보여주지 않아요.</p>
+    <section class="stt-card">
+      <h2>잘 되고 있나요?</h2>
+      <p>복잡한 통계 대신 필요한 결과만 보여드려요.</p>
+      <div class="stt-scores">
+        <div><span>손대지 않고 승인한 글</span><b>${noEdit===null?'–':noEdit+'%'}</b></div>
+        <div><span>승인까지 걸린 시간</span><b>${avgTxt}</b></div>
+        <div><span>올리기 전에 잡아 고친 실수</span><b>${caught}건</b></div>
+        <div><span>글에 쓴 자료</span><b>${usedN} / ${mats.length}개</b></div>
       </div>
-      <div class="card stack"><h2>네이버 플레이스 길찾기 · 전화</h2><p class="small muted">네이버가 외부에 주지 않는 숫자라, 스마트플레이스 통계를 보고 주 1회 적어주세요.</p>
-        <div class="grid2" style="gap:8px"><div class="stack" style="gap:4px"><label class="lbl" for="psDir">이번 주 길찾기</label><input id="psDir" class="inp" inputmode="numeric"></div><div class="stack" style="gap:4px"><label class="lbl" for="psCall">이번 주 전화</label><input id="psCall" class="inp" inputmode="numeric"></div></div>
-        <button class="btn dark" data-act="savePs">기록하기</button>
-        ${ls.map(s=>`<div class="list-row small"><span style="flex:1">${esc(s.week)}</span><span>길찾기 <b>${s.dir}</b></span><span>전화 <b>${s.call}</b></span><span class="muted">글 ${s.posts}건</span></div>`).join('')}
-      </div>
+      <p class="stt-hint">${hint}</p>
     </section>
+  </div>
+  <section class="stt-card">
+    <div><h2>네이버 플레이스 반응 기록</h2><p>길찾기·전화 수치를 가끔 기록하면 변화 추이를 볼 수 있어요.</p></div>
+    <div class="stt-record">
+      <label class="sr" for="psDir">이번 주 길찾기</label><input id="psDir" class="inp" inputmode="numeric" placeholder="이번 주 길찾기">
+      <label class="sr" for="psCall">이번 주 전화</label><input id="psCall" class="inp" inputmode="numeric" placeholder="이번 주 전화">
+      <button class="stt-btn dark" type="button" data-act="savePs">기록하기</button>
+    </div>
+    ${ls.length?ls.map(s=>`<div class="stt-log"><span>${esc(s.week)}</span><span>길찾기 <b>${s.dir}</b></span><span>전화 <b>${s.call}</b></span><span>글 ${s.posts}건</span></div>`).join(''):'<p class="stt-empty">아직 기록한 주가 없어요.</p>'}
+  </section>
+  <details class="stt-fold"><summary>현황에서 보는 숫자는 무엇을 뜻하나요?</summary><div>발행 건수, 승인 시간, 앱이 잡아 고친 실수, 자료 활용처럼 글을 만들고 올리는 데 도움이 되는 항목만 보여줘요. 글 상태를 자세히 보려면 최근 글을 누르세요.</div></details>
   </div>`;
 }
 function postModal(){
@@ -1337,7 +1570,7 @@ function postModal(){
   </div></div>`;
 }
 function viewLanding(){
-  const inApp=S.setupDone&&!S.example;
+  const inApp=shopBelongsToUser()&&S.setupDone;
   const logoSvg=document.querySelector('.brand .logo').innerHTML;
   const startTxt=inApp?'내 가게로 들어가기':'무료로 시작하기';
   const arr='<span class="arr" aria-hidden="true">→</span>';
@@ -1357,8 +1590,8 @@ function viewLanding(){
     <div class="row" style="margin-left:auto;justify-content:flex-end;flex-wrap:wrap">
       <button class="btn ghost hide-m" data-act="ldScroll" data-v="how">사용법</button><button class="btn ghost hide-m" data-act="ldScroll" data-v="why">차이점</button><button class="btn ghost hide-m" data-act="ldScroll" data-v="faq">자주 묻는 질문</button>
       <button class="bt pri" style="height:44px;padding:0 18px;font-size:14.5px" data-act="ldStart">${startTxt}</button>
-      ${(AUTH.user||inApp)
-        ?`${AUTH.user?`<span class="small muted hide-m">${esc(AUTH.user.name||AUTH.user.email)}</span>`:''}<button class="btn ghost" data-act="logout">로그아웃</button>`
+      ${AUTH.user
+        ?`<span class="small muted hide-m">${esc(AUTH.user.name||AUTH.user.email)}</span><button class="btn ghost" data-act="logout">로그아웃</button>`
         :`<button class="btn ghost" data-act="nav" data-v="login">로그인</button><button class="btn dark" data-act="nav" data-v="signup">회원가입</button>`}
     </div></div></div>
 
@@ -1499,12 +1732,13 @@ function render(){
   const v=UI.view;
   const isMarketing=v==='landing'||v==='login'||v==='signup';
   document.body.classList.toggle('landing',isMarketing);
-  $('#main').innerHTML=v==='landing'?viewLanding():v==='login'?viewLogin():v==='signup'?viewSignup():v==='setup'?viewSetup():v==='home'?viewHome():v==='library'?viewLibrary():v==='create'?viewCreate():v==='status'?viewStatus():viewStore();
+  $('#main').innerHTML=v==='landing'?viewLanding():v==='login'?viewLogin():v==='signup'?viewSignup():v==='account'?viewAccount():v==='setup'?viewSetup():v==='home'?viewHome():v==='library'?viewLibrary():v==='create'?viewCreate():v==='status'?viewStatus():viewStore();
   if(v==='landing') initLanding(); else stopLanding();
   if(v==='login'||v==='signup') setTimeout(()=>{const el=$('#authEmail');el&&el.focus();},0);
-  $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():'';
+  $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='photoSrc'?photoSourceModal():UI.modal==='libAdd'?libAddModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():'';
 }
 function textModal(){return `<div class="modal-bg" data-act="closeModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="tmh" data-stop="1"><div class="row between"><h2 id="tmh">글·후기 붙여넣기</h2><button class="btn sm ghost" data-act="closeModal" aria-label="닫기">${ic('x',18)}</button></div><p class="small muted">예전에 쓴 블로그 글, 손님 후기, 공지 문구를 붙여넣으면 사실과 말투를 정리해 자료로 써요. 손님 실명·연락처는 지워주세요.</p><label class="sr" for="tmText">붙여넣을 글</label><textarea id="tmText" class="inp" rows="8"></textarea><div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="saveText">자료함에 넣기</button></div></div></div>`;}
+function libAddModal(){return `<div class="modal-bg" data-act="closeModal"><div class="modal prep-modal" role="dialog" aria-modal="true" aria-labelledby="lah" data-stop="1"><h2 id="lah">자료 추가</h2><p class="small muted">어떤 자료를 추가하시겠어요?</p><button class="prep-source" type="button" data-act="upload">사진·파일 선택</button><button class="prep-source" type="button" data-act="textMat">글 붙여넣기</button><div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" type="button" data-act="closeModal">닫기</button></div></div></div>`;}
 function snapEditDraft(){
   const m=M[UI.editId], prev=(UI.editDraft||{}).text, from=$('#emText');
   return {
@@ -1551,6 +1785,7 @@ function editMatModal(){
 function syncInputs(){const f=UI.flow;if(!f)return;const t=$('#fTopic'),n=$('#fNote');if(t)f.topic=t.value;if(n)f.note=n.value;}
 document.addEventListener('input',e=>{
   const el=e.target;
+  if(el.id==='libQ'){UI.libQ=el.value;const pos=el.selectionStart;render();const n=$('#libQ');if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(_){}}return;}
   if(el.id==='qAsk'){UI.qAsk=el.value;return;}
   if(el.id==='qAns'){UI.qDraft=el.value;return;}
   if(el.dataset.field){const k=el.dataset.field;S.profile[k]=el.value;if(k==='industry'){S.profile.banned=Array.from(new Set(IND[el.value].banned.concat((S.profile.banned||[]).filter(b=>!Object.values(IND).some(t=>t.banned.includes(b))))));S.topics=null;render();}S.example=false;persist();return;}
@@ -1559,8 +1794,9 @@ document.addEventListener('input',e=>{
   if(el.dataset.draft&&UI.flow){const f=UI.flow;f.drafts[f.tab][el.dataset.draft]=el.value;clearTimeout(UI.rvT);UI.rvT=setTimeout(()=>{persistFlow();const pos=el.selectionStart,id=el.id;render();const n=document.getElementById(id);if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(_){}}},700);return;}
   if(el.id==='fWhyD'&&UI.flow){UI.flow.whyDetail=el.value;persistFlow();return;}
   if(el.dataset.pq!=null&&UI.flow){UI.flow.answers=UI.flow.answers||{};UI.flow.answers[el.dataset.pq]=el.value;persistFlow();return;}
-  if(el.id==='fTopic'||el.id==='fNote'){syncInputs();const b=document.querySelector('[data-act="generate"]');if(b&&el.id==='fTopic'){const ok=!!el.value.trim();b.disabled=!ok;b.textContent=ok?'채널별 초안 만들기':'주제를 먼저 적어주세요';}}
+  if(el.id==='fTopic'||el.id==='fNote'){syncInputs();persistFlow();const st=$('#stTopic');if(st&&el.id==='fTopic'){const ok=!!el.value.trim();st.textContent=(ok?'✓':'○')+' 주제 입력';st.classList.toggle('ok',ok);}}
 });
+document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='prepMore')UI.prepOpen=!!e.target.open;},true);
 document.addEventListener('change',e=>{
   const el=e.target;
   if(el.dataset.sel){toggleSel(el.dataset.sel);}
@@ -1576,6 +1812,8 @@ document.addEventListener('click',async e=>{
   if(b.dataset.act==='closeModal'&&e.target.closest('[data-stop]')&&!e.target.closest('button'))return;
   if(b.tagName==='INPUT')return;
   const a=b.dataset.act,v=b.dataset.v;syncInputs();
+  if(a!=='libMore') UI.libMore=null;
+  if(a==='nav'||a==='ldStart'||a==='ldDemo'||a==='logout'||a==='doLogin'||a==='doSignup'||a==='goLanding') UI.userNav=true;
   switch(a){
     case 'nav': {
       if(v==='create'&&(!UI.flow||UI.flow.stage==='done')){
@@ -1594,6 +1832,7 @@ document.addEventListener('click',async e=>{
         const {res,data}=await apiFetch('/api/auth/login',{method:'POST',body:JSON.stringify({email,password:pass})});
         if(res.status===503){UI.authErr='서버 DB가 아직 연결되지 않았어요';b.disabled=false;render();break;}
         if(!res.ok||!data||!data.ok){UI.authErr=(data&&data.error)||'로그인에 실패했어요';b.disabled=false;render();break;}
+        authGen++;
         USE_RDS=true;
         saveSession({email:data.user.email,name:data.user.name||''});
         toast(`${data.user.name||'사장님'}, 환영해요`);
@@ -1613,32 +1852,144 @@ document.addEventListener('click',async e=>{
         const {res,data}=await apiFetch('/api/auth/signup',{method:'POST',body:JSON.stringify({email,password:pass,name})});
         if(res.status===503){UI.authErr='서버 DB가 아직 연결되지 않았어요';b.disabled=false;render();break;}
         if(!res.ok||!data||!data.ok){UI.authErr=(data&&data.error)||'가입에 실패했어요';b.disabled=false;render();break;}
+        authGen++;
         USE_RDS=true;
         saveSession({email:data.user.email,name:data.user.name||''});
         toast('가입했어요. 가게 정보를 채워볼까요?');
         await afterAuth(); break;
       }catch(_){UI.authErr='서버에 연결하지 못했어요';b.disabled=false;render();break;}
     }
+    case 'saveAccount': {
+      if(!AUTH.user){UI.view='login';render();break;}
+      const name=((($('#acctName')||{}).value)||'').trim();
+      const email=((($('#acctEmail')||{}).value)||'').trim().toLowerCase();
+      const pass=((($('#acctPass')||{}).value)||'');
+      const pass2=((($('#acctPass2')||{}).value)||'');
+      const cur=((($('#acctCur')||{}).value)||'');
+      if(!validEmail(email)){UI.authErr='이메일 형식을 확인해 주세요';render();break;}
+      if(pass&&pass.length<8){UI.authErr='비밀번호는 8자 이상으로 해주세요';render();break;}
+      if(pass!==pass2){UI.authErr='비밀번호 확인이 같지 않아요';render();break;}
+      if((email!==AUTH.user.email||pass)&&!cur){UI.authErr='이메일이나 비밀번호를 바꿀 때는 현재 비밀번호가 필요해요';render();break;}
+      b.disabled=true;
+      try{
+        const {res,data}=await apiFetch('/api/auth/account',{method:'PUT',body:JSON.stringify({name,email,currentPassword:cur,newPassword:pass})});
+        if(!res.ok||!data||!data.ok){UI.authErr=(data&&data.error)||'계정 저장에 실패했어요';b.disabled=false;render();break;}
+        UI.authErr='';
+        saveSession({email:data.user.email,name:data.user.name||''});
+        stampAccount();
+        persist(true);
+        render();
+        toast('가입 정보를 저장했어요');
+        break;
+      }catch(_){UI.authErr='서버에 연결하지 못했어요';b.disabled=false;render();break;}
+    }
     case 'logout': {
-      try{await apiFetch('/api/auth/logout',{method:'POST',body:'{}'});}catch(_){}
+      authGen++;
       USE_RDS=false; QUOTA=null;
-      saveSession(null); UI.view='landing'; UI.landingByUser=true; toast('로그아웃했어요'); render(); window.scrollTo(0,0); break;
+      saveSession(null); UI.view='landing'; UI.landingByUser=true;
+      toast('로그아웃했어요'); render(); window.scrollTo(0,0);
+      try{await apiFetch('/api/auth/logout',{method:'POST',body:'{}'});}catch(_){}
+      break;
     }
     case 'reset': if(!UI.resetAsk){UI.resetAsk=true;toast('한 번 더 누르면 예시를 지우고 빈 가게로 시작해요');setTimeout(()=>UI.resetAsk=false,4000);break;} { const ind=S.profile.industry; S=baseState(); UI.indPicked=false; S.profile.industry='restaurant'; S.profile.banned=IND[S.profile.industry].banned.slice(); Object.keys(M).filter(id=>M[id].example).forEach(id=>deleteMat(id)); UI.resetAsk=false; UI.setupStep=1; persist(); UI.view='setup'; render(); window.scrollTo(0,0); } break;
     case 'aiTopics': await doTopics(b); break;
     case 'pickTopic': { const t=curTopics().list[Number(b.dataset.i)]; await startFromTopic(t); break; }
     case 'inboxAll': UI.inboxOpen=true; render(); break;
     case 'inYes': case 'inNo': resolveInbox(b.dataset.i,a==='inYes'); break;
-    case 'nextQ': S.qIndex=(S.qIndex||0)+1; UI.qAsk=null; UI.qDraft=''; persist(); render(); setTimeout(()=>{const el=$('#qAsk');el&&el.focus();},0); break;
+    case 'nextQ': S.qIndex=(S.qIndex||0)+1; UI.qAsk=null; UI.qDraft=''; persist(); render(); setTimeout(()=>{const el=$('#qAns')||$('#qAsk');el&&el.focus();},0); break;
     case 'saveQ': { const q=((($('#qAsk')||{}).value)||activeQuestion()).trim(); const t=((UI.qDraft||($('#qAns')||{}).value)||'').trim(); if(!q){toast('질문을 적어주세요'); const qe=$('#qAsk'); qe&&qe.focus(); break;} if(!t){toast('답을 먼저 적어주세요'); const ae=$('#qAns'); ae&&ae.focus(); break;} S.stories.push({q,a:t,at:Date.now()}); S.qIndex=(S.qIndex||0)+1; UI.qAsk=null; UI.qDraft=''; S.example=false; await persist(true); render(); toast(USE_RDS&&AUTH.user?'가게 이야기에 저장했어요. RDS에도 반영돼요':'가게 이야기에 저장했어요. 다음 글부터 들어가요'); break; }
     case 'dict': toggleDict(b.dataset.t); break;
-    case 'upload': UI.uploadForPost=false; $('#fileLib').click(); break;
+    case 'libAdd': UI.modal='libAdd'; render(); break;
+    case 'libHelp': UI.libHelp=!UI.libHelp; render(); break;
+    case 'libSort': UI.libSort=UI.libSort==='pin'?'recent':'pin'; render(); break;
+    case 'libMore': UI.libMore=UI.libMore===v?null:v; render(); break;
+    case 'useMat': {
+      const m=M[v]; if(!m) break;
+      if(m.status==='pending'){toast('아직 정리 중이에요. 끝나면 글로 쓸 수 있어요');break;}
+      if(m.status==='error'){toast('정리에 실패한 자료라 글로 쓸 수 없어요');break;}
+      if(m.archived){toast('보관함에서 꺼낸 뒤에 글로 쓸 수 있어요');break;}
+      if(m.excluded){toast('쓰지 않음으로 둔 자료예요. 다시 쓰기로 바꾼 뒤에 글로 쓸 수 있어요');break;}
+      if(blockNewPost()) break;
+      UI.flow=newFlow((m.topicIdea||m.summary||'').slice(0,40),[m.id],m.kind||null);
+      setPhotoFromMats(UI.flow);
+      UI.view='create'; render(); window.scrollTo(0,0); break;
+    }
+    case 'upload': UI.modal=null; UI.uploadForPost=false; render(); $('#fileLib').click(); break;
     case 'uploadForPost': UI.uploadForPost=true; $('#fileLib').click(); break;
     case 'shoot': UI.uploadForPost=true; if(v==='new'){ if(blockNewPost()) break; UI.flow=newFlow(''); } $('#fileCam').click(); break;
+    case 'openPhotoSrc': UI.modal='photoSrc'; render(); break;
+    case 'homePhoto': {
+      if(blockNewPost()) break;
+      if(!UI.flow||UI.flow.stage==='done') UI.flow=newFlow('');
+      UI.modal='photoSrc'; render(); break;
+    }
+    case 'scrollTopics': { const el=document.getElementById('homeTopics'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); break; }
+    case 'homeHelp': toast('사진이나 주제로 시작하고, 글을 확인한 뒤 올리기를 누르면 끝이에요.'); break;
+    case 'photoShoot': UI.modal=null; UI.uploadForPost=true; render(); $('#fileCam').click(); break;
+    case 'photoAlbum': UI.modal=null; UI.uploadForPost=true; render(); $('#fileLib').click(); break;
+    case 'photoLib': UI.modal='picker'; render(); break;
+    case 'setTopic': { const f=UI.flow; if(!f) break; f.topic=v; f.topicAuto=false; f.topicFrom=''; persistFlow(); render(); break; }
+    case 'setFlowInd': {
+      const f=UI.flow; if(!f||!IND[v]||shopHasIndustry()) break;
+      const prev=flowIndustry(f);
+      const prevLabels=prev?(IND[prev].topics||[]).map(t=>t.title).concat(WHY[prev]||[]):[];
+      S.profile.industry=v;
+      S.profile.banned=Array.from(new Set(IND[v].banned.concat((S.profile.banned||[]).filter(b=>!Object.values(IND).some(t=>t.banned.includes(b))))));
+      S.topics=null; UI.indPicked=true;
+      f.industry=v;
+      f.aud=(f.aud||[]).filter(a=>(AUD[v]||[]).includes(a));
+      f.why=(f.why||[]).filter(w=>(WHY[v]||[]).includes(w));
+      if(!(f.why||[]).some(w=>WHY_DETAIL.includes(w))) f.whyDetail='';
+      if(!String(f.topic||'').trim()||f.topicFrom==='shop'||prevLabels.includes(f.topic)){
+        const next=shopTopic(v);
+        if(next){f.topic=next; f.topicAuto=true; f.topicFrom='shop';}
+      }
+      persistFlow(true); render();
+      toast('업종을 가게 기본 정보에 저장했어요');
+      break;
+    }
+    case 'suggestTopic': {
+      const f=UI.flow; if(!f) break;
+      const pm=M[f.photoMat];
+      if(pm&&pm.status==='pending'&&cap.sample){toast('아직 사진을 읽고 있어요. 잠시 후 다시 눌러주세요');break;}
+      let idea=photoTopic(pm), from='photo';
+      if(!idea){
+        const ind=flowIndustry(f);
+        if(!ind){toast('가게 정보에 업종이 없어요. 업종을 먼저 골라주세요.');break;}
+        idea=shopTopic(ind); from='shop';
+      }
+      if(!idea){toast('주제를 직접 적어주세요.');break;}
+      f.topic=idea; f.topicAuto=true; f.topicFrom=from; persistFlow(); render();
+      break;
+    }
+    case 'moreQ': UI.prepOpen=true; UI.moreQ=true; render(); break;
     case 'goLanding': UI.landingByUser=true; UI.view='landing'; UI.modal=null; render(); window.scrollTo(0,0); break;
     case 'ldScroll': { const el=document.getElementById('ld-'+v); if(el) el.scrollIntoView({behavior:'smooth'}); break; }
-    case 'ldStart': S.seenLanding=true; persist(); if(S.setupDone&&!S.example){UI.view='home';} else { if(S.example){const ind='restaurant'; S=baseState(); S.seenLanding=true; Object.keys(M).filter(id=>M[id].example).forEach(id=>deleteMat(id)); persist();} UI.indPicked=false; UI.setupStep=1; UI.view='setup'; } render(); window.scrollTo(0,0); break;
-    case 'ldDemo': S.seenLanding=true; if(!S.example&&!S.setupDone){ S=exampleState(); S.seenLanding=true; if(!Object.keys(M).length)M=exampleMats(); if(!S.posts.length)S.posts=examplePosts(); } persist(); UI.view='home'; render(); window.scrollTo(0,0); break;
+    case 'ldStart': {
+      S.seenLanding=true;
+      if(AUTH.user&&!shopBelongsToUser()){
+        beginFreshShop();
+        UI.view='setup';
+        persist(); render(); window.scrollTo(0,0); break;
+      }
+      if(S.setupDone&&!S.example){
+        if(!AUTH.user&&DB_STATUS==='ok'){UI.view='login'; UI.authErr='';}
+        else UI.view='home';
+      }else{
+        if(S.example){S=baseState(); S.seenLanding=true; Object.keys(M).filter(id=>M[id].example).forEach(id=>deleteMat(id));}
+        UI.indPicked=false; UI.setupStep=1; UI.view='setup';
+      }
+      persist(); render(); window.scrollTo(0,0); break;
+    }
+    case 'ldDemo':
+      if(AUTH.user){
+        if(isSeedShop(S)) beginFreshShop();
+        UI.view=S.setupDone&&!S.example?'home':'setup';
+        render(); window.scrollTo(0,0);
+        toast('로그인한 계정은 내 가게 정보만 보여요');
+        break;
+      }
+      S.seenLanding=true; if(!S.example&&!S.setupDone){ S=exampleState(); S.seenLanding=true; if(!Object.keys(M).length)M=exampleMats(); if(!S.posts.length)S.posts=examplePosts(); } persist(); UI.view='home'; render(); window.scrollTo(0,0); break;
     case 'openSetup': { const r=reqStatus(); const p=S.profile; UI.setupStep=!p.name||!p.area||!p.hours?2:r.missing.some(x=>x.label==='차별점')&&r.missing.length===1?4:3; UI.view='setup'; render(); window.scrollTo(0,0); break; }
     case 'setInd': UI.indPicked=true; S.profile.industry=v; S.profile.banned=Array.from(new Set(IND[v].banned.concat((S.profile.banned||[]).filter(b=>!Object.values(IND).some(t=>t.banned.includes(b)))))); S.topics=null; S.example=false; persist(); render(); break;
     case 'setupStep': UI.setupStep=Number(v); render(); window.scrollTo(0,0); break;
@@ -1661,6 +2012,7 @@ document.addEventListener('click',async e=>{
     case 'excl': { const m=M[v]; m.excluded=!m.excluded; if(m.excluded)m.pinned=false; saveMat(m); render(); break; }
     case 'unarchive': { const m=M[v]; m.archived=false; m.lastUsed=Date.now(); if(m.ends&&new Date(m.ends).getTime()<Date.now())m.ends=null; saveMat(m); render(); break; }
     case 'delMat': if(UI.delAsk!==v){UI.delAsk=v;toast('한 번 더 누르면 지워요');setTimeout(()=>UI.delAsk=null,3000);break;} await deleteMat(v); UI.delAsk=null; render(); toast(USE_RDS&&AUTH.user?'자료를 지웠어요. RDS에서도 삭제돼요':'자료를 지웠어요'); break;
+    case 'saveStore': { const ok=await persist(true); toast(ok===false?'클라우드 저장에 실패했어요':(USE_RDS&&AUTH.user?'가게 정보를 저장했어요. RDS에도 반영돼요':'가게 정보를 저장했어요')); break; }
     case 'tone': S.profile.tone=v; persist(); render(); break;
     case 'addMenu': { const n=$('#mName').value.trim(),pr=Number(($('#mPrice').value||'').replace(/[^\d]/g,'')); if(!n||!pr){toast('메뉴 이름과 가격을 모두 적어주세요');break;} S.profile.menu.push({name:n,price:pr}); S.example=false; persist(true); render(); break; }
     case 'delMenu': S.profile.menu.splice(Number(b.dataset.i),1); persist(); render(); break;
@@ -1786,7 +2138,7 @@ async function doTopics(btn){
 }
 async function doGenerate(){
   const blocked=createLimitMessage(); if(blocked){toast(blocked);return;}
-  const f=UI.flow;syncInputs();if(!f||!f.topic.trim())return;
+  const f=UI.flow;syncInputs();if(!f||!f.topic.trim()){toast('어떤 이야기를 올릴지 주제를 적어주세요.');return;}
   const pm=M[f.photoMat];const qs=photoQuestions(pm);f.qa=[];Object.entries(f.answers||{}).forEach(([i,a])=>{if(a&&a.trim()&&qs[i]){f.qa.push({q:qs[i],a:a.trim()});if(!S.stories.some(x=>x.a===a.trim()))S.stories.push({q:qs[i],a:a.trim(),at:Date.now()});}});if(f.qa.length)persist();
   if(!f.mats.length){f.stage='gen';f.genMsg='주제에 맞는 자료를 고르는 중';render();f.mats=await selectMaterials(f.topic,f.kind);setPhotoFromMats(f);}
   f.stage='gen';f.genMsg='채널별로 글을 쓰고 있어요';render();window.scrollTo(0,0);
@@ -1867,8 +2219,8 @@ function onDictFinal(text){
 }
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&UI.modal){UI.modal=null;UI.editId=null;UI.editMenus=null;UI.editDraft=null;render();return;}
-  if(e.key==='Enter'&&(UI.view==='login'||UI.view==='signup')&&e.target&&['INPUT'].includes(e.target.tagName)){
-    const act=UI.view==='login'?'doLogin':'doSignup';
+  if(e.key==='Enter'&&(UI.view==='login'||UI.view==='signup'||UI.view==='account')&&e.target&&['INPUT'].includes(e.target.tagName)){
+    const act=UI.view==='login'?'doLogin':UI.view==='signup'?'doSignup':'saveAccount';
     const btn=document.querySelector(`[data-act="${act}"]`);
     if(btn&&!btn.disabled){e.preventDefault();btn.click();}
   }
@@ -1877,21 +2229,35 @@ document.addEventListener('keydown',e=>{
 /* =========================================================
    시작
    ========================================================= */
-try{const ls=localStorage.getItem('gk2-state');if(ls){const v=JSON.parse(ls);if(v&&v.profile)S=Object.assign(baseState(),v);}}catch(_){}
-function fixState(){if(!IND[S.profile.industry])S.profile.industry='restaurant';S.profile.fields=S.profile.fields||{};S.profile.extra=S.profile.extra||{};S.profile.sns=Object.assign(emptySns(),S.profile.sns||{});if(S.example)S.setupDone=true;}
-fixState();
+function fixState(){if(S.profile.industry&&!IND[S.profile.industry])S.profile.industry='restaurant';S.profile.fields=S.profile.fields||{};S.profile.extra=S.profile.extra||{};S.profile.sns=Object.assign(emptySns(),S.profile.sns||{});if(S.example)S.setupDone=true;}
 loadSession();
-try{const lm=localStorage.getItem('gk2-mats');if(lm)M=JSON.parse(lm)||{};}catch(_){M={};}
-if(S.example&&!Object.keys(M).length)M=exampleMats();
-if(S.example&&!S.posts.length)S.posts=examplePosts();
-if(!S.seenLanding)UI.view='landing';
+if(AUTH.user){
+  S=baseState(); S.seenLanding=true; S.accountEmail=AUTH.user.email; M={};
+}else{
+  try{const ls=localStorage.getItem('gk2-state');if(ls){const v=JSON.parse(ls);if(v&&v.profile)S=Object.assign(baseState(),v);}}catch(_){}
+  fixState();
+  try{const lm=localStorage.getItem('gk2-mats');if(lm)M=JSON.parse(lm)||{};}catch(_){M={};}
+  if(S.example&&!Object.keys(M).length)M=exampleMats();
+  if(S.example&&!S.posts.length)S.posts=examplePosts();
+}
+if(!S.seenLanding||!AUTH.user)UI.view='landing';
 /* Claude 전용 기능(cap.sample, cap.db, claude.use) 없음: 원본에서 AI가 꺼졌을 때의 동작 그대로 */
 UI.sampleOff=true;UI.sampleKnown=true;
 (async()=>{
   await probeRdsAuth();
-  if(USE_RDS&&AUTH.user){ await loadCloudData(); await loadQuota(); }
+  await loadIndustries();
+  if(USE_RDS&&AUTH.user){
+    S=baseState(); S.seenLanding=true; S.accountEmail=AUTH.user.email; M={};
+    await loadCloudData(); await loadQuota();
+  }
   else applyDraftFlowFromState();
-  if(S.seenLanding&&UI.view==='landing'&&!UI.landingByUser)UI.view='home';
+  if(!UI.userNav){
+    if(!AUTH.user&&DB_STATUS==='ok') UI.view='landing';
+    else if(AUTH.user&&S.seenLanding&&UI.view==='landing'&&!UI.landingByUser){
+      UI.view=shopBelongsToUser()&&S.setupDone?'home':'setup';
+      if(UI.view==='setup'){UI.indPicked=false; UI.setupStep=1;}
+    }
+  }
   housekeeping();render();runQueue();
 })();
 render();
