@@ -2256,8 +2256,8 @@ async function doGenerate(exampleOnly=false){
   if(!exampleOnly&&!promotionBasicsReady()){f.generateError='가게 이름과 동네를 먼저 적어주세요.';f.stage='input';render();return;}
   if(!exampleOnly&&UI.aiProvider==='off'&&UI.aiStatus)applyAiProvider(resolveAiProvider(UI.aiStatus,null));
   if(!exampleOnly&&!cap.sample){f.generateError=UI.aiLoading?'AI 연결을 확인하고 있어요. 잠시 후 다시 눌러주세요.':'AI 연결 설정을 확인한 뒤 다시 시도해 주세요.';f.stage='input';render();return;}
-  const photos=selectedPhotoMats(f),blocked=photos.find(m=>m.archived||m.excluded||(m.faces&&!m.faceApproved)||(m.storePhoto===false&&!(f.photoAck&&m.id===f.photoMat)));
-  if(!exampleOnly&&blocked){f.generateError=blocked.faces&&!blocked.faceApproved?'사진 속 사람의 동의를 확인하거나 해당 사진을 빼주세요.':'선택한 사진 중 홍보에 사용할 수 없는 자료가 있어요. 가게 사진으로 바꿔주세요.';f.stage='input';render();return;}
+  const photos=selectedPhotoMats(f),blockedPhoto=photos.find(m=>m.archived||m.excluded||(m.faces&&!m.faceApproved)||(m.storePhoto===false&&!(f.photoAck&&m.id===f.photoMat)));
+  if(!exampleOnly&&blockedPhoto){f.generateError=blockedPhoto.faces&&!blockedPhoto.faceApproved?'사진 속 사람의 동의를 확인하거나 해당 사진을 빼주세요.':'선택한 사진 중 홍보에 사용할 수 없는 자료가 있어요. 가게 사진으로 바꿔주세요.';f.stage='input';render();return;}
   const pm=M[f.photoMat],qs=photoQuestions(pm);f.qa=[];Object.entries(f.answers||{}).forEach(([i,a])=>{if(a&&a.trim()&&qs[i]){f.qa.push({q:qs[i],a:a.trim()});if(!S.stories.some(x=>x.a===a.trim()))S.stories.push({q:qs[i],a:a.trim(),at:Date.now()});}});if(f.qa.length)persist();
   const job=generationGate.start();f.job=job;
   const sample=cap.sample,provider=UI.aiProvider;
