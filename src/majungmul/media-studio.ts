@@ -67,7 +67,7 @@ export function promotionBrief(
         !m.archived &&
         !m.excluded &&
         (!m.faces || !!m.faceApproved) &&
-        m.status === "ready" &&
+        (m.status === "ready" || (m.id === flow.photoMat && m.status !== "error")) &&
         (m.storePhoto !== false || (m.id === flow.photoMat && !!flow.photoAck)),
     )
     .slice(0, 5)
@@ -139,7 +139,7 @@ export function mediaStudioHtml(brief: MediaBrief): string {
           : "아직 완성된 AI 동영상이 없어요. 위에서 연출 사진을 만든 뒤 ‘이 사진을 6초 AI 영상으로’를 눌러 장면을 완성해 주세요.";
   const resultKind = video?.kind === "ai" ? "AI장면포함" : "사진편집";
   return `<section class="media-studio card stack" aria-labelledby="mediaTitle">
-    <div class="row between"><div class="stack" style="gap:4px"><span class="media-eyebrow">오늘의 홍보 이미지 & 영상</span><h2 id="mediaTitle">보여주면, 더 가고 싶어져요</h2><p class="small muted">사진으로 만든 이미지 카드와 30초 세로 영상, 글과 함께 준비하세요.</p></div><button class="btn sm" data-act="openPicker">사진 더 고르기</button></div>
+    <div class="row between"><div class="stack" style="gap:4px"><span class="media-eyebrow">오늘의 홍보 이미지 & 영상 · 선택</span><h2 id="mediaTitle">보여주면, 더 가고 싶어져요</h2><p class="small muted">1단계에서 고른 대표 사진을 그대로 써요. 사진을 더 고르는 것은 추가 항목이고, 글을 올리는 데 필수는 아니에요.</p></div><button class="btn sm" data-act="openPicker">사진 더 고르기</button></div>
     ${shortsStudioHtml(sourceBrief)}
     <details class="media-advanced"><summary>추가 기능 · 음식·손님이 움직이는 AI 장면</summary>${aiScenesHtml(sourceBrief)}</details>
     ${
@@ -166,7 +166,7 @@ export function mediaStudioHtml(brief: MediaBrief): string {
       </div>
     </div>
     <details class="media-scenes"><summary>30초 영상 구성 보기 <span class="muted xs">· 장면마다 6초</span></summary><ol>${scenes.map((s, i) => `<li><img src="${escapeHtml(s.photo.src)}" alt=""><span class="xs muted">${String(s.start).padStart(2, "0")}–${String(s.end).padStart(2, "0")}초<br>${s.photo.clip ? "AI 움직임 · 6초" : s.photo.aiStaged ? "AI 연출 사진" : MOTION_LABELS[i]}</span><b class="small">${escapeHtml(s.title)}</b></li>`).join("")}</ol><p class="xs muted">가운데 세 장면의 자막은 아래 ‘유튜브 쇼츠’ 탭에서 고칠 수 있어요. 사진·자막·음악이 바뀌면 영상을 다시 만들어 주세요.</p></details>`
-        : `<div class="media-empty"><b>사진이 있어야 이미지와 영상을 만들 수 있어요</b><p class="small muted">메뉴, 공간, 만드는 모습 등 가게 사진을 골라주세요.</p><button class="btn primary" data-act="uploadForPost">사진 올리기</button></div>`
+        : `<div class="media-empty"><b>이미지와 영상은 사진을 더 올릴 때만 만들어요</b><p class="small muted">추가 항목이에요. 1단계 대표 사진이 있으면 그 사진으로 충분하고, 글을 올리려면 여기서 다시 올리지 않아도 돼요.</p><button class="btn" data-act="uploadForPost">사진 추가</button></div>`
     }
   </section>`;
 }

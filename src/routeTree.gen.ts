@@ -16,6 +16,7 @@ import { Route as ApiAuthLoginRouteImport } from './routes/api/auth.login'
 import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth.logout'
 import { Route as ApiAuthMeRouteImport } from './routes/api/auth.me'
 import { Route as ApiAuthSignupRouteImport } from './routes/api/auth.signup'
+import { Route as ApiFreeQuotaRouteImport } from './routes/api/free.quota'
 import { Route as ApiHealthDbRouteImport } from './routes/api/health.db'
 import { Route as ApiPostQuotaRouteImport } from './routes/api/post.quota'
 import { Route as ApiShopMaterialsRouteImport } from './routes/api/shop.materials'
@@ -56,6 +57,11 @@ const ApiAuthSignupRoute = ApiAuthSignupRouteImport.update({
   path: '/api/auth/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFreeQuotaRoute = ApiFreeQuotaRouteImport.update({
+  id: '/api/free/quota',
+  path: '/api/free/quota',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHealthDbRoute = ApiHealthDbRouteImport.update({
   id: '/api/health/db',
   path: '/api/health/db',
@@ -85,6 +91,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
@@ -98,6 +105,7 @@ export interface FileRoutesByTo {
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
@@ -112,6 +120,7 @@ export interface FileRoutesById {
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
@@ -127,6 +136,7 @@ export interface FileRouteTypes {
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/signup'
+    | '/api/free/quota'
     | '/api/health/db'
     | '/api/post/quota'
     | '/api/shop/materials'
@@ -140,6 +150,7 @@ export interface FileRouteTypes {
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/signup'
+    | '/api/free/quota'
     | '/api/health/db'
     | '/api/post/quota'
     | '/api/shop/materials'
@@ -153,6 +164,7 @@ export interface FileRouteTypes {
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/signup'
+    | '/api/free/quota'
     | '/api/health/db'
     | '/api/post/quota'
     | '/api/shop/materials'
@@ -167,6 +179,7 @@ export interface RootRouteChildren {
   ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
   ApiAuthMeRoute: typeof ApiAuthMeRoute
   ApiAuthSignupRoute: typeof ApiAuthSignupRoute
+  ApiFreeQuotaRoute: typeof ApiFreeQuotaRoute
   ApiHealthDbRoute: typeof ApiHealthDbRoute
   ApiPostQuotaRoute: typeof ApiPostQuotaRoute
   ApiShopMaterialsRoute: typeof ApiShopMaterialsRoute
@@ -224,6 +237,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSignupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/free/quota': {
+      id: '/api/free/quota'
+      path: '/api/free/quota'
+      fullPath: '/api/free/quota'
+      preLoaderRoute: typeof ApiFreeQuotaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/health/db': {
       id: '/api/health/db'
       path: '/api/health/db'
@@ -263,6 +283,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthLogoutRoute: ApiAuthLogoutRoute,
   ApiAuthMeRoute: ApiAuthMeRoute,
   ApiAuthSignupRoute: ApiAuthSignupRoute,
+  ApiFreeQuotaRoute: ApiFreeQuotaRoute,
   ApiHealthDbRoute: ApiHealthDbRoute,
   ApiPostQuotaRoute: ApiPostQuotaRoute,
   ApiShopMaterialsRoute: ApiShopMaterialsRoute,

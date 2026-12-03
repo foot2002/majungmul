@@ -78,3 +78,28 @@ INSERT INTO industries (id, sort_order, status) VALUES
   ('retail', 5, 'active'),
   ('hospital', 6, 'inactive')
 ON CONFLICT (id) DO NOTHING;
+
+-- 무료사용. One browser key can create this many posts. Admins change the single row.
+CREATE TABLE IF NOT EXISTS free_use_policy (
+  id           INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  create_limit INTEGER NOT NULL DEFAULT 10 CHECK (create_limit >= 0),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO free_use_policy (id, create_limit) VALUES (1, 10)
+ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS free_use_ledger (
+  browser_key  TEXT PRIMARY KEY,
+  create_count INTEGER NOT NULL DEFAULT 0 CHECK (create_count >= 0),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 개발 DB 역할. 역할이 없으면 이 줄은 건너뛴다.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'majungmul_dev') THEN
+    GRANT SELECT, UPDATE ON free_use_policy TO majungmul_dev;
+    GRANT SELECT, INSERT, UPDATE ON free_use_ledger TO majungmul_dev;
+  END IF;
+END $$;

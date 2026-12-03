@@ -41,7 +41,8 @@ let provider: AiProvider | "off" = "off",
 let useAiImages = true,
   narrated = true;
 let scriptStyle: ShortsScriptStyle = "menu",
-  editorOpen = false;
+  editorOpen = false,
+  settingsOpen = false;
 let status: AiStatus | null = null,
   config: ShortsConfiguration | null = null,
   configLoading = false,
@@ -68,6 +69,7 @@ export function clearShortsStudio() {
   error = "";
   stage = "";
   editorOpen = false;
+  settingsOpen = false;
 }
 function ready() {
   return (
@@ -121,8 +123,12 @@ export function shortsStudioHtml(next: MediaBrief) {
   if (!next.photos.length) return "";
   const busy = !!job,
     selected = status?.providers.find((p) => p.id === provider);
+  const header = `<div class="row between"><div><span class="media-eyebrow">이미지 + 내레이션 + 자막</span><h2 id="shortsTitle">30초 내레이션 숏츠</h2></div><div class="row"><span class="chip ink">9:16 · 30초</span><button class="btn sm" type="button" data-act="shortsSettings" aria-expanded="${settingsOpen}">${settingsOpen ? "접기" : "설정하기"}</button></div></div>`;
+  if (!settingsOpen) {
+    return `<section class="shorts-studio stack is-collapsed" aria-labelledby="shortsTitle">${header}<p class="small muted">접혀 있어요. 설정하기를 누르면 목소리·이미지·대본을 고르고 숏츠를 만들 수 있어요.</p></section>`;
+  }
   return `<section class="shorts-studio stack" aria-labelledby="shortsTitle">
-    <div class="row between"><div><span class="media-eyebrow">이미지 + 내레이션 + 자막</span><h2 id="shortsTitle">30초 내레이션 숏츠</h2></div><span class="chip ink">9:16 · 30초</span></div>
+    ${header}
     <p class="small muted">원하는 옵션을 고르고 한 번만 누르세요. 가게 사진과 정보로 대본·이미지·내레이션부터 30초 영상까지 자동으로 만들어요.</p>
     <div class="shorts-options">
       <div class="stack"><span class="lbl">대본을 만들 AI</span><div class="row">${["openai", "anthropic"].map((id) => `<button class="btn sm ${provider === id ? "primary" : ""}" data-act="shortsProvider" data-v="${id}" aria-pressed="${provider === id}" ${busy || !status?.providers.some((p) => p.id === id && p.configured) ? "disabled" : ""}>${PROVIDER_LABELS[id as AiProvider]}</button>`).join("")}</div></div>
@@ -274,6 +280,11 @@ export async function handleShortsAction(
   }
   if (action === "shortsConfig") {
     await refreshConfig(render);
+    return true;
+  }
+  if (action === "shortsSettings") {
+    if (!job) settingsOpen = !settingsOpen;
+    render();
     return true;
   }
   if (!brief || job) return true;
