@@ -1,7 +1,7 @@
-/** Photo-led promotion cards and a real, locally rendered 30-second video. */
+/** Photo-led promotion cards and a real, locally rendered 15-second video. */
 import { prepareVideoMusic, type VideoMusic } from "./video-music";
-export const VIDEO_SECONDS = 30;
-export const SCENE_SECONDS = 6;
+export const VIDEO_SECONDS = 15;
+export const SCENE_SECONDS = 3;
 export type MediaPhoto = {
   id: string;
   src: string;
@@ -274,7 +274,11 @@ export function downloadMedia(url: string, filename: string) {
   a.remove();
 }
 
-export function loadMediaClip(src: string, signal: AbortSignal): Promise<HTMLVideoElement> {
+export function loadMediaClip(
+  src: string,
+  signal: AbortSignal,
+  minimumSeconds = 5.8,
+): Promise<HTMLVideoElement> {
   return new Promise((resolve, reject) => {
     const video = document.createElement("video");
     video.crossOrigin = "anonymous";
@@ -300,8 +304,12 @@ export function loadMediaClip(src: string, signal: AbortSignal): Promise<HTMLVid
     );
     signal.addEventListener("abort", abort, { once: true });
     video.onloadeddata = () => {
-      if (!Number.isFinite(video.duration) || video.duration < 5.8 || !video.videoWidth) {
-        fail(new Error("AI 영상이 6초보다 짧거나 올바르지 않아요."));
+      if (
+        !Number.isFinite(video.duration) ||
+        video.duration < minimumSeconds ||
+        !video.videoWidth
+      ) {
+        fail(new Error("AI 영상 길이가 너무 짧거나 올바르지 않아요."));
         return;
       }
       cleanup();

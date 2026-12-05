@@ -26,7 +26,7 @@ const facts = {
 const script = {
   title: "성수동의 오후",
   accent: "유자 라떼 한 잔",
-  scenes: Array.from({ length: 6 }, () => ({
+  scenes: Array.from({ length: 3 }, () => ({
     narration: "따뜻한 유자 라떼 한 잔 어때요?",
     visual: "기준 사진 속 유자 라떼를 가까이 보여준다",
     photoIndex: 0,
@@ -53,16 +53,16 @@ describe("reference shorts planning and timing", () => {
       area: "",
       script,
       narrated: false,
-      assets: Array.from({ length: 6 }, () => ({ image: "/photo.jpg", ai: false })),
+      assets: Array.from({ length: 3 }, () => ({ image: "/photo.jpg", ai: false })),
     };
-    const images = Array.from({ length: 6 }, () => ({ width: 720, height: 720 }));
+    const images = Array.from({ length: 3 }, () => ({ width: 720, height: 720 }));
     const draw = () =>
       paintShortsFrame(
         canvas as unknown as HTMLCanvasElement,
         project,
         images as HTMLImageElement[],
-        shortsTimeline([0, 0, 0, 0, 0, 0]),
-        29,
+        shortsTimeline([0, 0, 0]),
+        14,
       );
     draw();
     expect(fillText).toHaveBeenCalledWith(script.accent, 360, 1100);
@@ -71,10 +71,10 @@ describe("reference shorts planning and timing", () => {
     draw();
     expect(fillText).toHaveBeenCalledWith("온기카페에서 만나요", 360, 1100);
   });
-  it("requires six bounded scenes and does not accept overlong speech", () => {
+  it("requires three bounded scenes and does not accept overlong speech", () => {
     expect(shortsScriptSchema.safeParse(script).success).toBe(true);
     expect(
-      shortsScriptSchema.safeParse({ ...script, scenes: script.scenes.slice(0, 5) }).success,
+      shortsScriptSchema.safeParse({ ...script, scenes: script.scenes.slice(0, 2) }).success,
     ).toBe(false);
     expect(
       shortsScriptSchema.safeParse({
@@ -91,20 +91,18 @@ describe("reference shorts planning and timing", () => {
       }),
     ).toContain("No text, captions");
   });
-  it("fits real speech into exactly 30 seconds, keeping each utterance within its own caption", () => {
-    const durations = [2.1, 3.3, 4.2, 3.8, 2.5, 4.5];
+  it("fits real speech into exactly 15 seconds, keeping each utterance within its own caption", () => {
+    const durations = [3.3, 4.2, 4.5];
     const timeline = shortsTimeline(durations);
     expect(timeline[0]!.start).toBe(0);
-    expect(timeline[5]!.end).toBe(30);
+    expect(timeline[2]!.end).toBe(15);
     timeline.forEach((t, i) => {
       expect(t.speechStart + durations[i]! / t.rate).toBeLessThan(t.end);
       if (i) expect(t.start).toBe(timeline[i - 1]!.end);
     });
-    expect(shortsTimeline([0, 0, 0, 0, 0, 0]).map((t) => t.end - t.start)).toEqual([
-      5, 5, 5, 5, 5, 5,
-    ]);
-    expect(() => shortsTimeline([12, 12, 12, 12, 12, 12])).toThrow("문장을 줄인");
-    expect(() => shortsTimeline([NaN, 0, 0, 0, 0, 0])).toThrow();
+    expect(shortsTimeline([0, 0, 0]).map((t) => t.end - t.start)).toEqual([5, 5, 5]);
+    expect(() => shortsTimeline([12, 12, 12])).toThrow("문장을 줄인");
+    expect(() => shortsTimeline([NaN, 0, 0])).toThrow();
   });
   it("checks the narrated sentence and writes a valid 24 kHz mono WAV", () => {
     expect(speechMatches("유자 라떼 한 잔 어때요?", "유자라떼 한 잔 어때요.")).toBe(true);

@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
   record: vi.fn(),
   prepareAudio: vi.fn(),
   closeAudio: vi.fn(),
+  video: vi.fn(),
+  poll: vi.fn(),
+  provider: vi.fn(),
 }));
 vi.mock("../lib/ai/client", () => ({
   getAiConfiguration: async () => ({
@@ -18,12 +21,22 @@ vi.mock("../lib/ai/client", () => ({
     ],
   }),
   resolveAiProvider: () => "anthropic",
-  createAiSample: () => ({ json: mocks.script }),
+  createAiSample: (provider: string) => {
+    mocks.provider(provider);
+    return { json: mocks.script };
+  },
 }));
 vi.mock("../lib/ai/shorts-functions", () => ({
-  getShortsConfiguration: async () => ({ image: true, speech: true }),
+  getShortsConfiguration: async () => ({
+    image: true,
+    speech: true,
+    video: true,
+    videoResolution: "480p",
+  }),
   requestShortsImage: mocks.image,
   requestShortsSpeech: mocks.speech,
+  requestShortsVideo: mocks.video,
+  checkShortsVideo: mocks.poll,
 }));
 vi.mock("../majungmul/media", () => ({
   loadMediaImage: async () => ({ width: 720, height: 720 }),
@@ -50,7 +63,7 @@ const brief = {
 const script = {
   title: "성수동의 오후",
   accent: "유자 라떼",
-  scenes: Array.from({ length: 6 }, () => ({
+  scenes: Array.from({ length: 3 }, () => ({
     narration: "따뜻한 유자 라떼 한 잔 어때요?",
     visual: "음료가 있는 창가 사진을 보여준다",
     photoIndex: 0,
@@ -70,6 +83,19 @@ beforeEach(() => {
   } as unknown as CanvasRenderingContext2D);
   vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/jpeg;base64,AAAA");
   mocks.script.mockReset().mockImplementation(async () => structuredClone(script));
+  mocks.provider.mockReset();
+  mocks.video
+    .mockReset()
+    .mockImplementation(async ({ data }) => ({
+      ok: true,
+      value: { ticket: `ticket-${data.requestId}` },
+    }));
+  mocks.poll
+    .mockReset()
+    .mockResolvedValue({
+      ok: true,
+      value: { state: "ready", url: "https://replicate.delivery/video.mp4" },
+    });
   mocks.speech.mockReset().mockResolvedValue({
     ok: true,
     value: { audio: "data:audio/wav;base64,AAAA", transcript: "테스트" },
@@ -109,6 +135,102 @@ async function setup(input = brief) {
   };
 }
 describe("one-click shorts generation", () => {
+  it("offers two 15-second modes and preserves each finished result across toggles", async () => {
+    const { act } = await setup();
+    expect(document.querySelectorAll('[data-act="shortsMode"]')).toHaveLength(2);
+    await act("shortsGenerate");
+    await act("shortsMode", "video");
+    expect(document.querySelector('[data-act="shortsProvider"]')).toBeNull();
+    expect(document.querySelector('[data-act="shortsImages"]')).toBeNull();
+    await act("shortsGenerate");
+    expect(mocks.provider.mock.calls.map(([id]) => id)).toEqual(["anthropic", "openai"]);
+    expect(mocks.video).toHaveBeenCalledTimes(3);
+    expect(mocks.speech).toHaveBeenCalledTimes(6);
+    expect(mocks.image).toHaveBeenCalledTimes(3);
+    expect(mocks.record.mock.calls[1]![0]).toMatchObject({ mode: "video", narrated: true });
+    expect(mocks.record.mock.calls[1]![0].assets.every((a: { video: string }) => a.video)).toBe(
+      true,
+    );
+    expect(document.querySelector("a[download]")?.getAttribute("download")).toBe(
+      "온기카페-영상숏츠-15초.mp4",
+    );
+    await act("shortsMode", "narration");
+    expect(document.querySelector("a[download]")?.getAttribute("download")).toBe(
+      "온기카페-내레이션숏츠-15초.mp4",
+    );
+    await act("shortsMode", "video");
+    expect(document.querySelector("a[download]")?.getAttribute("download")).toBe(
+      "온기카페-영상숏츠-15초.mp4",
+    );
+    expect(mocks.record).toHaveBeenCalledTimes(2);
+  });
+  it("resumes the same accepted video after a polling error without submitting another paid job", async () => {
+    const { act } = await setup();
+    await act("shortsMode", "video");
+    mocks.poll.mockResolvedValueOnce({ ok: false, error: "조회 연결 오류" });
+    await act("shortsGenerate");
+    expect(mocks.video).toHaveBeenCalledOnce();
+    expect(mocks.record).not.toHaveBeenCalled();
+    await act("shortsGenerate");
+    expect(mocks.video).toHaveBeenCalledTimes(3);
+    expect(mocks.poll.mock.calls[0]![0].data.ticket).toBe(mocks.poll.mock.calls[1]![0].data.ticket);
+    expect(mocks.image).not.toHaveBeenCalled();
+    expect(mocks.record).toHaveBeenCalledOnce();
+  });
+  it("keeps videos when only narration changes and regenerates only a changed photo's video", async () => {
+    const { act } = await setup();
+    await act("shortsMode", "video");
+    await act("shortsGenerate");
+    const text = document.querySelector<HTMLTextAreaElement>('[data-shorts-line="0"]')!;
+    text.value = "고즈넉한 공간에서 쉬어가세요.";
+    text.dispatchEvent(new Event("change"));
+    await act("shortsGenerate");
+    expect(mocks.video).toHaveBeenCalledTimes(3);
+    expect(mocks.speech).toHaveBeenCalledTimes(4);
+    const photo = document.querySelector<HTMLSelectElement>('[data-shorts-photo="1"]')!;
+    photo.value = "1";
+    photo.dispatchEvent(new Event("change"));
+    await act("shortsGenerate");
+    expect(mocks.video).toHaveBeenCalledTimes(4);
+    expect(mocks.speech).toHaveBeenCalledTimes(4);
+  });
+  it("waits for explicit retry after a failed video and never exports a still-photo substitute", async () => {
+    const { act } = await setup();
+    await act("shortsMode", "video");
+    mocks.poll.mockResolvedValueOnce({
+      ok: true,
+      value: { state: "failed", error: "영상 생성 실패" },
+    });
+    await act("shortsGenerate");
+    await act("shortsGenerate");
+    expect(mocks.video).toHaveBeenCalledOnce();
+    expect(mocks.record).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-act="shortsRetryVideo"]')).not.toBeNull();
+    await act("shortsRetryVideo", "0");
+    await act("shortsGenerate");
+    expect(mocks.video).toHaveBeenCalledTimes(4);
+    expect(mocks.record).toHaveBeenCalledOnce();
+  });
+  it("retains the accepted receipt when cancelled during video submission", async () => {
+    const { act } = await setup();
+    await act("shortsMode", "video");
+    let finish: (v: unknown) => void = () => {};
+    mocks.video.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = act("shortsGenerate");
+    await vi.waitFor(() => expect(mocks.video).toHaveBeenCalledOnce());
+    await act("shortsCancel");
+    finish({ ok: true, value: { ticket: "accepted-before-cancel" } });
+    await pending;
+    expect(mocks.record).not.toHaveBeenCalled();
+    await act("shortsGenerate");
+    expect(mocks.video).toHaveBeenCalledTimes(3);
+    expect(mocks.poll.mock.calls[0]![0].data.ticket).toBe("accepted-before-cancel");
+  });
   it("completes guest shorts with empty store facts through the image API validator", async () => {
     const guest = { ...brief, name: "", area: "", hours: "", menus: [] };
     mocks.image.mockImplementation(async ({ data }) => {
@@ -120,11 +242,11 @@ describe("one-click shorts generation", () => {
     expect(document.querySelector('[role="alert"]')).toBeNull();
     expect(mocks.image).toHaveBeenCalledTimes(3);
     expect(mocks.image.mock.calls[0]![0].data.facts.name).toBe("");
-    expect(mocks.speech).toHaveBeenCalledTimes(6);
+    expect(mocks.speech).toHaveBeenCalledTimes(3);
     expect(mocks.record).toHaveBeenCalledOnce();
     expect(mocks.record.mock.calls[0]![0].name).toBe("");
     expect(document.querySelector("a[download]")?.getAttribute("download")).toBe(
-      "홍보-내레이션숏츠-30초.mp4",
+      "홍보-내레이션숏츠-15초.mp4",
     );
   });
   it("unlocks audio on the initial click and completes script, images, speech and video in one action", async () => {
@@ -142,12 +264,12 @@ describe("one-click shorts generation", () => {
     );
     expect(mocks.script.mock.calls[0]![0]).toContain("대본 스타일: 방문 유도");
     expect(mocks.image).toHaveBeenCalledTimes(3);
-    expect(mocks.speech).toHaveBeenCalledTimes(6);
+    expect(mocks.speech).toHaveBeenCalledTimes(3);
     expect(mocks.record).toHaveBeenCalledOnce();
     expect(mocks.record.mock.calls[0]![1].audioContext.close).toBe(mocks.closeAudio);
     expect(mocks.closeAudio).toHaveBeenCalledOnce();
     expect(document.querySelector("a[download]")?.getAttribute("download")).toBe(
-      "온기카페-내레이션숏츠-30초.mp4",
+      "온기카페-내레이션숏츠-15초.mp4",
     );
     expect(document.querySelector<HTMLDetailsElement>(".shorts-editor")?.open).toBe(false);
   });
@@ -169,7 +291,7 @@ describe("one-click shorts generation", () => {
     );
     await act("shortsGenerate");
     expect(mocks.script).toHaveBeenCalledOnce();
-    expect(mocks.speech).toHaveBeenCalledTimes(7);
+    expect(mocks.speech).toHaveBeenCalledTimes(4);
     expect(mocks.record).toHaveBeenCalledOnce();
   });
   it("ignores duplicate generation clicks and does not restore late results after navigation", async () => {
@@ -203,7 +325,7 @@ describe("one-click shorts generation", () => {
     photo.value = "1";
     photo.dispatchEvent(new Event("change"));
     await act("shortsGenerate");
-    expect(mocks.speech).toHaveBeenCalledTimes(6);
+    expect(mocks.speech).toHaveBeenCalledTimes(3);
     expect(mocks.record.mock.calls[1]![0].assets[0].image).toBe("/b.jpg");
     const title = document.querySelector<HTMLInputElement>('[data-shorts-title="title"]')!;
     title.value = "";

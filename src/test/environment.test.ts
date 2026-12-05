@@ -25,11 +25,14 @@ describe("development credential isolation", () => {
     writeFileSync(join(path, ".env"), "OPENAI_API_KEY=production-value");
     writeFileSync(
       join(path, ".env_dev"),
-      'OPENAI_API_KEY="development-value"\nDATABASE_URL=development-db\nAPP_ENV=prod\nVITE_SECRET=hidden\nPATH=unexpected',
+      'OPENAI_API_KEY="development-value"\nDATABASE_URL=development-db\nREPLICATE_API_KEY=dev-replicate\nREPLICATE_VIDEO_MODEL=wan-video/wan-2.2-i2v-fast\nREPLICATE_VIDEO_RESOLUTION=480p\nAPP_ENV=prod\nVITE_SECRET=hidden\nPATH=unexpected',
     );
     expect(developmentEnvironment(path)).toEqual({
       OPENAI_API_KEY: "development-value",
       DATABASE_URL: "development-db",
+      REPLICATE_API_KEY: "dev-replicate",
+      REPLICATE_VIDEO_MODEL: "wan-video/wan-2.2-i2v-fast",
+      REPLICATE_VIDEO_RESOLUTION: "480p",
       APP_ENV: "dev",
     });
   });

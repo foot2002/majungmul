@@ -67,7 +67,7 @@ async function setup() {
   };
 }
 
-describe("30-second video creation regression", () => {
+describe("15-second video creation regression", () => {
   it("makes the missing AI video connection visible and blocks the old generic action instead of silently producing a slideshow", async () => {
     const { act } = await setup();
     expect(document.querySelector(".media-composition")?.textContent).toContain(
@@ -97,7 +97,7 @@ describe("30-second video creation regression", () => {
     mocks.generated = [{ ...staged, clip: "https://v3b.fal.media/clip.mp4" }];
     const { act } = await setup();
     expect(document.querySelector(".media-composition")?.textContent).toContain(
-      "AI 장면 6초 + 사진·방문 안내 24초",
+      "AI 장면 3초 + 사진·방문 안내 12초",
     );
     expect(document.querySelector<HTMLButtonElement>('[data-act="makeMediaVideo"]')?.disabled).toBe(
       false,
@@ -106,7 +106,7 @@ describe("30-second video creation regression", () => {
     expect(mocks.record).toHaveBeenCalledTimes(1);
     expect(mocks.record.mock.calls[0]![0].generated[0].clip).toBe("https://v3b.fal.media/clip.mp4");
     expect(document.querySelector("a[download]")?.getAttribute("download")).toBe(
-      "제육가게-AI장면포함-30초.mp4",
+      "제육가게-AI장면포함-15초.mp4",
     );
   });
   it("creates a photo-only video only via its explicit action and labels the result accurately", async () => {
@@ -116,7 +116,7 @@ describe("30-second video creation regression", () => {
     expect(mocks.record).toHaveBeenCalledTimes(1);
     expect(mocks.record.mock.calls[0]![0].generated[0].clip).toBeUndefined();
     expect(document.querySelector("a[download]")?.getAttribute("download")).toBe(
-      "제육가게-사진편집-30초.mp4",
+      "제육가게-사진편집-15초.mp4",
     );
     expect(document.body.textContent).toContain("AI 동영상은 포함되지 않았어요");
     await act("resetMediaVideo");
