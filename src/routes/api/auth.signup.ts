@@ -27,7 +27,10 @@ export const Route = createFileRoute("/api/auth/signup")({
           .trim()
           .toLowerCase();
         const password = String(body.password || "");
-        const name = String(body.name || "").trim();
+        const name = String(body.name || "").trim().slice(0, 80);
+        if (!name) {
+          return json({ ok: false, error: "이름을 입력해 주세요" }, { status: 400 });
+        }
         if (!validEmail(email)) {
           return json({ ok: false, error: "이메일 형식을 확인해 주세요" }, { status: 400 });
         }
