@@ -29,6 +29,8 @@ npm run sns:connector
 SNS_APP_ORIGINS=https://app.example.com,https://dev.example.com npm run sns:connector
 ```
 
+현재 EC2의 개발 HTTPS 주소(`https://16.208.56.91:8443`)를 연결할 때는 macOS/Linux에서 `npm run sns:connector:dev`를 사용합니다. localhost 주소도 계속 허용합니다. 서버의 인증서 발급·HTTPS 활성화와 AWS 8443 포트 허용이 완료된 후 연결할 수 있습니다. Windows PowerShell에서는 `$env:SNS_APP_ORIGINS='https://16.208.56.91:8443'` 설정 후 `npm run sns:connector`를 실행합니다.
+
 현재 `http://16.208.56.91:8080` 같은 원격 HTTP 화면에서는 실행기 연결을 차단하고 HTTPS 안내를 표시합니다. IP만으로 운영한다면 브라우저가 신뢰하는 HTTPS 구성을 먼저 마련해야 합니다. `.env`/`.env_dev`의 AI 키나 DB 정보를 SNS 실행기에 복사할 필요는 없습니다. 회원 저장 기능은 앱 서버의 로그인 세션/DB 연결이 정상이어야 합니다.
 
 ## 저장 및 권한

@@ -3,19 +3,19 @@
 하나의 EC2에서 서로 다른 서비스·배포 폴더·환경파일로 실행한다.
 개발은 변경 내용을 검증하는 서버이며, Vite 개발 서버 대신 빌드한 Node 앱을 실행한다.
 
-| 항목 | 운영 | 개발 |
-| --- | --- | --- |
-| 접속 주소 | http://16.208.56.91 | http://16.208.56.91:8080 |
-| 배포 브랜치 | `main` | `dev` |
-| Nginx → Node | `80` → `127.0.0.1:3000` | `8080` → `127.0.0.1:3001` |
-| 서비스 | `majungmul-prod` | `majungmul-dev` |
-| 환경파일 | `/etc/majungmul/.env` | `/etc/majungmul/.env_dev` |
-| 현재 배포 | `/srv/majungmul/prod/current` | `/srv/majungmul/dev/current` |
-| 배포 이력 | `/srv/majungmul/prod/releases/` | `/srv/majungmul/dev/releases/` |
-| DB 이름 | `majungmul` | `majungmul_dev` |
+| 항목         | 운영                            | 개발                                        |
+| ------------ | ------------------------------- | ------------------------------------------- |
+| 접속 주소    | http://16.208.56.91             | https://16.208.56.91:8443 (기존 HTTP: 8080) |
+| 배포 브랜치  | `main`                          | `dev`                                       |
+| Nginx → Node | `80` → `127.0.0.1:3000`         | `8080` → `127.0.0.1:3001`                   |
+| 서비스       | `majungmul-prod`                | `majungmul-dev`                             |
+| 환경파일     | `/etc/majungmul/.env`           | `/etc/majungmul/.env_dev`                   |
+| 현재 배포    | `/srv/majungmul/prod/current`   | `/srv/majungmul/dev/current`                |
+| 배포 이력    | `/srv/majungmul/prod/releases/` | `/srv/majungmul/dev/releases/`              |
+| DB 이름      | `majungmul`                     | `majungmul_dev`                             |
 
 서버 접속: `ec2-user@ec2-16-208-56-91.ap-northeast-3.compute.amazonaws.com`.
-Amazon Linux 2023, Node.js 22, Nginx를 사용한다. 현재 주소는 HTTP이다.
+Amazon Linux 2023, Node.js 22, Nginx를 사용한다. 개발 HTTPS는 2026-12-05에 활성화했다.
 
 ## 환경파일
 
@@ -88,18 +88,45 @@ MAJUNGMUL_SSH_KEY=/path/to/key.pem bash deploy/ec2/deploy.sh prod
 스크립트는 환경파일·Nginx·systemd 설정을 덮어쓰지 않는다.
 그 설정을 변경한 경우 아래 서버 경로에 해당 파일을 설치하고 검증한다.
 
-| 저장소 파일 | 서버 설치 경로 |
-| --- | --- |
+| 저장소 파일              | 서버 설치 경로                               |
+| ------------------------ | -------------------------------------------- |
 | `majungmul-prod.service` | `/etc/systemd/system/majungmul-prod.service` |
-| `majungmul-dev.service` | `/etc/systemd/system/majungmul-dev.service` |
-| `nginx.conf` | `/etc/nginx/conf.d/majungmul.conf` |
-| `nginx-dev.conf` | `/etc/nginx/conf.d/majungmul-dev.conf` |
+| `majungmul-dev.service`  | `/etc/systemd/system/majungmul-dev.service`  |
+| `nginx.conf`             | `/etc/nginx/conf.d/majungmul.conf`           |
+| `nginx-dev.conf`         | `/etc/nginx/conf.d/majungmul-dev.conf`       |
 
 서비스 변경 시 `sudo systemctl daemon-reload` 후 해당 서비스만 재시작한다.
 Nginx 변경 시 `sudo nginx -t` 성공 후 `sudo systemctl reload nginx`를 실행한다.
 두 앱과 Nginx는 부팅 시 자동 시작한다.
 
 ## 상태 확인과 롤백
+
+개발 HTTPS 추가 설정은 `nginx-dev-https.conf`에 있습니다. 서버에는 활성 설정 경로가 아닌 `/etc/majungmul/nginx-dev-https.conf.pending`으로 준비하고, `enable-dev-https.sh`를 `/usr/local/sbin/majungmul-enable-dev-https`에 설치합니다. 이 단계는 인증서를 발급하거나 보안그룹을 수정하지 않습니다.
+
+IP 인증서(`/etc/letsencrypt/live/16.208.56.91/fullchain.pem`, `privkey.pem`)가 준비된 뒤 서버에서 `sudo /usr/local/sbin/majungmul-enable-dev-https`를 실행합니다. 스크립트는 IP·유효기간·키 일치 여부를 확인하고 Nginx 검사와 로컬 HTTPS/DB 요청이 성공할 때 적용을 완료합니다. 실패하면 이전 HTTPS 설정으로 복구합니다. 인증서가 없으면 설정을 변경하지 않고 종료합니다. 외부 접속에는 AWS TCP 8443 허용도 필요하며, 인증서 자동 갱신과 갱신 후 Nginx 재로드는 인증서 설정 단계에서 구성해야 합니다.
+
+개발 HTTPS는 `https://16.208.56.91:8443` → `127.0.0.1:3001`로 연결합니다. 기존 HTTP 앱 연결은 유지하며, 같은 IP의 운영 HTTP 접속에 영향을 주는 HSTS는 추가하지 않습니다. 사용자 PC에서는 `npm run sns:connector:dev`로 실행기를 켜고 HTTPS 사이트의 로컬 접근 권한을 허용합니다.
+
+2026-12-05에 Let's Encrypt의 IP 인증서를 발급하고 HTTPS를 활성화했습니다. Certbot 5.10.0은 Python 3.11 전용 환경인 `/opt/majungmul-certbot`에 설치했습니다. 발급 키와 ACME 계정은 서버의 `/etc/letsencrypt`에만 있으며 저장소·배포 압축에 포함하지 않습니다.
+
+IP 인증서는 `shortlived` 프로필을 사용합니다. `majungmul-certbot-renew.timer`가 매일 00·06·12·18시(서버 시간)에 최대 30분의 무작위 지연을 두고 갱신 필요 여부를 확인합니다. 갱신할 시점이면 자동 발급하고, `/etc/letsencrypt/renewal-hooks/deploy/majungmul-nginx-reload`가 Nginx 설정 검사 후 새 인증서를 반영합니다. 타이머는 재부팅 후에도 자동 시작합니다.
+
+HTTP-01 검증을 위해 운영 80 포트의 서버 블록에 `/etc/nginx/snippets/majungmul-acme.conf`를 포함했습니다. 이 경로만 `/var/www/letsencrypt`에서 응답하고 다른 운영 요청은 기존 앱으로 전달합니다. 자동 갱신에 사용되므로 80 포트와 `/.well-known/acme-challenge/`의 외부 접근을 유지해야 합니다.
+
+| 저장소 파일                       | 서버 설치 경로                                                 |
+| --------------------------------- | -------------------------------------------------------------- |
+| `nginx-acme.conf`                 | `/etc/nginx/snippets/majungmul-acme.conf`                      |
+| `nginx-dev-https.conf`            | `/etc/nginx/conf.d/majungmul-dev-https.conf`                   |
+| `majungmul-certbot-renew.service` | `/etc/systemd/system/majungmul-certbot-renew.service`          |
+| `majungmul-certbot-renew.timer`   | `/etc/systemd/system/majungmul-certbot-renew.timer`            |
+| `certbot-reload-nginx.sh`         | `/etc/letsencrypt/renewal-hooks/deploy/majungmul-nginx-reload` |
+
+```sh
+sudo systemctl status majungmul-certbot-renew.timer
+sudo journalctl -u majungmul-certbot-renew.service -n 30 --no-pager
+sudo /opt/majungmul-certbot/bin/certbot renew --cert-name 16.208.56.91 --dry-run --run-deploy-hooks
+sudo openssl x509 -in /etc/letsencrypt/live/16.208.56.91/fullchain.pem -noout -dates
+```
 
 ```sh
 sudo systemctl status majungmul-prod majungmul-dev nginx

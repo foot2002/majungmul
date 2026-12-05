@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "ai:models": "node --env-file=.env_dev scripts/list-ai-models.mjs",
     "sns:connector": "npm --prefix tools/sns-connector start",
+    "sns:connector:dev": "SNS_APP_ORIGINS=https://16.208.56.91:8443 npm run sns:connector",
     "sns:test": "npm --prefix tools/sns-connector test"
   },
   "overrides": {

@@ -17,7 +17,12 @@ export async function handleMemberTicket(request: Request) {
         ? reply(member)
         : reply({ error: "회원 연결이 만료됐어요. 다시 연결해 주세요." }, 401);
     }
-    const origin = new URL(request.url).origin;
+    const url = new URL(request.url);
+    // EC2 terminates TLS in Nginx and forwards to loopback HTTP. Nginx overwrites
+    // X-Forwarded-Proto; keep the request host/port instead of trusting forwarded hosts.
+    const protocol = request.headers.get("x-forwarded-proto");
+    if (protocol === "https" || protocol === "http") url.protocol = `${protocol}:`;
+    const origin = url.origin;
     if (body.action !== "issue" || request.headers.get("origin") !== origin)
       return reply({ error: "잘못된 연결 요청이에요." }, 403);
     const user = await getUserFromRequest(request);
