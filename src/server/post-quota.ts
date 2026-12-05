@@ -39,7 +39,7 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 type Sql = ReturnType<typeof getDb>;
 
 export function isQuotaAdmin(email: string) {
-  const raw = process.env.ADMIN_EMAILS || "";
+  const raw = process.env["ADMIN_EMAILS"] || "";
   const allowed = raw
     .split(",")
     .map((item) => item.trim().toLowerCase())
@@ -168,15 +168,17 @@ export function parseStoredState(state: unknown) {
 }
 
 function asGrant(row: Record<string, unknown> | undefined): PostGrant {
-  const period = PERIODS.includes(row?.period as Period) ? (row?.period as Period) : "day";
-  const status = GRANT_STATUSES.includes(row?.status as GrantStatus)
-    ? (row?.status as GrantStatus)
+  const periodValue = row?.["period"];
+  const statusValue = row?.["status"];
+  const period = PERIODS.includes(periodValue as Period) ? (periodValue as Period) : "day";
+  const status = GRANT_STATUSES.includes(statusValue as GrantStatus)
+    ? (statusValue as GrantStatus)
     : "active";
   return {
     status,
     period,
-    createLimit: Number(row?.create_limit ?? 1),
-    editLimit: Number(row?.edit_limit ?? 3),
+    createLimit: Number(row?.["create_limit"] ?? 1),
+    editLimit: Number(row?.["edit_limit"] ?? 3),
   };
 }
 
@@ -209,9 +211,9 @@ async function readLedger(db: Sql, userId: string): Promise<LedgerRow[]> {
     where user_id = ${userId}::uuid
   `;
   return rows.map((row) => ({
-    postId: String(row.post_id),
-    createdAt: new Date(row.created_at as string | Date),
-    editCount: Number(row.edit_count) || 0,
+    postId: String(row["post_id"]),
+    createdAt: new Date(row["created_at"] as string | Date),
+    editCount: Number(row["edit_count"]) || 0,
   }));
 }
 
@@ -291,7 +293,7 @@ export async function updateMemberGrant(db: Sql, email: string, grant: PostGrant
   `;
   const user = users[0];
   if (!user) return null;
-  const userId = String(user.id);
+  const userId = String(user["id"]);
   await db`
     insert into member_post_grants (user_id, status, period, create_limit, edit_limit, updated_at)
     values (${userId}::uuid, ${grant.status}, ${grant.period}, ${grant.createLimit}, ${grant.editLimit}, now())

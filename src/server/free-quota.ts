@@ -44,7 +44,7 @@ export function freeQuotaView(limit: number, used: number): FreeQuota {
 
 async function readLimit(db: Sql) {
   const rows = await db`select create_limit from free_use_policy where id = 1 limit 1`;
-  const limit = rows[0] ? Number(rows[0].create_limit) : DEFAULT_FREE_LIMIT;
+  const limit = rows[0] ? Number(rows[0]["create_limit"]) : DEFAULT_FREE_LIMIT;
   return Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : DEFAULT_FREE_LIMIT;
 }
 
@@ -53,7 +53,7 @@ export async function readFreeQuota(db: Sql, key: string) {
   const rows = await db`
     select create_count from free_use_ledger where browser_key = ${key} limit 1
   `;
-  return freeQuotaView(limit, rows[0] ? Number(rows[0].create_count) : 0);
+  return freeQuotaView(limit, rows[0] ? Number(rows[0]["create_count"]) : 0);
 }
 
 export async function reserveFreeGeneration(db: Sql, key: string) {
@@ -74,10 +74,10 @@ export async function reserveFreeGeneration(db: Sql, key: string) {
       const current = await tx`
         select create_count from free_use_ledger where browser_key = ${key} limit 1
       `;
-      const quota = freeQuotaView(limit, current[0] ? Number(current[0].create_count) : limit);
+      const quota = freeQuotaView(limit, current[0] ? Number(current[0]["create_count"]) : limit);
       throw new FreeQuotaError(`무료 사용은 글 만들기를 ${limit}회까지 할 수 있어요.`, quota);
     }
-    return freeQuotaView(limit, Number(updated[0].create_count));
+    return freeQuotaView(limit, Number(updated[0]["create_count"]));
   });
 }
 
@@ -99,5 +99,5 @@ export async function updateFreeLimit(db: Sql, createLimit: number) {
       set create_limit = excluded.create_limit, updated_at = now()
     returning create_limit
   `;
-  return Number(rows[0]?.create_limit ?? limit);
+  return Number(rows[0]?.["create_limit"] ?? limit);
 }

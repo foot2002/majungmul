@@ -50,9 +50,12 @@ export const Route = createFileRoute("/api/auth/signup")({
             returning id, email, name
           `;
           const user = rows[0];
-          const { token } = await createSession(String(user.id));
+          if (!user) {
+            return json({ ok: false, error: "DB 저장에 실패했어요. 잠시 후 다시 시도해 주세요" }, { status: 500 });
+          }
+          const { token } = await createSession(String(user["id"]));
           return json(
-            { ok: true, user: { email: user.email, name: user.name || "" } },
+            { ok: true, user: { email: user["email"], name: user["name"] || "" } },
             { headers: { "set-cookie": sessionCookieValue(token) } },
           );
         } catch (error) {

@@ -23,7 +23,7 @@ export const Route = createFileRoute("/api/post/quota")({
           const rows = await db`
             select state from shop_state where user_id = ${user.id}::uuid limit 1
           `;
-          const quota = await readPostQuota(db, user.id, parseStoredState(rows[0]?.state ?? null));
+          const quota = await readPostQuota(db, user.id, parseStoredState(rows[0]?.["state"] ?? null));
           return json({ ok: true, quota });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);

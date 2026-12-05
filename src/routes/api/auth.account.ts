@@ -51,7 +51,7 @@ export const Route = createFileRoute("/api/auth/account")({
             const rows = await db`
               select password_hash from users where id = ${user.id}::uuid limit 1
             `;
-            const stored = rows[0] ? String(rows[0].password_hash || "") : "";
+            const stored = rows[0] ? String(rows[0]["password_hash"] || "") : "";
             if (!stored || !verifyPassword(currentPassword, stored)) {
               return json({ ok: false, error: "현재 비밀번호가 맞지 않아요" }, { status: 400 });
             }
@@ -78,9 +78,10 @@ export const Route = createFileRoute("/api/auth/account")({
                 returning email, name
               `;
           const row = updated[0];
+          if (!row) return json({ ok: false, error: "계정 저장에 실패했어요" }, { status: 500 });
           return json({
             ok: true,
-            user: { email: String(row.email), name: String(row.name || "") },
+            user: { email: String(row["email"]), name: String(row["name"] || "") },
           });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
