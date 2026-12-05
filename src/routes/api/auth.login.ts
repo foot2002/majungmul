@@ -1,10 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  createSession,
-  json,
-  sessionCookieValue,
-  verifyPassword,
-} from "@/server/auth";
+import { createSession, json, sessionCookieValue, verifyPassword } from "@/server/auth";
 import { getDb, hasDatabaseUrl } from "@/server/db";
 
 function validEmail(email: string) {
@@ -38,18 +33,24 @@ export const Route = createFileRoute("/api/auth/login")({
             limit 1
           `;
           const user = rows[0];
-          if (!user || !verifyPassword(password, String(user.password_hash))) {
-            return json({ ok: false, error: "이메일 또는 비밀번호가 맞지 않아요" }, { status: 401 });
+          if (!user || !verifyPassword(password, String(user["password_hash"]))) {
+            return json(
+              { ok: false, error: "이메일 또는 비밀번호가 맞지 않아요" },
+              { status: 401 },
+            );
           }
-          const { token } = await createSession(String(user.id));
+          const { token } = await createSession(String(user["id"]));
           return json(
-            { ok: true, user: { email: user.email, name: user.name || "" } },
+            { ok: true, user: { email: user["email"], name: user["name"] || "" } },
             { headers: { "set-cookie": sessionCookieValue(token) } },
           );
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           console.error("[auth.login]", message);
-          return json({ ok: false, error: "DB 조회에 실패했어요. 잠시 후 다시 시도해 주세요" }, { status: 500 });
+          return json(
+            { ok: false, error: "DB 조회에 실패했어요. 잠시 후 다시 시도해 주세요" },
+            { status: 500 },
+          );
         }
       },
     },

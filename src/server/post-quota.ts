@@ -1,3 +1,4 @@
+import type { TransactionSql } from "postgres";
 import type { getDb } from "./db";
 
 export const PERIODS = ["day", "week", "month", "year"] as const;
@@ -36,10 +37,11 @@ export type WritePlan = {
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
-type Sql = ReturnType<typeof getDb>;
+// Both a connection and a transaction expose the tagged query API used below.
+type Sql = ReturnType<typeof getDb> | TransactionSql;
 
 export function isQuotaAdmin(email: string) {
-  const raw = process.env.ADMIN_EMAILS || "";
+  const raw = process.env["ADMIN_EMAILS"] || "";
   const allowed = raw
     .split(",")
     .map((item) => item.trim().toLowerCase())
@@ -168,15 +170,15 @@ export function parseStoredState(state: unknown) {
 }
 
 function asGrant(row: Record<string, unknown> | undefined): PostGrant {
-  const period = PERIODS.includes(row?.period as Period) ? (row?.period as Period) : "day";
-  const status = GRANT_STATUSES.includes(row?.status as GrantStatus)
-    ? (row?.status as GrantStatus)
+  const period = PERIODS.includes(row?.["period"] as Period) ? (row?.["period"] as Period) : "day";
+  const status = GRANT_STATUSES.includes(row?.["status"] as GrantStatus)
+    ? (row?.["status"] as GrantStatus)
     : "active";
   return {
     status,
     period,
-    createLimit: Number(row?.create_limit ?? 1),
-    editLimit: Number(row?.edit_limit ?? 3),
+    createLimit: Number(row?.["create_limit"] ?? 1),
+    editLimit: Number(row?.["edit_limit"] ?? 3),
   };
 }
 
@@ -209,13 +211,18 @@ async function readLedger(db: Sql, userId: string): Promise<LedgerRow[]> {
     where user_id = ${userId}::uuid
   `;
   return rows.map((row) => ({
-    postId: String(row.post_id),
-    createdAt: new Date(row.created_at as string | Date),
-    editCount: Number(row.edit_count) || 0,
+    postId: String(row["post_id"]),
+    createdAt: new Date(row["created_at"] as string | Date),
+    editCount: Number(row["edit_count"]) || 0,
   }));
 }
 
-export async function enforcePostQuota(db: Sql, userId: string, oldState: unknown, newState: unknown) {
+export async function enforcePostQuota(
+  db: Sql,
+  userId: string,
+  oldState: unknown,
+  newState: unknown,
+) {
   const grant = await lockGrant(db, userId);
   const ledger = await readLedger(db, userId);
   const plan = planPostWrites({
@@ -272,8 +279,10 @@ export function parseGrantInput(body: {
   const period = String(body.period || "");
   const createLimit = Number(body.createLimit);
   const editLimit = Number(body.editLimit);
-  if (!GRANT_STATUSES.includes(status as GrantStatus)) return { error: "상태는 사용 또는 중지예요" };
-  if (!PERIODS.includes(period as Period)) return { error: "기간은 1일, 1주일, 1달, 1년 중 하나예요" };
+  if (!GRANT_STATUSES.includes(status as GrantStatus))
+    return { error: "상태는 사용 또는 중지예요" };
+  if (!PERIODS.includes(period as Period))
+    return { error: "기간은 1일, 1주일, 1달, 1년 중 하나예요" };
   if (!Number.isInteger(createLimit) || createLimit < 0 || createLimit > 1000) {
     return { error: "생성 횟수는 0부터 1000까지 숫자예요" };
   }
@@ -291,7 +300,7 @@ export async function updateMemberGrant(db: Sql, email: string, grant: PostGrant
   `;
   const user = users[0];
   if (!user) return null;
-  const userId = String(user.id);
+  const userId = String(user["id"]);
   await db`
     insert into member_post_grants (user_id, status, period, create_limit, edit_limit, updated_at)
     values (${userId}::uuid, ${grant.status}, ${grant.period}, ${grant.createLimit}, ${grant.editLimit}, now())

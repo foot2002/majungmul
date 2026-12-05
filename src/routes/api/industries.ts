@@ -19,9 +19,9 @@ export const Route = createFileRoute("/api/industries")({
           return json({
             ok: true,
             industries: rows.map((row) => ({
-              id: String(row.id),
-              status: String(row.status),
-              sort: Number(row.sort_order) || 0,
+              id: String(row["id"]),
+              status: String(row["status"]),
+              sort: Number(row["sort_order"]) || 0,
             })),
           });
         } catch (error) {

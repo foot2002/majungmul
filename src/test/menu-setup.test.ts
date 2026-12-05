@@ -25,6 +25,7 @@ it("completes setup menu upload, connection retry, correction and persistence; c
     JSON.stringify({
       example: false,
       seenLanding: true,
+      setupDone: true,
       profile: {
         industry: "cafe",
         name: "",
@@ -40,6 +41,22 @@ it("completes setup menu upload, connection retry, correction and persistence; c
     }),
   );
   localStorage.setItem("majungmul-ai-provider", "off");
+  // Setup belongs to a signed-in account; guest entry now goes straight to photo creation.
+  const savedState = JSON.parse(localStorage.getItem("gk2-state")!);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      const payload =
+        url === "/api/auth/me"
+          ? { ok: true, db: true, user: { email: "menu-test@example.com", name: "테스트" } }
+          : url === "/api/shop/state"
+            ? { ok: true, state: savedState }
+            : { ok: true, materials: [], industries: [] };
+      return new Response(JSON.stringify(payload), {
+        headers: { "Content-Type": "application/json" },
+      });
+    }),
+  );
   vi.mocked(getAiConfiguration).mockResolvedValue({
     defaultProvider: "openai",
     providers: [
@@ -76,7 +93,7 @@ it("completes setup menu upload, connection retry, correction and persistence; c
     fireEvent.click(el(selector));
     await Promise.resolve();
   };
-  await waitFor(() => expect(getAiConfiguration).toHaveBeenCalled());
+  await waitFor(() => expect(el("[data-act=openSetup]")).toBeInTheDocument());
   await click("[data-act=openSetup]");
   expect(el<HTMLButtonElement>("#setupNext").disabled).toBe(true);
   for (const [id, value] of Object.entries({

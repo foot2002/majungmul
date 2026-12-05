@@ -18,7 +18,7 @@ export const Route = createFileRoute("/api/shop/materials")({
           `;
           const materials: Record<string, unknown> = {};
           for (const row of rows) {
-            let data: unknown = row.data;
+            let data: unknown = row["data"];
             if (typeof data === "string") {
               try {
                 data = JSON.parse(data);
@@ -27,7 +27,7 @@ export const Route = createFileRoute("/api/shop/materials")({
               }
             }
             if (data && typeof data === "object" && !Array.isArray(data)) {
-              materials[String(row.id)] = data;
+              materials[String(row["id"])] = data;
             }
           }
           return json({ ok: true, materials });
@@ -49,12 +49,7 @@ export const Route = createFileRoute("/api/shop/materials")({
             data?: unknown;
           };
           const id = String(body.id || "").trim();
-          if (
-            !id ||
-            !body.data ||
-            typeof body.data !== "object" ||
-            Array.isArray(body.data)
-          ) {
+          if (!id || !body.data || typeof body.data !== "object" || Array.isArray(body.data)) {
             return json({ ok: false, error: "id and data required" }, { status: 400 });
           }
           const db = getDb();

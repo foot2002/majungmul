@@ -23,7 +23,11 @@ export const Route = createFileRoute("/api/post/quota")({
           const rows = await db`
             select state from shop_state where user_id = ${user.id}::uuid limit 1
           `;
-          const quota = await readPostQuota(db, user.id, parseStoredState(rows[0]?.state ?? null));
+          const quota = await readPostQuota(
+            db,
+            user.id,
+            parseStoredState(rows[0]?.["state"] ?? null),
+          );
           return json({ ok: true, quota });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
@@ -39,7 +43,10 @@ export const Route = createFileRoute("/api/post/quota")({
           const user = await getUserFromRequest(request);
           if (!user) return json({ ok: false, error: "unauthorized" }, { status: 401 });
           if (!isQuotaAdmin(user.email)) {
-            return json({ ok: false, error: "권한을 바꿀 수 있는 관리자가 아니에요" }, { status: 403 });
+            return json(
+              { ok: false, error: "권한을 바꿀 수 있는 관리자가 아니에요" },
+              { status: 403 },
+            );
           }
           const body = (await request.json().catch(() => ({}))) as {
             email?: string;
@@ -54,7 +61,10 @@ export const Route = createFileRoute("/api/post/quota")({
           if (!email) return json({ ok: false, error: "회원 이메일이 필요해요" }, { status: 400 });
           const parsed = parseGrantInput(body);
           if (!parsed.grant) {
-            return json({ ok: false, error: parsed.error || "권한 값이 올바르지 않아요" }, { status: 400 });
+            return json(
+              { ok: false, error: parsed.error || "권한 값이 올바르지 않아요" },
+              { status: 400 },
+            );
           }
           const saved = await updateMemberGrant(getDb(), email, parsed.grant);
           if (!saved) return json({ ok: false, error: "회원을 찾지 못했어요" }, { status: 404 });

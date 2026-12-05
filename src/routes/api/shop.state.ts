@@ -17,7 +17,7 @@ export const Route = createFileRoute("/api/shop/state")({
           const rows = await db`
             select state from shop_state where user_id = ${user.id}::uuid limit 1
           `;
-          let state = rows[0]?.state ?? null;
+          let state = rows[0]?.["state"] ?? null;
           if (typeof state === "string") {
             try {
               state = JSON.parse(state);
@@ -48,7 +48,7 @@ export const Route = createFileRoute("/api/shop/state")({
             const rows = await tx`
               select state from shop_state where user_id = ${user.id}::uuid limit 1 for update
             `;
-            const oldState = parseStoredState(rows[0]?.state ?? null);
+            const oldState = parseStoredState(rows[0]?.["state"] ?? null);
             await enforcePostQuota(tx, user.id, oldState, body.state);
             await tx`
               insert into shop_state (user_id, state, updated_at)
