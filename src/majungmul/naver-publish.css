@@ -1,0 +1,27 @@
+.naver-publish {
+  min-width: 0;
+}
+.naver-publish .banner,
+.naver-publish .chip {
+  overflow-wrap: anywhere;
+}
+.naver-publish .chip {
+  white-space: normal;
+}
+.naver-login-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.naver-login-fields input {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .naver-login-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .naver-publish .btn {
+    white-space: normal;
+  }
+}

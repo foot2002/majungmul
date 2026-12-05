@@ -121,6 +121,7 @@ export function shortsStudioHtml(next: MediaBrief) {
   if (!next.photos.length) return "";
   const busy = !!job,
     selected = status?.providers.find((p) => p.id === provider);
+  const generateButton = `<button class="btn primary" data-act="shortsGenerate" ${busy || !selected?.configured || !config || (narrated && !config.speech) || (useAiImages && !config.image) || !videoMimeType(true) ? "disabled" : ""}>${busy ? "숏츠 생성 중…" : error ? "이어서 숏츠 생성" : result ? "선택한 설정으로 다시 생성" : "숏츠 바로 생성"}</button>`;
   return `<section class="shorts-studio stack" aria-labelledby="shortsTitle">
     <div class="row between"><div><span class="media-eyebrow">이미지 + 내레이션 + 자막</span><h2 id="shortsTitle">30초 내레이션 숏츠</h2></div><span class="chip ink">9:16 · 30초</span></div>
     <p class="small muted">원하는 옵션을 고르고 한 번만 누르세요. 가게 사진과 정보로 대본·이미지·내레이션부터 30초 영상까지 자동으로 만들어요.</p>
@@ -158,7 +159,7 @@ export function shortsStudioHtml(next: MediaBrief) {
       .join("")}</div></div>
     <p class="xs muted">대본은 선택한 AI로, AI 이미지·목소리는 OpenAI로 만들어요. 생성에는 API 사용료가 발생합니다. 완성 영상에 AI 연출·AI 내레이션 표시가 포함돼요.</p>
     ${configLoading ? '<p class="xs" role="status">AI 연결을 확인하고 있어요.</p>' : configError ? `<p class="small" role="alert">${esc(configError)}</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>` : !config?.speech || !config?.image ? '<p class="small">OpenAI 이미지·음성 연결이 필요해요. Claude만 연결된 경우 원본 사진·음성 없이 만들기를 선택할 수 있어요.</p>' : ""}
-    <button class="btn primary" data-act="shortsGenerate" ${busy || !selected?.configured || !config || (narrated && !config.speech) || (useAiImages && !config.image) || !videoMimeType(true) ? "disabled" : ""}>${busy ? "숏츠 생성 중…" : error ? "이어서 숏츠 생성" : result ? "선택한 설정으로 다시 생성" : "숏츠 바로 생성"}</button>
+    ${result && !busy && !error ? `<!-- 다시 생성 버튼 숨김: ${generateButton} -->` : generateButton}
     ${!videoMimeType(true) ? '<p class="small">영상 생성은 최신 Chrome 또는 Safari에서 이용해 주세요.</p>' : ""}
     ${busy ? `<div class="stack" role="status"><b id="shortsStage">${esc(stage)}</b><progress id="shortsProgress" max="30" value="0" ${stage.startsWith("영상 합성") ? "" : "hidden"}></progress><button class="btn sm" data-act="shortsCancel">만들기 취소</button><p class="xs muted">완성될 때까지 화면을 열어두세요. 대본·이미지·음성을 준비한 뒤 영상까지 자동으로 만들어요.</p></div>` : ""}
     ${error ? `<p class="small" role="alert">${esc(error)}</p>` : ""}

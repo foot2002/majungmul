@@ -20,6 +20,7 @@ import { Route as ApiHealthDbRouteImport } from './routes/api/health.db'
 import { Route as ApiPostQuotaRouteImport } from './routes/api/post.quota'
 import { Route as ApiShopMaterialsRouteImport } from './routes/api/shop.materials'
 import { Route as ApiShopStateRouteImport } from './routes/api/shop.state'
+import { Route as ApiSnsMemberTicketRouteImport } from './routes/api/sns.member-ticket'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -76,6 +77,11 @@ const ApiShopStateRoute = ApiShopStateRouteImport.update({
   path: '/api/shop/state',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSnsMemberTicketRoute = ApiSnsMemberTicketRouteImport.update({
+  id: '/api/sns/member-ticket',
+  path: '/api/sns/member-ticket',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -89,6 +95,7 @@ export interface FileRoutesByFullPath {
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/state': typeof ApiShopStateRoute
+  '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -102,6 +109,7 @@ export interface FileRoutesByTo {
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/state': typeof ApiShopStateRoute
+  '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -116,6 +124,7 @@ export interface FileRoutesById {
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/state': typeof ApiShopStateRoute
+  '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -131,6 +140,7 @@ export interface FileRouteTypes {
     | '/api/post/quota'
     | '/api/shop/materials'
     | '/api/shop/state'
+    | '/api/sns/member-ticket'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -144,6 +154,7 @@ export interface FileRouteTypes {
     | '/api/post/quota'
     | '/api/shop/materials'
     | '/api/shop/state'
+    | '/api/sns/member-ticket'
   id:
     | '__root__'
     | '/'
@@ -157,6 +168,7 @@ export interface FileRouteTypes {
     | '/api/post/quota'
     | '/api/shop/materials'
     | '/api/shop/state'
+    | '/api/sns/member-ticket'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -171,6 +183,7 @@ export interface RootRouteChildren {
   ApiPostQuotaRoute: typeof ApiPostQuotaRoute
   ApiShopMaterialsRoute: typeof ApiShopMaterialsRoute
   ApiShopStateRoute: typeof ApiShopStateRoute
+  ApiSnsMemberTicketRoute: typeof ApiSnsMemberTicketRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -252,6 +265,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiShopStateRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/sns/member-ticket': {
+      id: '/api/sns/member-ticket'
+      path: '/api/sns/member-ticket'
+      fullPath: '/api/sns/member-ticket'
+      preLoaderRoute: typeof ApiSnsMemberTicketRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -267,6 +287,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPostQuotaRoute: ApiPostQuotaRoute,
   ApiShopMaterialsRoute: ApiShopMaterialsRoute,
   ApiShopStateRoute: ApiShopStateRoute,
+  ApiSnsMemberTicketRoute: ApiSnsMemberTicketRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
