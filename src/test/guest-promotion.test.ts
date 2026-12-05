@@ -105,6 +105,21 @@ it("creates photo promotion without store setup and keeps saved store data out o
       drafts,
     }),
   });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (String(url).includes("/api/free/quota")) {
+        return new Response(
+          JSON.stringify({ ok: true, quota: { used: 0, limit: 3, remaining: 3 } }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ ok: false }), {
+        status: 503,
+        headers: { "content-type": "application/json" },
+      });
+    }),
+  );
   document.body.innerHTML = SHELL_HTML;
   const { startMajungmul } = await import("@/majungmul/app");
   startMajungmul();
@@ -112,19 +127,23 @@ it("creates photo promotion without store setup and keeps saved store data out o
     document.querySelector<T>(selector)!;
   await waitFor(() => expect(getAiConfiguration).toHaveBeenCalled());
   expect(document.querySelector("#promotionProvider")).not.toBeInTheDocument();
-  expect(el("h1")).toHaveTextContent("사진으로 SNS 만들기");
+  expect(el("h1")).toHaveTextContent("글 준비");
   expect(document.querySelector("[data-field=name]")).not.toBeInTheDocument();
   expect(document.querySelector("[data-act=nav][data-v=store]")).not.toBeInTheDocument();
   expect(document.body.textContent).not.toMatch(
     /PRIVATE_|사진과 함께 사용할 기본 정보|항상 함께 참고하는 것/,
   );
   expect(el<HTMLButtonElement>("[data-act=generate]").disabled).toBe(true);
-  fireEvent.click(el("[data-act=uploadForPost]"));
+  fireEvent.click(el("[data-act=openPhotoSrc]"));
+  await waitFor(() => expect(document.querySelector("[data-act=photoAlbum]")).toBeInTheDocument());
+  fireEvent.click(el("[data-act=photoAlbum]"));
   await Promise.resolve();
   fireEvent.change(el("#fileLib"), {
     target: { files: [new File(["photo"], "photo.jpg", { type: "image/jpeg" })] },
   });
-  await waitFor(() => expect(document.querySelector('img[alt="대표 사진"]')).toBeInTheDocument());
+  await waitFor(() =>
+    expect(document.querySelector('#coverSlot canvas, img[alt="대표 사진"]')).toBeInTheDocument(),
+  );
   expect(el<HTMLButtonElement>("[data-act=generate]").disabled).toBe(false);
   expect(requestAiJson).not.toHaveBeenCalled();
   expect(document.querySelector("[data-pq]")).not.toBeInTheDocument();
@@ -143,5 +162,7 @@ it("creates photo promotion without store setup and keeps saved store data out o
   expect(el<HTMLTextAreaElement>("#dBody").value).toContain("편하게 문의해 주세요.");
   expect(localStorage.getItem("gk2-state")).toBe(savedState);
   expect(localStorage.getItem("gk2-mats")).toBe(savedMaterials);
-  expect(Object.keys(JSON.parse(sessionStorage.getItem("gk2-guest-mats")!))).toHaveLength(1);
+  const freeKey = localStorage.getItem("mj_free_key");
+  expect(freeKey).toBeTruthy();
+  expect(Object.keys(JSON.parse(localStorage.getItem(`gk2-free:${freeKey}:mats`) || "{}"))).toHaveLength(1);
 });

@@ -1422,22 +1422,23 @@ function usedStrip(f,editable){
 }
 function missingInfo(skipShop){const r=reqStatus();const missing=r.missing.filter(x=>!(skipShop&&(x.label==='가게 이름'||x.label==='동네')));return missing.length?[[`필수 정보 ${missing.length}개가 비어 있어요: ${missing.map(x=>x.label).join(', ')}. 채우면 글이 정확해져요.`,'setup']]:[];}
 function shopBasicsCard(){
+  if(guestMode) return '';
   const p=S.profile||{};
   const needName=!fieldText(p.name);
   const needArea=!fieldText(p.area);
-  const needInd=!guestMode&&!shopHasIndustry();
-  if(!freeMode&&!needName&&!needArea&&!needInd) return '';
-  const note=freeMode?'글에 필요해요. 이 브라우저에서 다시 들어오면 그대로 보여요.':'글에 필요해요. 여기에 적으면 가게 정보에도 바로 저장돼요.';
+  const needInd=!shopHasIndustry();
+  if(!needName&&!needArea&&!needInd) return '';
+  const note='글에 필요해요. 여기에 적으면 가게 정보에도 바로 저장돼요.';
   const ind=p.industry;
   const nameLabel=ind==='academy'?'학원 이름':ind==='hospital'?'병원 이름':'가게 이름';
   const picked=needInd?'':(ind||'');
   const heads=[];
   if(needInd) heads.push('업종');
-  if(freeMode||needName) heads.push(nameLabel);
-  if(freeMode||needArea) heads.push('동네');
+  if(needName) heads.push(nameLabel);
+  if(needArea) heads.push('동네');
   const indField=needInd?`<div class="prep-field"><div class="prep-label">업종</div><p class="prep-desc">고르면 가게 기본 정보에도 저장돼요.</p><div class="prep-chips">${visibleIndustries().map(k=>`<button class="prep-chip ${picked===k?'selected':''}" type="button" aria-pressed="${picked===k}" data-act="setFlowInd" data-v="${k}">${esc(IND[k].label)}</button>`).join('')}</div></div>`:'';
-  const nameField=(freeMode||needName)?`<div class="prep-field"><label class="prep-label" for="fShopName">${nameLabel}</label><input id="fShopName" class="inp" data-field="name" value="${esc(p.name||'')}" placeholder="예) 온기카페" autocomplete="organization"></div>`:'';
-  const areaField=(freeMode||needArea)?`<div class="prep-field"><label class="prep-label" for="fShopArea">동네</label><input id="fShopArea" class="inp" data-field="area" value="${esc(p.area||'')}" placeholder="예) 성수동" autocomplete="address-level2"></div>`:'';
+  const nameField=needName?`<div class="prep-field"><label class="prep-label" for="fShopName">${nameLabel}</label><input id="fShopName" class="inp" data-field="name" value="${esc(p.name||'')}" placeholder="예) 온기카페" autocomplete="organization"></div>`:'';
+  const areaField=needArea?`<div class="prep-field"><label class="prep-label" for="fShopArea">동네</label><input id="fShopArea" class="inp" data-field="area" value="${esc(p.area||'')}" placeholder="예) 성수동" autocomplete="address-level2"></div>`:'';
   return `<section class="card prep-card">
     <div><h2>${heads.join(' · ')}</h2><p class="prep-note">${note}</p></div>
     <div class="prep-shop">
@@ -1532,7 +1533,7 @@ function ingredients(f){
   ];
 }
 function paintSoon(){return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));}
-function devWithoutAi(){return !!import.meta.env.DEV&&!cap.sample;}
+function devWithoutAi(){return !!import.meta.env.DEV&&import.meta.env.MODE!=='test'&&!cap.sample;}
 function uploadStatusHtml(){
   const msg=esc(UI.photoBusy||'사진을 올리고 있어요');
   return `<div class="upload-status" role="status"><div class="spinner"></div><b>${msg}</b></div>`;
@@ -1694,8 +1695,9 @@ function createInput(f){
     <input id="fTopic" class="inp prep-topic" value="${esc(f.topic)}" placeholder="${pending?'사진을 보고 주제를 제안하는 중이에요':esc(indInfo?(indInfo.topics[0]||{}).title||'':'업종을 먼저 골라주세요')}"></div>
     ${topics.length?`<div class="prep-field"><div class="prep-label">자주 쓰는 주제</div><div class="prep-chips">${topics.map(a=>`<button class="prep-chip ${f.topic===a?'selected':''}" type="button" data-act="setTopic" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>`:''}
     <div class="prep-hint"><span>${f.topicAuto?(f.topicFrom==='shop'&&indInfo?esc(indInfo.label)+'에 맞춰 제안한 주제예요. 바꿔도 돼요.':'사진을 보고 제안한 주제예요. 바꿔도 돼요.'):(askInd&&!ind?'업종을 고르면 주제를 추천받을 수 있어요.':'사진을 보고 주제를 추천받을 수도 있어요.')}</span><button class="prep-link" type="button" data-act="suggestTopic">주제 추천받기</button></div>
+    ${guestMode?`<div class="prep-field"><label class="prep-label" for="fNote">이 사진 설명</label><textarea id="fNote" class="inp" rows="3" placeholder="오늘 준비한 음료를 소개해요">${esc(f.note||'')}</textarea></div>`:''}
   </section>
-  <details class="card prep-card prep-optional" id="prepMore" ${moreOpen?'open':''}>
+  ${guestMode?'':`<details class="card prep-card prep-optional" id="prepMore" ${moreOpen?'open':''}>
     <summary>더 알려주기 <span class="prep-desc">(선택)</span></summary>
     <div class="prep-optional-body">
       <div class="prep-field"><label class="prep-label" for="pq0">${esc(q0)}</label>
@@ -1711,12 +1713,12 @@ function createInput(f){
       ${extra.length?`<div class="stack" style="gap:8px;margin-top:10px">${extra.map(m=>`<div class="row" style="flex-wrap:nowrap"><span class="small" style="flex:1">${esc(m.summary)}</span><button class="btn ghost" style="height:32px;width:32px;padding:0" data-act="unuse" data-v="${m.id}" aria-label="빼기">${ic('x',16)}</button></div>`).join('')}</div>`:''}
       <div><button class="btn" type="button" data-act="openPicker">+ 자료 선택</button></div></div>
     </div>
-  </details>
+  </details>`}
   <div class="prep-foot">
     <div class="prep-status"><span class="${photoOk?'ok':''}">${photoOk?'✓':'○'} 사진 선택</span><span id="stTopic" class="${topicOk?'ok':''}">${topicOk?'✓':'○'} 주제 입력</span><span>○ 더 알려주기는 선택사항</span></div>
     ${quotaLine()}
     ${generateNotices(f)}
-    <div class="prep-actions"><button class="btn" type="button" data-act="nav" data-v="home">취소</button><button class="btn primary" type="button" data-act="generate" ${UI.photoBusy?'disabled':''}>${UI.photoBusy?'사진 처리 중…':generateLabel(f)}</button></div>
+    <div class="prep-actions"><button class="btn" type="button" data-act="nav" data-v="home">취소</button><button class="btn primary" type="button" data-act="generate" ${UI.photoBusy||!canGenerate(f)?'disabled':''}>${UI.photoBusy?'사진 처리 중…':generateLabel(f)}</button></div>
   </div>
   </div>`;
 }
@@ -1775,7 +1777,7 @@ function publishPanel(f,td){
   return `<section class="card stack"><div class="row between"><h2>어디에, 언제 올릴까요?</h2><span class="chip warn">시연: 실제로는 안 올라가요</span></div>
     <div class="grid2"><div>${rows}</div><div class="stack">
       <div class="row">${times.map(([k,l])=>`<button class="tab" aria-selected="${f.whenMode===k}" data-act="when" data-v="${k}">${l}</button>`).join('')}</div>
-      <p class="xs muted">추천 시간은 ${IND[S.profile.industry].label}에 맞춘 기본 시간이에요.</p>
+      <p class="xs muted">추천 시간은 ${IND[S.profile.industry]?IND[S.profile.industry].label+'에 맞춘 기본 시간':'기본 시간'}이에요.</p>
       ${aiConnected()&&td.length?`<button class="btn primary lg block" data-act="goTodo">위의 할 일 ${td.length}개만 하면 올릴 수 있어요 ↑</button>`
         :createLimitMessage()?`<button class="btn primary lg block" disabled>${esc(createLimitMessage())}</button>`
         :`<button class="btn primary lg block" data-act="approve" ${n?'':'disabled'}>${n?`승인하고 ${n}개 채널에 올리기`:'올릴 채널을 하나 이상 켜주세요'}</button>`}
@@ -2176,7 +2178,7 @@ document.addEventListener('click',async e=>{
   if(['saveMediaCard','makeMediaVideo','makePhotoVideo','cancelMediaVideo'].includes(a)&&UI.flow?.stage==='review')mediaStudioHtml(promotionBrief(UI.flow,M,S.profile));
   if(await handleMediaAction(a,v,render,toast))return;
   if(a!=='libMore') UI.libMore=null;
-  if(a==='nav'||a==='ldStart'||a==='ldDemo'||a==='goFree'||a==='logout'||a==='doLogin'||a==='doSignup'||a==='goLanding') UI.userNav=true;
+  if(a==='nav'||a==='ldStart'||a==='ldDemo'||a==='goFree'||a==='logout'||a==='doLogin'||a==='doSignup'||a==='goLanding'||a==='openSetup') UI.userNav=true;
   switch(a){
     case 'refreshAi': await refreshAi(); break;
     case 'testAi': await testAi(); break;
@@ -2523,7 +2525,7 @@ async function doGenerate(exampleOnly=false){
   if(!canGenerate(f)){toast('사진을 올리거나 주제를 적어주세요.');return;}
   f.generateError='';
   if(!exampleOnly&&!guestMode&&!shopHasIndustry()){stopGenerate(f,'업종을 먼저 골라주세요.');return;}
-  if(!exampleOnly&&!promotionBasicsReady()){stopGenerate(f,'가게 이름과 동네를 먼저 적어주세요.');return;}
+  if(!exampleOnly&&!guestMode&&!promotionBasicsReady()){stopGenerate(f,'가게 이름과 동네를 먼저 적어주세요.');return;}
   f.stage='gen';f.genMsg='진행 중';render();await paintSoon();
   if(!exampleOnly&&!devWithoutAi()&&!cap.sample&&UI.aiLoading){f.genMsg='AI 연결을 확인하고 있어요';render();try{await refreshAi();}catch(_){}}
   if(!exampleOnly&&!devWithoutAi()&&UI.aiProvider==='off'&&UI.aiStatus)applyAiProvider(resolveAiProvider(UI.aiStatus,null));
@@ -2755,7 +2757,7 @@ if(freeMode){
     if(S.example&&!S.posts.length)S.posts=examplePosts();
     upgradeExampleThumbs();
   }
-  if(entryMode==='landing'||!S.seenLanding||!AUTH.user)UI.view='landing';
+  if(entryMode==='landing'||!S.seenLanding)UI.view='landing';
   UI.sampleOff=true;UI.sampleKnown=false;
   (async()=>{
     await probeRdsAuth();
