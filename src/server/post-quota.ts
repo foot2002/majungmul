@@ -170,9 +170,11 @@ export function parseStoredState(state: unknown) {
 }
 
 function asGrant(row: Record<string, unknown> | undefined): PostGrant {
-  const period = PERIODS.includes(row?.["period"] as Period) ? (row?.["period"] as Period) : "day";
-  const status = GRANT_STATUSES.includes(row?.["status"] as GrantStatus)
-    ? (row?.["status"] as GrantStatus)
+  const periodValue = row?.["period"];
+  const statusValue = row?.["status"];
+  const period = PERIODS.includes(periodValue as Period) ? (periodValue as Period) : "day";
+  const status = GRANT_STATUSES.includes(statusValue as GrantStatus)
+    ? (statusValue as GrantStatus)
     : "active";
   return {
     status,

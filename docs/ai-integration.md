@@ -121,3 +121,10 @@ bun run build:ec2
 음식·손님을 추가하는 사진 편집과 6초 I2V 장면 생성은 [AI 장면 안내](ai-scenes.md)를 참고한다. 완성된 장면은 기존 30초 영상의 가운데에 삽입된다. 영상 생성에는 별도의 서버 `FAL_KEY`가 필요하다.
 
 고정 제목·장면 이미지·한국어 내레이션·자막 중심의 영상은 [30초 내레이션 숏츠](reference-shorts.md)에서 만든다. 이 기능은 OpenAI 이미지·음성과 브라우저 합성을 사용하므로 FAL 키가 필요 없다. 대본은 ChatGPT/Claude 중 선택한다.
+
+
+## 사진 홍보 응답 검증
+
+사진 분석과 6채널 글(`photoPromotion`, `drafts`)에는 API의 JSON Schema 출력을 사용한다. Claude는 `output_config.format`, ChatGPT는 `response_format.json_schema`로 필수 항목과 자료형을 지정한다. 본문이 문자열 배열로 반환된 경우에는 원문을 줄바꿈으로 연결하며, 빈 본문·누락된 채널·사진 인덱스 오류는 그대로 검증한다. 형식 오류에는 같은 사진·입력으로 최대 1회 자동 재요청한다. 전체 제한 시간은 기존 60초이며 첫 응답까지 40초를 넘겼으면 재요청하지 않는다. 인증·결제·요청 한도 오류와 명시적인 모델 거절은 자동 재요청하지 않는다.
+
+형식 검증 실패는 서버 로그의 `[ai-generation]`에 요청 식별자, 모델, 작업 종류, 실패 단계와 필드 경로·오류 코드만 남긴다. 사진, 입력 정보, 생성 본문, API 키는 기록하지 않는다. Claude Sonnet 5.5는 `thinking: disabled`를 지원하지 않아 `between_tools`와 낮은 effort를 사용한다. [Claude 구조화 출력](https://platform.claude.com/docs/en/build-with-claude/structured-outputs), [Sonnet 5.5 이전 안내](https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide), [OpenAI 구조화 출력](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=chat)을 참고한다.

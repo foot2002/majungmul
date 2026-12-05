@@ -41,22 +41,11 @@ it("completes setup menu upload, connection retry, correction and persistence; c
     }),
   );
   localStorage.setItem("majungmul-ai-provider", "off");
-  // Setup belongs to a signed-in account; guest entry now goes straight to photo creation.
-  const savedState = JSON.parse(localStorage.getItem("gk2-state")!);
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string) => {
-      const payload =
-        url === "/api/auth/me"
-          ? { ok: true, db: true, user: { email: "menu-test@example.com", name: "테스트" } }
-          : url === "/api/shop/state"
-            ? { ok: true, state: savedState }
-            : { ok: true, materials: [], industries: [] };
-      return new Response(JSON.stringify(payload), {
-        headers: { "Content-Type": "application/json" },
-      });
-    }),
-  );
+  // Exercise the existing local setup wizard without a member session redirect.
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(
+    JSON.stringify({ ok: false }),
+    { status: 503, headers: { "Content-Type": "application/json" } },
+  )));
   vi.mocked(getAiConfiguration).mockResolvedValue({
     defaultProvider: "openai",
     providers: [
@@ -74,6 +63,8 @@ it("completes setup menu upload, connection retry, correction and persistence; c
       }
     },
   );
+  vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+  vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(1200);
   const revoke = vi.fn();
   Object.defineProperty(URL, "createObjectURL", {
     configurable: true,
@@ -93,6 +84,7 @@ it("completes setup menu upload, connection retry, correction and persistence; c
     fireEvent.click(el(selector));
     await Promise.resolve();
   };
+  await waitFor(() => expect(getAiConfiguration).toHaveBeenCalled());
   await waitFor(() => expect(el("[data-act=openSetup]")).toBeInTheDocument());
   await click("[data-act=openSetup]");
   expect(el<HTMLButtonElement>("#setupNext").disabled).toBe(true);
@@ -117,6 +109,7 @@ it("completes setup menu upload, connection retry, correction and persistence; c
     ok: false,
     error: { code: "quota_exceeded", message: "잔액을 확인해 주세요" },
   });
+  await waitFor(() => expect(el<HTMLButtonElement>("[data-act=menuRetry]").disabled).toBe(false));
   await click("[data-act=menuRetry]");
   await waitFor(() => expect(el("[role=alert]")).toHaveTextContent("잔액"));
   expect(requestAiJson).toHaveBeenCalledWith(
@@ -141,6 +134,7 @@ it("completes setup menu upload, connection retry, correction and persistence; c
       ],
     }),
   });
+  await waitFor(() => expect(el<HTMLButtonElement>("[data-act=menuRetry]").disabled).toBe(false));
   await click("[data-act=menuRetry]");
   await waitFor(() => expect(document.querySelectorAll("[data-mr]")).toHaveLength(3));
   expect(el<HTMLInputElement>('[data-mr="1"]').checked).toBe(false);

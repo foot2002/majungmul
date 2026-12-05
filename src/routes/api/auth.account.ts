@@ -75,7 +75,7 @@ export const Route = createFileRoute("/api/auth/account")({
                 returning email, name
               `;
           const row = updated[0];
-          if (!row) return json({ ok: false, error: "계정을 찾을 수 없어요" }, { status: 404 });
+          if (!row) return json({ ok: false, error: "계정 저장에 실패했어요" }, { status: 500 });
           return json({
             ok: true,
             user: { email: String(row["email"]), name: String(row["name"] || "") },
