@@ -2,6 +2,7 @@
 /* reference/majungmul-app.html 의 <script> 로직을 옮긴 모듈.
    원본 함수·상태(S, M, UI, IND …)·data-act 동작을 그대로 유지한다. */
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { mountNaverPublish } from './naver-publish';
 import { createAiSample, getAiConfiguration, resolveAiProvider, saveAiPreference } from '@/lib/ai/client';
 import { PROVIDER_LABELS } from '@/lib/ai/contracts';
 import { buildPhotoPromotionPrompt, buildPhotoRevisionPrompt, photoDraftQuality, formatPhotoDrafts, createGenerationGate } from '@/lib/ai/photo-promotion';
@@ -149,6 +150,7 @@ let QUOTA=null; // {status,period,createLimit,editLimit,created,remaining,edits}
 let cap={db:null,uid:null,sample:null,dict:null};
 let dictTarget=null;
 let queueRunning=false;
+let aiRefreshPromise=null;
 const generationGate=createGenerationGate();
 const menuGenerationGate=createGenerationGate();
 let uploadVersion=0;
@@ -1275,11 +1277,15 @@ function applyAiProvider(provider){
   cap.sample=configured?createAiSample(provider):null;
   UI.sampleOff=!cap.sample;UI.sampleKnown=true;
 }
-async function refreshAi(){
+function refreshAi(){
+  if(aiRefreshPromise)return aiRefreshPromise;
   UI.aiLoading=true;render();
-  try{UI.aiStatus=await getAiConfiguration();applyAiProvider(resolveAiProvider(UI.aiStatus));}
-  catch(_){UI.aiError='AI 설정을 불러오지 못했어요. 잠시 후 새로고침해 주세요.';cap.sample=null;UI.sampleOff=true;UI.sampleKnown=true;}
-  finally{UI.aiLoading=false;render();runQueue();}
+  aiRefreshPromise=(async()=>{
+    try{UI.aiStatus=await getAiConfiguration();applyAiProvider(resolveAiProvider(UI.aiStatus));}
+    catch(_){UI.aiError='AI 설정을 불러오지 못했어요. 잠시 후 새로고침해 주세요.';cap.sample=null;UI.sampleOff=true;UI.sampleKnown=true;}
+    finally{UI.aiLoading=false;aiRefreshPromise=null;render();runQueue();}
+  })();
+  return aiRefreshPromise;
 }
 async function testAi(){
   if(!cap.sample)return;UI.aiTesting=true;UI.aiError='';UI.aiTestMessage='';render();
@@ -1378,10 +1384,13 @@ function selectedPhotoMats(f){return [...new Set([f.photoMat,...f.mats].filter(B
 function promotionBasicsReady(){return guestMode||!!(S.profile.name.trim()&&S.profile.area.trim());}
 function canGenerate(f){return !!f.topic.trim()||selectedPhotoMats(f).length>0;}
 function updateGenerateButton(){const f=UI.flow,b=$('[data-act="generate"]');if(!f||!b)return;b.disabled=!canGenerate(f);b.textContent=selectedPhotoMats(f).length?(guestMode?'사진으로 SNS 만들기':'사진·기본 정보로 SNS 만들기'):f.topic.trim()?'AI로 채널별 글 만들기':'사진을 올리거나 주제를 적어주세요';}
-function promotionSettings(f){
+function promotionNotices(f){
   const faces=selectedPhotoMats(f).filter(m=>m.faces&&!m.faceApproved);
-  const notices=`${f.generateError?`<div class="banner warn" role="alert"><span>${esc(f.generateError)} 사진과 입력 내용은 그대로 있어요.</span>${!cap.sample?'<button class="btn sm" data-act="refreshAi">연결 다시 확인</button>':''}</div>`:''}
+  return `${f.generateError?`<div class="banner warn" role="alert"><span>${esc(f.generateError)} 사진과 입력 내용은 그대로 있어요.</span>${!cap.sample?`<button class="btn sm" data-act="refreshAi" ${UI.aiLoading?'disabled':''}>${UI.aiLoading?'연결 확인 중…':'연결 다시 확인'}</button>`:''}</div>`:''}
     ${faces.length?`<div class="banner warn"><span>선택한 사진 ${faces.length}장에 얼굴이 보여요. 사용 동의를 받은 경우에만 홍보에 넣어주세요.</span><button class="btn sm" data-act="approvePhotoFaces">사진 속 사람들의 동의를 받았어요</button></div>`:''}`;
+}
+function promotionSettings(f){
+  const notices=promotionNotices(f);
   if(guestMode)return notices;
   return `<section class="card stack">
     <h2>사진과 함께 사용할 기본 정보</h2>
@@ -1423,6 +1432,7 @@ function createInput(f){
     <p class="prep-lead">사진과 주제만 정하면 글을 만들어 드려요.</p>
   </div>
   ${prepSteps(1)}
+  ${promotionNotices(f)}
   ${miss.map(([t])=>`<div class="banner warn"><span>${t}</span><button class="btn sm" data-act="openSetup">채우러 가기</button></div>`).join('')}
   <section class="card prep-card">
     <div class="prep-head"><div class="prep-num">1</div><div><h2>대표 사진을 선택해 주세요</h2><div class="prep-desc">글에 가장 먼저 보여줄 사진이에요.</div></div></div>
@@ -1465,7 +1475,7 @@ function createInput(f){
   <div class="prep-foot">
     <div class="prep-status"><span class="${photoOk?'ok':''}">${photoOk?'✓':'○'} 사진 선택</span><span id="stTopic" class="${topicOk?'ok':''}">${topicOk?'✓':'○'} 주제 입력</span><span>○ 더 알려주기는 선택사항</span></div>
     ${quotaLine()}
-    <div class="prep-actions"><button class="btn" type="button" data-act="nav" data-v="home">취소</button><button class="btn primary" type="button" data-act="generate">글 만들기</button></div>
+    <div class="prep-actions"><button class="btn" type="button" data-act="nav" data-v="home">취소</button><button class="btn primary" type="button" data-act="generate" ${canGenerate(f)?'':'disabled'}>글 만들기</button></div>
   </div>
   </div>`;
 }
@@ -1516,18 +1526,8 @@ function previewHtml(c,d,f){
   return `<div class="preview"><div class="pv-head">${chMark(ch,22)}이렇게 보여요${photos.length?` · 사진 ${photos.length}장`:''}</div>${photos.length?`<div class="pv-gallery">${photos.map(p=>`<img src="${esc(p.src)}" alt="${esc(p.caption)}" loading="lazy">`).join('')}</div>`:''}<div class="pv-body">${d.title?`<b style="font-size:16px">${esc(d.title)}</b>\n\n`:''}${esc(d.body||'')}</div></div>`;
 }
 function publishPanel(f,td){
-  const rows=CH.map(c=>{const on=f.selected.includes(c.id);const avail=c.id==='daangn'||c.id==='place'||S.conn[c.id];
-    let sub=c.how;if(c.id==='blog'&&!S.pcOn)sub='매장 PC가 꺼져 있어요 · 켜지면 자동으로 올라가요';if(c.id==='place')sub=S.conn.place?'블로그 글이 소식 탭에 하루 안에 떠요':'스마트플레이스에서 ‘블로그 새소식 연결’을 한 번 해주세요';if(c.id==='shorts'&&!S.shortsAudited)sub='지금은 비공개로만 올라가요 (구글 심사 전)';if(c.id==='daangn')sub='글이 복사돼요 · 당근 앱에 붙여넣으면 끝';
-    return `<button class="list-row" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left" role="switch" aria-checked="${on}" data-act="toggleSel" data-v="${c.id}" ${avail?'':'disabled'}>${chMark(c)}<span class="stack" style="gap:0;flex:1"><b>${c.name}</b><span class="xs muted">${avail?sub:'연결 안 됨 · 우리 가게 › 채널 연결에서 켜요'}</span></span><span class="switch"></span></button>`;}).join('');
-  const times=[['now','지금'],['rec','추천 '+fmtTime(f.recAt)],['tom','하루 뒤']];const n=f.selected.length;
-  return `<section class="card stack"><div class="row between"><h2>어디에, 언제 올릴까요?</h2><span class="chip warn">시연: 실제로는 안 올라가요</span></div>
-    <div class="grid2"><div>${rows}</div><div class="stack">
-      <div class="row">${times.map(([k,l])=>`<button class="tab" aria-selected="${f.whenMode===k}" data-act="when" data-v="${k}">${l}</button>`).join('')}</div>
-      <p class="xs muted">추천 시간은 ${IND[S.profile.industry].label}에 맞춘 기본 시간이에요.</p>
-      ${td.length?`<button class="btn primary lg block" data-act="goTodo">위의 할 일 ${td.length}개만 하면 올릴 수 있어요 ↑</button>`
-        :createLimitMessage()?`<button class="btn primary lg block" disabled>${esc(createLimitMessage())}</button>`
-        :`<button class="btn primary lg block" data-act="approve" ${n?'':'disabled'}>${n?`승인하고 ${n}개 채널에 올리기`:'올릴 채널을 하나 이상 켜주세요'}</button>`}
-    </div></div></section>`;
+  if(f.tab!=='blog')return `<section class="card stack"><h2>네이버 블로그 공개 발행</h2><p class="small muted">블로그 글을 확인하고 로그인하면 사진과 함께 바로 올릴 수 있어요.</p><button class="btn primary" data-act="tab" data-v="blog">블로그 글 확인하고 올리기</button></section>`;
+  return '<section id="naver-publish-panel" class="card stack" aria-label="네이버 블로그 공개 발행"></section>';
 }
 function createDone(f){
   const p=S.posts.find(x=>x.id===f.postId);if(!p)return '';
@@ -1829,6 +1829,10 @@ function render(){
   if(v==='login'||v==='signup'||v==='account') setTimeout(()=>{const el=$('#authEmail')||$('#acctEmail');el&&el.focus();},0);
   $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='photoSrc'?photoSourceModal():UI.modal==='libAdd'?libAddModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():'';
   if(v==='create'&&UI.flow?.stage==='review')mountMediaCards(render);
+  mountNaverPublish(v==='create'&&UI.flow?.stage==='review'&&UI.flow.tab==='blog'?{
+    account:!guestMode&&AUTH.user?AUTH.user.email:'guest',flow:UI.flow,
+    getDraft:()=>{syncInputs();const f=UI.flow;return {title:f.drafts.blog.title||'',text:f.drafts.blog.body||'',photos:selectedPhotoMats(f).filter(m=>!m.excluded&&!m.archived&&(!m.faces||m.faceApproved)).map(m=>m.thumb)};}
+  }:null);
 }
 function textModal(){return `<div class="modal-bg" data-act="closeModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="tmh" data-stop="1"><div class="row between"><h2 id="tmh">글·후기 붙여넣기</h2><button class="btn sm ghost" data-act="closeModal" aria-label="닫기">${ic('x',18)}</button></div><p class="small muted">예전에 쓴 블로그 글, 손님 후기, 공지 문구를 붙여넣으면 사실과 말투를 정리해 자료로 써요. 손님 실명·연락처는 지워주세요.</p><label class="sr" for="tmText">붙여넣을 글</label><textarea id="tmText" class="inp" rows="8"></textarea><div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="saveText">자료함에 넣기</button></div></div></div>`;}
 function libAddModal(){return `<div class="modal-bg" data-act="closeModal"><div class="modal prep-modal" role="dialog" aria-modal="true" aria-labelledby="lah" data-stop="1"><h2 id="lah">자료 추가</h2><p class="small muted">어떤 자료를 추가하시겠어요?</p><button class="prep-source" type="button" data-act="upload">사진·파일 선택</button><button class="prep-source" type="button" data-act="textMat">글 붙여넣기</button><div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" type="button" data-act="closeModal">닫기</button></div></div></div>`;}
@@ -2254,16 +2258,21 @@ async function doGenerate(exampleOnly=false){
   const f=UI.flow;if(!f||!canGenerate(f)||(f.job&&generationGate.isCurrent(f.job)))return;
   f.generateError='';
   if(!exampleOnly&&!promotionBasicsReady()){f.generateError='가게 이름과 동네를 먼저 적어주세요.';f.stage='input';render();return;}
-  if(!exampleOnly&&UI.aiProvider==='off'&&UI.aiStatus)applyAiProvider(resolveAiProvider(UI.aiStatus,null));
-  if(!exampleOnly&&!cap.sample){f.generateError=UI.aiLoading?'AI 연결을 확인하고 있어요. 잠시 후 다시 눌러주세요.':'AI 연결 설정을 확인한 뒤 다시 시도해 주세요.';f.stage='input';render();return;}
   const photos=selectedPhotoMats(f),blockedPhoto=photos.find(m=>m.archived||m.excluded||(m.faces&&!m.faceApproved)||(m.storePhoto===false&&!(f.photoAck&&m.id===f.photoMat)));
   if(!exampleOnly&&blockedPhoto){f.generateError=blockedPhoto.faces&&!blockedPhoto.faceApproved?'사진 속 사람의 동의를 확인하거나 해당 사진을 빼주세요.':'선택한 사진 중 홍보에 사용할 수 없는 자료가 있어요. 가게 사진으로 바꿔주세요.';f.stage='input';render();return;}
   const pm=M[f.photoMat],qs=photoQuestions(pm);f.qa=[];Object.entries(f.answers||{}).forEach(([i,a])=>{if(a&&a.trim()&&qs[i]){f.qa.push({q:qs[i],a:a.trim()});if(!S.stories.some(x=>x.a===a.trim()))S.stories.push({q:qs[i],a:a.trim(),at:Date.now()});}});if(f.qa.length)persist();
   const job=generationGate.start();f.job=job;
-  const sample=cap.sample,provider=UI.aiProvider;
   const current=()=>generationGate.isCurrent(job)&&UI.flow===f&&UI.view==='create';
-  f.stage='gen';f.genMsg=photos.length?(guestMode?'사진을 읽어 SNS를 만들고 있어요':'사진과 기본 정보를 함께 읽어 SNS를 만들고 있어요'):'채널별로 글을 쓰고 있어요';render();window.scrollTo(0,0);
+  const generationMessage=photos.length?(guestMode?'사진을 읽어 SNS를 만들고 있어요':'사진과 기본 정보를 함께 읽어 SNS를 만들고 있어요'):'채널별로 글을 쓰고 있어요';
+  f.stage='gen';f.genMsg=!exampleOnly&&UI.aiLoading?'AI 연결을 확인하고 있어요':generationMessage;render();window.scrollTo(0,0);
   try{
+    // Keep this click's job while startup configuration loads; a second click is not needed.
+    if(!exampleOnly&&aiRefreshPromise)await aiRefreshPromise;
+    if(!current())return;
+    if(!exampleOnly&&UI.aiProvider==='off'&&UI.aiStatus)applyAiProvider(resolveAiProvider(UI.aiStatus,null));
+    if(!exampleOnly&&!cap.sample)throw new Error(UI.aiError||'AI 연결 설정을 확인한 뒤 다시 시도해 주세요.');
+    const sample=cap.sample,provider=UI.aiProvider;
+    f.genMsg=generationMessage;render();
     let r;
     if(exampleOnly){f.topic=f.topic||'우리 가게 소개';r=fallbackDrafts(f);}
     else if(photos.length){
@@ -2280,7 +2289,7 @@ async function doGenerate(exampleOnly=false){
     const drafts={};DRAFT_CH.forEach(c=>{const x=r[c]||{};drafts[c]={title:x.title||'',body:String(x.body||'')};});
     f.drafts=drafts;f.fellBack=exampleOnly;f.generatedBy=exampleOnly?'':PROVIDER_LABELS[provider];f.genMsg='가격·영업시간·금지 표현을 확인하고 있어요';render();
     await autoFixAll(f,false);if(!current())return;
-    f.orig=JSON.parse(JSON.stringify(f.drafts));f.stage='review';f.tab='insta';f.startedAt=Date.now();f.generateError='';UI.aiError='';await persistFlow(true);render();window.scrollTo(0,0);if(USE_RDS&&AUTH.user)toast('초안을 만들었어요. RDS에도 임시 저장돼요');
+    f.orig=JSON.parse(JSON.stringify(f.drafts));f.stage='review';f.tab='blog';f.startedAt=Date.now();f.generateError='';UI.aiError='';await persistFlow(true);render();window.scrollTo(0,0);if(USE_RDS&&AUTH.user)toast('초안을 만들었어요. RDS에도 임시 저장돼요');
   }catch(e){
     if(!current())return;
     f.stage='input';f.generateError=e?.message||'AI 홍보물을 만들지 못했어요. 다시 시도해 주세요.';UI.aiError=f.generateError;render();window.scrollTo(0,0);
@@ -2403,6 +2412,8 @@ if(guestMode){
   fixState();
   try{const lm=workspaceStorage().getItem(materialsKey);if(lm)M=JSON.parse(lm)||{};}catch(_){M={};}
   UI.flow=newFlow('');UI.view='create';
+  // Keep the reviewed draft across reloads while a local publishing job is running.
+  try{const saved=JSON.parse(workspaceStorage().getItem(stateKey)||'null');if(saved?.draftFlow){S.draftFlow=saved.draftFlow;applyDraftFlowFromState();}}catch(_){}
   UI.sampleOff=true;UI.sampleKnown=false;
   render();housekeeping();render();refreshAi();
 }else{

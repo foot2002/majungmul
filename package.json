@@ -13,7 +13,9 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "ai:models": "node --env-file=.env_dev scripts/list-ai-models.mjs"
+    "ai:models": "node --env-file=.env_dev scripts/list-ai-models.mjs",
+    "sns:connector": "npm --prefix tools/sns-connector start",
+    "sns:test": "npm --prefix tools/sns-connector test"
   },
   "overrides": {
     "rolldown": "1.2.1"

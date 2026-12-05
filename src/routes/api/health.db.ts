@@ -11,7 +11,7 @@ export const Route = createFileRoute("/api/health/db")({
         }
         try {
           const row = await pingDb();
-          return json({ ok: true, at: row?.at ?? null });
+          return json({ ok: true, at: row?.["at"] ?? null });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           const status = error instanceof DbConfigError ? 503 : 500;

@@ -19,6 +19,7 @@ export function hashPassword(password: string) {
 export function verifyPassword(password: string, stored: string) {
   if (stored.startsWith("scrypt:")) {
     const [, salt, hash] = stored.split(":");
+    if (!salt || !hash || !/^[a-f0-9]{64}$/i.test(hash)) return false;
     const next = scryptSync(password, salt, 32);
     const prev = Buffer.from(hash, "hex");
     return prev.length === next.length && timingSafeEqual(prev, next);
@@ -30,7 +31,7 @@ export function verifyPassword(password: string, stored: string) {
 
 function cookieSecureFlag() {
   // Only set Secure when HTTPS is actually used (HTTP EC2 would drop the cookie).
-  return process.env.COOKIE_SECURE === "1" ? "; Secure" : "";
+  return process.env["COOKIE_SECURE"] === "1" ? "; Secure" : "";
 }
 
 export function sessionCookieValue(token: string) {
@@ -87,7 +88,7 @@ export async function getUserFromRequest(request: Request): Promise<AuthUser | n
   `;
   const row = rows[0];
   if (!row) return null;
-  return { id: String(row.id), email: String(row.email), name: String(row.name || "") };
+  return { id: String(row["id"]), email: String(row["email"]), name: String(row["name"] || "") };
 }
 
 export function json(data: unknown, init: ResponseInit = {}) {

@@ -1,10 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  getUserFromRequest,
-  hashPassword,
-  json,
-  verifyPassword,
-} from "@/server/auth";
+import { getUserFromRequest, hashPassword, json, verifyPassword } from "@/server/auth";
 import { getDb, hasDatabaseUrl } from "@/server/db";
 
 function validEmail(email: string) {
@@ -27,7 +22,9 @@ export const Route = createFileRoute("/api/auth/account")({
             currentPassword?: string;
             newPassword?: string;
           };
-          const name = String(body.name || "").trim().slice(0, 80);
+          const name = String(body.name || "")
+            .trim()
+            .slice(0, 80);
           const email = String(body.email || "")
             .trim()
             .toLowerCase();
@@ -51,7 +48,7 @@ export const Route = createFileRoute("/api/auth/account")({
             const rows = await db`
               select password_hash from users where id = ${user.id}::uuid limit 1
             `;
-            const stored = rows[0] ? String(rows[0].password_hash || "") : "";
+            const stored = rows[0] ? String(rows[0]["password_hash"] || "") : "";
             if (!stored || !verifyPassword(currentPassword, stored)) {
               return json({ ok: false, error: "현재 비밀번호가 맞지 않아요" }, { status: 400 });
             }
@@ -78,9 +75,10 @@ export const Route = createFileRoute("/api/auth/account")({
                 returning email, name
               `;
           const row = updated[0];
+          if (!row) return json({ ok: false, error: "계정을 찾을 수 없어요" }, { status: 404 });
           return json({
             ok: true,
-            user: { email: String(row.email), name: String(row.name || "") },
+            user: { email: String(row["email"]), name: String(row["name"] || "") },
           });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
