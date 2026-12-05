@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "build:ec2": "NITRO_PRESET=node-server vite build",
+    "build:ec2": "node scripts/build-ec2.mjs",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",

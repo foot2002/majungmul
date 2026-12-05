@@ -34,10 +34,7 @@ export const Route = createFileRoute("/api/auth/login")({
           `;
           const user = rows[0];
           if (!user || !verifyPassword(password, String(user["password_hash"]))) {
-            return json(
-              { ok: false, error: "이메일 또는 비밀번호가 맞지 않아요" },
-              { status: 401 },
-            );
+            return json({ ok: false, error: "이메일 또는 비밀번호가 맞지 않아요" }, { status: 401 });
           }
           const { token } = await createSession(String(user["id"]));
           return json(

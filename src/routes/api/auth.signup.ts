@@ -22,7 +22,10 @@ export const Route = createFileRoute("/api/auth/signup")({
           .trim()
           .toLowerCase();
         const password = String(body.password || "");
-        const name = String(body.name || "").trim();
+        const name = String(body.name || "").trim().slice(0, 80);
+        if (!name) {
+          return json({ ok: false, error: "이름을 입력해 주세요" }, { status: 400 });
+        }
         if (!validEmail(email)) {
           return json({ ok: false, error: "이메일 형식을 확인해 주세요" }, { status: 400 });
         }
@@ -45,7 +48,9 @@ export const Route = createFileRoute("/api/auth/signup")({
             returning id, email, name
           `;
           const user = rows[0];
-          if (!user) throw new Error("User insert returned no row");
+          if (!user) {
+            return json({ ok: false, error: "DB 저장에 실패했어요. 잠시 후 다시 시도해 주세요" }, { status: 500 });
+          }
           const { token } = await createSession(String(user["id"]));
           return json(
             { ok: true, user: { email: user["email"], name: user["name"] || "" } },

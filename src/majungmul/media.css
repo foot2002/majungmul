@@ -10,6 +10,37 @@
   background: var(--chip);
   gap: 16px;
 }
+.shorts-studio .btn {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.shorts-studio .btn.sm {
+  height: 38px;
+  min-height: 38px;
+  white-space: nowrap;
+}
+.shorts-studio .btn.primary,
+.shorts-studio .btn.primary[disabled],
+.shorts-studio > [data-act="shortsGenerate"],
+.shorts-studio > [data-act="shortsGenerate"][disabled] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.shorts-studio .btn[disabled] {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+  opacity: 1;
+  cursor: not-allowed;
+}
+.shorts-studio > [data-act="shortsGenerate"],
+.shorts-studio > [data-act="shortsCancel"] {
+  width: 100%;
+  height: 48px;
+  min-height: 48px;
+}
 .shorts-options,
 .shorts-title-fields {
   display: grid;
@@ -201,9 +232,9 @@
 }
 .media-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 244px;
-  gap: 28px;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: stretch;
 }
 .media-images,
 .media-video-column {
@@ -237,9 +268,12 @@
 }
 .media-cards {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   align-items: start;
+}
+.media-cards:has(.media-card + .media-card) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .media-card {
   margin: 0;
@@ -283,10 +317,13 @@
   padding: 14px;
   background: var(--chip);
   border-radius: 16px;
+  height: 100%;
 }
 .media-video-stage {
   position: relative;
   aspect-ratio: 9/16;
+  width: min(100%, 320px);
+  margin-inline: auto;
   overflow: hidden;
   background: #18221e;
   border-radius: 12px;
@@ -430,10 +467,7 @@
 }
 @media (min-width: 1200px) {
   .media-layout {
-    grid-template-columns: minmax(0, 1fr) 260px;
-  }
-  .media-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 @media (max-width: 700px) {

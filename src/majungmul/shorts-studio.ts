@@ -48,7 +48,8 @@ let provider: AiProvider | "off" = "off",
 let useAiImages = true,
   narrated = true;
 let scriptStyle: ShortsScriptStyle = "menu",
-  editorOpen = false;
+  editorOpen = false,
+  settingsOpen = false;
 let status: AiStatus | null = null,
   config: (ShortsConfiguration & { video?: boolean; videoResolution?: "480p" | "720p" }) | null =
     null,
@@ -128,6 +129,7 @@ export function clearShortsStudio() {
   error = "";
   stage = "";
   editorOpen = false;
+  settingsOpen = false;
 }
 function ready() {
   return (
@@ -196,16 +198,20 @@ export function shortsStudioHtml(next: MediaBrief) {
   const busy = !!job,
     selected = status?.providers.find((p) => p.id === provider);
   const generateButton = `<button class="btn primary" data-act="shortsGenerate" ${busy || !selected?.configured || !config || (narrated && !config.speech) || (mode === "narration" && useAiImages && !config.image) || (mode === "video" && (!config.video || !config.speech)) || !videoMimeType(true) ? "disabled" : ""}>${busy ? "숏츠 생성 중…" : error ? "이어서 숏츠 생성" : result ? "선택한 설정으로 다시 생성" : `15초 ${MODE_LABELS[mode]} 생성`}</button>`;
-  return `<section class="shorts-studio stack" aria-labelledby="shortsTitle">
-    <div class="shorts-mode-toggle" role="group" aria-label="숏츠 제작 방식">${Object.entries(
+  const modeToggle = `<div class="shorts-mode-toggle" role="group" aria-label="숏츠 제작 방식">${Object.entries(
       MODE_LABELS,
     )
       .map(
         ([id, label]) =>
           `<button class="btn ${mode === id ? "primary" : ""}" data-act="shortsMode" data-v="${id}" aria-pressed="${mode === id}" aria-label="15초 ${label}" ${busy ? "disabled" : ""}>${label}</button>`,
       )
-      .join("")}</div>
-    <div class="row between"><div><span class="media-eyebrow">${mode === "video" ? "움직이는 영상" : "이미지"} + 내레이션 + 자막</span><h2 id="shortsTitle">15초 ${MODE_LABELS[mode]}</h2></div><span class="chip ink">9:16 · 15초</span></div>
+      .join("")}</div>`;
+  const header = `<div class="row between"><div><span class="media-eyebrow">${mode === "video" ? "움직이는 영상" : "이미지"} + 내레이션 + 자막</span><h2 id="shortsTitle">15초 ${MODE_LABELS[mode]}</h2></div><div class="row"><span class="chip ink">9:16 · 15초</span><button class="btn sm" type="button" data-act="shortsSettings" aria-expanded="${settingsOpen}" ${busy ? "disabled" : ""}>${settingsOpen ? "접기" : "설정하기"}</button></div></div>`;
+  if (!settingsOpen) {
+    return `<section class="shorts-studio stack is-collapsed" aria-labelledby="shortsTitle">${modeToggle}${header}<p class="small muted">설정하기를 누르면 목소리·배경음악·대본을 고르고 15초 숏츠를 만들 수 있어요.</p></section>`;
+  }
+  return `<section class="shorts-studio stack" aria-labelledby="shortsTitle">
+    ${modeToggle}${header}
     <p class="small muted">${mode === "video" ? "올린 사진을 움직이는 세 장면으로 만들고, 한국어 대사·음성·자막·음악을 합쳐 15초 영상으로 완성해요." : "원하는 옵션을 고르고 한 번만 누르세요. 가게 사진과 정보로 대본·이미지·내레이션부터 15초 영상까지 자동으로 만들어요."}</p>
     <div class="shorts-options">
       ${
@@ -385,6 +391,11 @@ export async function handleShortsAction(
   }
   if (action === "shortsConfig") {
     await refreshConfig(render);
+    return true;
+  }
+  if (action === "shortsSettings") {
+    if (!job) settingsOpen = !settingsOpen;
+    render();
     return true;
   }
   if (!brief || job) return true;

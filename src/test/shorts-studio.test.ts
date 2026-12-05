@@ -122,6 +122,7 @@ async function setup(input = brief) {
     studio.mountShortsStudio(render);
   };
   render();
+  await studio.handleShortsAction("shortsSettings", "", render, vi.fn());
   await vi.waitFor(() =>
     expect(document.querySelector<HTMLButtonElement>('[data-act="shortsGenerate"]')?.disabled).toBe(
       false,
