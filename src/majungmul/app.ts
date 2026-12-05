@@ -1426,23 +1426,18 @@ function shopBasicsCard(){
   const p=S.profile||{};
   const needName=!fieldText(p.name);
   const needArea=!fieldText(p.area);
-  const needInd=!shopHasIndustry();
-  if(!needName&&!needArea&&!needInd) return '';
+  if(!needName&&!needArea) return '';
   const note='글에 필요해요. 여기에 적으면 가게 정보에도 바로 저장돼요.';
   const ind=p.industry;
   const nameLabel=ind==='academy'?'학원 이름':ind==='hospital'?'병원 이름':'가게 이름';
-  const picked=needInd?'':(ind||'');
   const heads=[];
-  if(needInd) heads.push('업종');
   if(needName) heads.push(nameLabel);
   if(needArea) heads.push('동네');
-  const indField=needInd?`<div class="prep-field"><div class="prep-label">업종</div><p class="prep-desc">고르면 가게 기본 정보에도 저장돼요.</p><div class="prep-chips">${visibleIndustries().map(k=>`<button class="prep-chip ${picked===k?'selected':''}" type="button" aria-pressed="${picked===k}" data-act="setFlowInd" data-v="${k}">${esc(IND[k].label)}</button>`).join('')}</div></div>`:'';
   const nameField=needName?`<div class="prep-field"><label class="prep-label" for="fShopName">${nameLabel}</label><input id="fShopName" class="inp" data-field="name" value="${esc(p.name||'')}" placeholder="예) 온기카페" autocomplete="organization"></div>`:'';
   const areaField=needArea?`<div class="prep-field"><label class="prep-label" for="fShopArea">동네</label><input id="fShopArea" class="inp" data-field="area" value="${esc(p.area||'')}" placeholder="예) 성수동" autocomplete="address-level2"></div>`:'';
   return `<section class="card prep-card">
     <div><h2>${heads.join(' · ')}</h2><p class="prep-note">${note}</p></div>
     <div class="prep-shop">
-      ${indField}
       ${nameField}
       ${areaField}
     </div>
@@ -1689,8 +1684,8 @@ function createInput(f){
     ${notStore?`<div class="banner warn" style="margin-top:12px"><span>가게 사진이 아니라 화면 캡처나 문서로 보여요. 메뉴·매장·만드는 모습을 찍은 사진이 좋아요.</span><button class="btn sm" data-act="ackPhoto">그래도 이 사진 쓰기</button></div>`:''}
   </section>
   <section class="card prep-card">
-    <div class="prep-head"><div class="prep-num">2</div><div><h2>어떤 이야기를 올릴까요?</h2><div class="prep-desc">${indInfo?esc(indInfo.label)+'에 맞는 주제를 고르거나 직접 적어 보세요.':(guestMode?'업종을 고르면 주제, 누구에게, 왜 지금을 그 업종에 맞게 보여드려요.':'가게 정보에 업종이 없어요. 업종을 고르면 주제를 맞춰 드려요.')}</div></div></div>
-    ${guestMode&&askInd?`<div class="prep-field"><div class="prep-label">업종</div><p class="prep-desc">고르면 주제, 누구에게, 왜 지금이 바뀌어요.</p><div class="prep-chips">${visibleIndustries().map(k=>`<button class="prep-chip ${ind===k?'selected':''}" type="button" aria-pressed="${ind===k}" data-act="setFlowInd" data-v="${k}">${esc(IND[k].label)}</button>`).join('')}</div></div>`:''}
+    <div class="prep-head"><div class="prep-num">2</div><div><h2>어떤 이야기를 올릴까요?</h2><div class="prep-desc">${indInfo?esc(indInfo.label)+'에 맞는 주제를 고르거나 직접 적어 보세요.':'업종을 고르면 주제, 누구에게, 왜 지금을 그 업종에 맞게 보여드려요.'}</div></div></div>
+    ${askInd?`<div class="prep-field"><div class="prep-label">업종</div><p class="prep-desc">고르면 주제, 누구에게, 왜 지금이 바뀌어요.</p><div class="prep-chips">${visibleIndustries().map(k=>`<button class="prep-chip ${ind===k?'selected':''}" type="button" aria-pressed="${ind===k}" data-act="setFlowInd" data-v="${k}">${esc(IND[k].label)}</button>`).join('')}</div></div>`:''}
     <div class="prep-field"><label class="prep-label" for="fTopic">주제</label>
     <input id="fTopic" class="inp prep-topic" value="${esc(f.topic)}" placeholder="${pending?'사진을 보고 주제를 제안하는 중이에요':esc(indInfo?(indInfo.topics[0]||{}).title||'':'업종을 먼저 골라주세요')}"></div>
     ${topics.length?`<div class="prep-field"><div class="prep-label">자주 쓰는 주제</div><div class="prep-chips">${topics.map(a=>`<button class="prep-chip ${f.topic===a?'selected':''}" type="button" data-act="setTopic" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>`:''}
