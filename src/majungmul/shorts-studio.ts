@@ -4,11 +4,16 @@ import {
   getShortsConfiguration,
   requestShortsImage,
   requestShortsSpeech,
+  requestShortsVideo,
+  checkShortsVideo,
 } from "../lib/ai/shorts-functions";
 import {
   shortsScriptPrompt,
   shortsScriptSchema,
   SHORTS_SCRIPT_STYLES,
+  SHORTS_SECONDS,
+  SHORTS_SCENES,
+  type ShortsMode,
   type ShortsScriptStyle,
   type ShortsConfiguration,
   type ShortsScript,
@@ -29,7 +34,9 @@ const esc = (v: string) =>
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
   );
-const AI_SLOTS = [1, 2, 4];
+const AI_SLOTS = [0, 1, 2];
+const MODE_LABELS = { narration: "내레이션 숏츠", video: "영상 숏츠" };
+let mode: ShortsMode = "narration";
 let brief: MediaBrief | null = null,
   key = "",
   version = 0;
@@ -43,7 +50,8 @@ let useAiImages = true,
 let scriptStyle: ShortsScriptStyle = "menu",
   editorOpen = false;
 let status: AiStatus | null = null,
-  config: ShortsConfiguration | null = null,
+  config: (ShortsConfiguration & { video?: boolean; videoResolution?: "480p" | "720p" }) | null =
+    null,
   configLoading = false,
   configError = "";
 let job: AbortController | null = null,
@@ -51,6 +59,53 @@ let job: AbortController | null = null,
   error = "",
   previewIndex = 0;
 let result: { url: string; extension: string } | null = null;
+const snapshot = () => ({
+  script,
+  assets,
+  provider,
+  voice,
+  music,
+  useAiImages,
+  narrated,
+  scriptStyle,
+  editorOpen,
+  error,
+  previewIndex,
+  result,
+});
+const savedModes: Partial<Record<ShortsMode, ReturnType<typeof snapshot>>> = {};
+function selectMode(next: ShortsMode) {
+  savedModes[mode] = snapshot();
+  mode = next;
+  const saved = savedModes[next];
+  if (saved) {
+    ({
+      script,
+      assets,
+      provider,
+      voice,
+      music,
+      useAiImages,
+      narrated,
+      scriptStyle,
+      editorOpen,
+      error,
+      previewIndex,
+      result,
+    } = saved);
+  } else {
+    script = null;
+    assets = [];
+    result = null;
+    error = "";
+    editorOpen = false;
+    previewIndex = 0;
+    provider = next === "video" ? "openai" : resolveAiProvider(status!);
+    useAiImages = next === "narration" && !!config?.image;
+    narrated = next === "video" || !!config?.speech;
+  }
+  stage = "";
+}
 
 function clearResult() {
   if (result) URL.revokeObjectURL(result.url);
@@ -61,6 +116,11 @@ export function clearShortsStudio() {
   job?.abort();
   job = null;
   clearResult();
+  for (const saved of Object.values(savedModes))
+    if (saved?.result) URL.revokeObjectURL(saved.result.url);
+  delete savedModes.narration;
+  delete savedModes.video;
+  mode = "narration";
   script = null;
   assets = [];
   brief = null;
@@ -72,13 +132,26 @@ export function clearShortsStudio() {
 function ready() {
   return (
     shortsScriptSchema.safeParse(script).success &&
-    assets.length === 6 &&
-    assets.every((a) => a?.image && (!narrated || a.audio))
+    assets.length === SHORTS_SCENES &&
+    assets.every((a) => a?.image && (!narrated || a.audio) && (mode !== "video" || a.video))
   );
 }
 function invalidateImage(i: number) {
   const old = assets[i];
-  assets[i] = old ? { ...old, image: "", ai: false } : null;
+  if (!old) return;
+  delete old.video;
+  delete old.videoTicket;
+  delete old.videoRequestId;
+  delete old.videoFailed;
+  old.image = "";
+  old.ai = false;
+}
+function invalidateAudio(asset: ShortsAsset | null) {
+  if (asset) {
+    delete asset.audio;
+    delete asset.transcript;
+  }
+  return asset;
 }
 const facts = (b: MediaBrief) => ({
   name: b.name,
@@ -96,6 +169,7 @@ function project() {
     area: brief!.area,
     script: script!,
     narrated,
+    mode,
     assets: script!.scenes.map((_, i) => ({
       ai: false,
       ...assets[i],
@@ -121,13 +195,25 @@ export function shortsStudioHtml(next: MediaBrief) {
   if (!next.photos.length) return "";
   const busy = !!job,
     selected = status?.providers.find((p) => p.id === provider);
-  const generateButton = `<button class="btn primary" data-act="shortsGenerate" ${busy || !selected?.configured || !config || (narrated && !config.speech) || (useAiImages && !config.image) || !videoMimeType(true) ? "disabled" : ""}>${busy ? "숏츠 생성 중…" : error ? "이어서 숏츠 생성" : result ? "선택한 설정으로 다시 생성" : "숏츠 바로 생성"}</button>`;
+  const generateButton = `<button class="btn primary" data-act="shortsGenerate" ${busy || !selected?.configured || !config || (narrated && !config.speech) || (mode === "narration" && useAiImages && !config.image) || (mode === "video" && (!config.video || !config.speech)) || !videoMimeType(true) ? "disabled" : ""}>${busy ? "숏츠 생성 중…" : error ? "이어서 숏츠 생성" : result ? "선택한 설정으로 다시 생성" : `15초 ${MODE_LABELS[mode]} 생성`}</button>`;
   return `<section class="shorts-studio stack" aria-labelledby="shortsTitle">
-    <div class="row between"><div><span class="media-eyebrow">이미지 + 내레이션 + 자막</span><h2 id="shortsTitle">30초 내레이션 숏츠</h2></div><span class="chip ink">9:16 · 30초</span></div>
-    <p class="small muted">원하는 옵션을 고르고 한 번만 누르세요. 가게 사진과 정보로 대본·이미지·내레이션부터 30초 영상까지 자동으로 만들어요.</p>
+    <div class="shorts-mode-toggle" role="group" aria-label="숏츠 제작 방식">${Object.entries(
+      MODE_LABELS,
+    )
+      .map(
+        ([id, label]) =>
+          `<button class="btn ${mode === id ? "primary" : ""}" data-act="shortsMode" data-v="${id}" aria-pressed="${mode === id}" aria-label="15초 ${label}" ${busy ? "disabled" : ""}>${label}</button>`,
+      )
+      .join("")}</div>
+    <div class="row between"><div><span class="media-eyebrow">${mode === "video" ? "움직이는 영상" : "이미지"} + 내레이션 + 자막</span><h2 id="shortsTitle">15초 ${MODE_LABELS[mode]}</h2></div><span class="chip ink">9:16 · 15초</span></div>
+    <p class="small muted">${mode === "video" ? "올린 사진을 움직이는 세 장면으로 만들고, 한국어 대사·음성·자막·음악을 합쳐 15초 영상으로 완성해요." : "원하는 옵션을 고르고 한 번만 누르세요. 가게 사진과 정보로 대본·이미지·내레이션부터 15초 영상까지 자동으로 만들어요."}</p>
     <div class="shorts-options">
-      <div class="stack"><span class="lbl">대본을 만들 AI</span><div class="row">${["openai", "anthropic"].map((id) => `<button class="btn sm ${provider === id ? "primary" : ""}" data-act="shortsProvider" data-v="${id}" aria-pressed="${provider === id}" ${busy || !status?.providers.some((p) => p.id === id && p.configured) ? "disabled" : ""}>${PROVIDER_LABELS[id as AiProvider]}</button>`).join("")}</div></div>
-      <div class="stack"><span class="lbl">장면 이미지</span><div class="row"><button class="btn sm ${useAiImages ? "primary" : ""}" data-act="shortsImages" data-v="ai" aria-pressed="${useAiImages}" ${busy || !config?.image ? "disabled" : ""}>AI 연출 3장 추가</button><button class="btn sm ${!useAiImages ? "primary" : ""}" data-act="shortsImages" data-v="photos" aria-pressed="${!useAiImages}" ${busy ? "disabled" : ""}>원본 사진만</button></div></div>
+      ${
+        mode === "narration"
+          ? `<div class="stack"><span class="lbl">대본을 만들 AI</span><div class="row">${["openai", "anthropic"].map((id) => `<button class="btn sm ${provider === id ? "primary" : ""}" data-act="shortsProvider" data-v="${id}" aria-pressed="${provider === id}" ${busy || !status?.providers.some((p) => p.id === id && p.configured) ? "disabled" : ""}>${PROVIDER_LABELS[id as AiProvider]}</button>`).join("")}</div></div>
+      <div class="stack"><span class="lbl">장면 이미지</span><div class="row"><button class="btn sm ${useAiImages ? "primary" : ""}" data-act="shortsImages" data-v="ai" aria-pressed="${useAiImages}" ${busy || !config?.image ? "disabled" : ""}>AI 연출 3장</button><button class="btn sm ${!useAiImages ? "primary" : ""}" data-act="shortsImages" data-v="photos" aria-pressed="${!useAiImages}" ${busy ? "disabled" : ""}>원본 사진만</button></div></div>`
+          : ""
+      }
       <div class="stack"><span class="lbl">한국어 내레이션</span><div class="row">${(
         [
           ["marin", "부드러운 목소리"],
@@ -135,6 +221,7 @@ export function shortsStudioHtml(next: MediaBrief) {
           ["none", "음성 없이"],
         ] as const
       )
+        .filter(([id]) => mode !== "video" || id !== "none")
         .map(
           ([id, label]) =>
             `<button class="btn sm ${(id === "none" ? !narrated : narrated && voice === id) ? "primary" : ""}" data-act="shortsVoice" data-v="${id}" aria-pressed="${id === "none" ? !narrated : narrated && voice === id}" ${busy || (id !== "none" && !config?.speech) ? "disabled" : ""}>${label}</button>`,
@@ -157,24 +244,25 @@ export function shortsStudioHtml(next: MediaBrief) {
           `<button class="btn sm ${scriptStyle === id ? "primary" : ""}" data-act="shortsStyle" data-v="${id}" aria-pressed="${scriptStyle === id}" ${busy ? "disabled" : ""}>${label}</button>`,
       )
       .join("")}</div></div>
-    <p class="xs muted">대본은 선택한 AI로, AI 이미지·목소리는 OpenAI로 만들어요. 생성에는 API 사용료가 발생합니다. 완성 영상에 AI 연출·AI 내레이션 표시가 포함돼요.</p>
-    ${configLoading ? '<p class="xs" role="status">AI 연결을 확인하고 있어요.</p>' : configError ? `<p class="small" role="alert">${esc(configError)}</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>` : !config?.speech || !config?.image ? '<p class="small">OpenAI 이미지·음성 연결이 필요해요. Claude만 연결된 경우 원본 사진·음성 없이 만들기를 선택할 수 있어요.</p>' : ""}
+    <p class="xs muted">${mode === "video" ? "사진을 바탕으로 AI가 움직임을 연출해요. 대본·음성을 함께 만들며 생성 비용이 발생합니다." : "대본은 선택한 AI로, AI 이미지·목소리는 OpenAI로 만들어요. 생성에는 API 사용료가 발생합니다."} 완성 영상에 AI 연출·AI 내레이션 표시가 포함돼요.</p>
+    ${configLoading ? '<p class="xs" role="status">AI 연결을 확인하고 있어요.</p>' : configError ? `<p class="small" role="alert">${esc(configError)}</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>` : mode === "narration" && (!config?.speech || !config?.image) ? '<p class="small">OpenAI 이미지·음성 연결이 필요해요. Claude만 연결된 경우 원본 사진·음성 없이 만들기를 선택할 수 있어요.</p>' : ""}
+    ${mode === "video" && config && (!config.video || !config.speech || !selected?.configured) ? '<p class="small" role="alert">영상과 한국어 음성을 만들 연결이 필요해요. 연결 설정을 확인해 주세요.</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>' : ""}
     ${result && !busy && !error ? `<!-- 다시 생성 버튼 숨김: ${generateButton} -->` : generateButton}
     ${!videoMimeType(true) ? '<p class="small">영상 생성은 최신 Chrome 또는 Safari에서 이용해 주세요.</p>' : ""}
-    ${busy ? `<div class="stack" role="status"><b id="shortsStage">${esc(stage)}</b><progress id="shortsProgress" max="30" value="0" ${stage.startsWith("영상 합성") ? "" : "hidden"}></progress><button class="btn sm" data-act="shortsCancel">만들기 취소</button><p class="xs muted">완성될 때까지 화면을 열어두세요. 대본·이미지·음성을 준비한 뒤 영상까지 자동으로 만들어요.</p></div>` : ""}
+    ${busy ? `<div class="stack" role="status"><b id="shortsStage">${esc(stage)}</b><progress id="shortsProgress" max="15" value="0" ${stage.startsWith("영상 합성") ? "" : "hidden"}></progress><button class="btn sm" data-act="shortsCancel">만들기 취소</button><p class="xs muted">완성될 때까지 화면을 열어두세요. 장면과 음성을 준비한 뒤 영상까지 자동으로 만들어요.</p></div>` : ""}
     ${error ? `<p class="small" role="alert">${esc(error)}</p>` : ""}
     ${
       script
         ? `<div class="stack shorts-preview-column">
-      ${result ? `<video class="shorts-output" controls playsinline src="${result.url}" aria-label="완성된 30초 내레이션 숏츠"></video>` : '<canvas id="shortsPreview" width="720" height="1280" aria-label="내레이션 숏츠 미리보기"></canvas>'}
-      ${result ? `<a class="btn primary" href="${result.url}" download="${esc(next.name.trim() || "홍보")}-내레이션숏츠-30초.${result.extension}">${result.extension.toUpperCase()} 다운로드 ↓</a><p class="xs muted">내용을 확인하고 새로고침 전에 파일을 저장해 주세요.</p>` : ""}
-      <p class="xs muted">720 × 1280 · 장면별 확대·이동 · 문장별 자막${narrated ? " · AI 내레이션" : ""}<br>편집한 이미지 중심의 숏츠입니다.</p>
+      ${result ? `<video class="shorts-output" controls playsinline src="${result.url}" aria-label="완성된 15초 ${MODE_LABELS[mode]}"></video>` : '<canvas id="shortsPreview" width="720" height="1280" aria-label="내레이션 숏츠 미리보기"></canvas>'}
+      ${result ? `<a class="btn primary" href="${result.url}" download="${esc(next.name.trim() || "홍보")}-${mode === "video" ? "영상숏츠" : "내레이션숏츠"}-15초.${result.extension}">${result.extension.toUpperCase()} 다운로드 ↓</a><p class="xs muted">내용을 확인하고 새로고침 전에 파일을 저장해 주세요.</p>` : ""}
+      <p class="xs muted">720 × 1280 · 장면별 확대·이동 · 문장별 자막${narrated ? " · AI 내레이션" : ""}<br>${mode === "video" ? `AI 생성 영상 원본 ${config?.videoResolution || "480p"} · 움직이는 세 장면을 합성합니다.` : "편집한 이미지 중심의 숏츠입니다."}</p>
     </div>${
       !busy
         ? `<details class="shorts-editor media-advanced" ${editorOpen ? "open" : ""}><summary>대본·장면 확인 및 수정 (선택)</summary><div class="stack">
       <div class="shorts-title-fields"><label class="stack"><span class="lbl">고정 제목</span><input class="inp" data-shorts-title="title" maxlength="18" value="${esc(script.title)}" ${busy ? "disabled" : ""}></label><label class="stack"><span class="lbl">강조 문구</span><input class="inp" data-shorts-title="accent" maxlength="18" value="${esc(script.accent)}" ${busy ? "disabled" : ""}></label></div>
-      <p class="xs muted">대본과 가격·시간을 확인해 주세요. 문장은 장면마다 36자 이하로 적어주세요. 장면 길이는 실제 음성에 맞춰 배분해 총 30초가 됩니다.</p>
-      <ol class="shorts-scene-list">${script.scenes.map((s, i) => `<li><button class="shorts-thumb" data-act="shortsPreview" data-v="${i}" aria-label="${i + 1}번 장면 미리보기"><img src="${esc(assets[i]?.image || original(i).src)}" alt="${i + 1}번 장면"><span>${i + 1} / 6</span></button><div class="stack"><label class="stack"><span class="xs muted">기준 사진</span><select class="inp small" data-shorts-photo="${i}" ${busy ? "disabled" : ""}>${next.photos.map((p, n) => `<option value="${n}" ${s.photoIndex === n ? "selected" : ""}>${n + 1}. ${esc(p.caption.slice(0, 50) || "등록한 사진")}</option>`).join("")}</select></label><label class="stack"><span class="lbl">${i + 1}. 내레이션·자막</span><textarea class="inp" rows="2" maxlength="36" data-shorts-line="${i}" ${busy ? "disabled" : ""}>${esc(s.narration)}</textarea></label>${useAiImages && AI_SLOTS.includes(i) ? `<label class="stack"><span class="xs muted">AI 이미지 연출</span><textarea class="inp small" rows="2" maxlength="260" data-shorts-visual="${i}" ${busy ? "disabled" : ""}>${esc(s.visual)}</textarea></label>` : '<span class="xs muted">등록한 원본 사진 사용</span>'}<span class="xs muted">${assets[i]?.image ? "이미지 준비됨" : "이미지 대기"}${narrated ? (assets[i]?.audio ? " · 음성 준비됨" : " · 음성 대기") : " · 음성 없이"}</span>${assets[i]?.audio && narrated ? `<audio controls preload="metadata" src="${assets[i]!.audio}" aria-label="${i + 1}번 AI 내레이션 듣기"></audio>` : ""}</div></li>`).join("")}</ol>
+      <p class="xs muted">대본과 가격·시간을 확인해 주세요. 문장은 장면마다 36자 이하로 적어주세요. 장면 길이는 실제 음성에 맞춰 배분해 총 15초가 됩니다.</p>
+      <ol class="shorts-scene-list">${script.scenes.map((s, i) => `<li><button class="shorts-thumb" data-act="shortsPreview" data-v="${i}" aria-label="${i + 1}번 장면 미리보기"><img src="${esc(assets[i]?.image || original(i).src)}" alt="${i + 1}번 장면"><span>${i + 1} / ${SHORTS_SCENES}</span></button><div class="stack"><label class="stack"><span class="xs muted">기준 사진</span><select class="inp small" data-shorts-photo="${i}" ${busy ? "disabled" : ""}>${next.photos.map((p, n) => `<option value="${n}" ${s.photoIndex === n ? "selected" : ""}>${n + 1}. ${esc(p.caption.slice(0, 50) || "등록한 사진")}</option>`).join("")}</select></label><label class="stack"><span class="lbl">${i + 1}. 내레이션·자막</span><textarea class="inp" rows="2" maxlength="36" data-shorts-line="${i}" ${busy ? "disabled" : ""}>${esc(s.narration)}</textarea></label>${mode === "video" || (useAiImages && AI_SLOTS.includes(i)) ? `<label class="stack"><span class="xs muted">${mode === "video" ? "영상 움직임" : "AI 이미지 연출"}</span><textarea class="inp small" rows="2" maxlength="260" data-shorts-visual="${i}" ${busy ? "disabled" : ""}>${esc(s.visual)}</textarea></label>` : '<span class="xs muted">등록한 원본 사진 사용</span>'}<span class="xs muted">${mode === "video" ? (assets[i]?.video ? "영상 준비됨" : assets[i]?.videoTicket ? "영상 접수됨" : "영상 대기") : assets[i]?.image ? "이미지 준비됨" : "이미지 대기"}${narrated ? (assets[i]?.audio ? " · 음성 준비됨" : " · 음성 대기") : " · 음성 없이"}</span>${mode === "video" && assets[i]?.videoFailed ? `<button class="btn sm" data-act="shortsRetryVideo" data-v="${i}">영상 새로 요청</button>` : ""}${assets[i]?.video ? `<video controls playsinline preload="metadata" src="${esc(assets[i]!.video!)}" aria-label="${i + 1}번 AI 장면"></video>` : ""}${assets[i]?.audio && narrated ? `<audio controls preload="metadata" src="${assets[i]!.audio}" aria-label="${i + 1}번 AI 내레이션 듣기"></audio>` : ""}</div></li>`).join("")}</ol>
       <p class="xs muted">수정한 뒤 위의 숏츠 생성 버튼을 누르면 변경한 부분을 반영해 완성해요.</p>
     </div></details>`
         : ""
@@ -192,7 +280,7 @@ async function refreshConfig(render: () => void) {
     [status, config] = await Promise.all([getAiConfiguration(), getShortsConfiguration()]);
     if (provider === "off") provider = resolveAiProvider(status);
     if (!config.image) useAiImages = false;
-    if (!config.speech) narrated = false;
+    if (!config.speech && mode === "narration") narrated = false;
   } catch {
     configError = "숏츠 AI 연결을 확인하지 못했어요. 다시 확인해 주세요.";
   } finally {
@@ -223,7 +311,7 @@ export function mountShortsStudio(render: () => void) {
           const i = Number(el.dataset["shortsLine"]);
           script.scenes[i]!.narration = el.value;
           const old = assets[i];
-          if (old) assets[i] = { image: old.image, ai: old.ai };
+          invalidateAudio(old || null);
         } else if (el.dataset["shortsPhoto"] !== undefined) {
           const i = Number(el.dataset["shortsPhoto"]);
           script.scenes[i]!.photoIndex = Number(el.value);
@@ -246,8 +334,14 @@ export function mountShortsStudio(render: () => void) {
   void Promise.all(p.assets.map((a) => loadMediaImage(a.image)))
     .then((images) => {
       if (token !== version || !canvas.isConnected) return;
-      const timeline = shortsTimeline([0, 0, 0, 0, 0, 0]);
-      paintShortsFrame(canvas, p, images, timeline, previewIndex * 5 + 1);
+      const timeline = shortsTimeline(Array(SHORTS_SCENES).fill(0));
+      paintShortsFrame(
+        canvas,
+        p,
+        images,
+        timeline,
+        previewIndex * (SHORTS_SECONDS / SHORTS_SCENES) + 1,
+      );
     })
     .catch(() => {});
 }
@@ -260,6 +354,22 @@ async function sourceImage(src: string) {
   canvas.height = Math.round(image.height * scale);
   canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL("image/jpeg", 0.85);
+}
+
+function waitForVideo(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+      reject(new DOMException("영상 만들기를 취소했어요.", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) abort();
+  });
 }
 
 export async function handleShortsAction(
@@ -278,12 +388,29 @@ export async function handleShortsAction(
     return true;
   }
   if (!brief || job) return true;
+  if (action === "shortsMode") {
+    if ((value === "narration" || value === "video") && value !== mode && status) selectMode(value);
+    render();
+    return true;
+  }
+  if (action === "shortsRetryVideo") {
+    const asset = assets[Number(value)];
+    if (asset?.videoFailed) {
+      delete asset.videoTicket;
+      delete asset.videoRequestId;
+      delete asset.videoFailed;
+      error = "";
+    }
+    render();
+    return true;
+  }
   if (action === "shortsPreview") {
-    previewIndex = Math.max(0, Math.min(5, Number(value) || 0));
+    previewIndex = Math.max(0, Math.min(SHORTS_SCENES - 1, Number(value) || 0));
     render();
     return true;
   }
   if (action === "shortsProvider") {
+    if (mode === "video") return true;
     if (provider !== value && status?.providers.some((p) => p.id === value && p.configured)) {
       provider = value as AiProvider;
       script = null;
@@ -306,6 +433,7 @@ export async function handleShortsAction(
     return true;
   }
   if (action === "shortsImages") {
+    if (mode === "video") return true;
     if (useAiImages !== (value === "ai")) {
       useAiImages = value === "ai";
       AI_SLOTS.forEach(invalidateImage);
@@ -315,9 +443,10 @@ export async function handleShortsAction(
     return true;
   }
   if (action === "shortsVoice") {
+    if (mode === "video" && value === "none") return true;
     narrated = value !== "none";
     if (value === "marin" || value === "cedar") {
-      if (voice !== value) assets = assets.map((a) => (a ? { image: a.image, ai: a.ai } : null));
+      if (voice !== value) assets = assets.map(invalidateAudio);
       voice = value;
     }
     clearResult();
@@ -351,8 +480,10 @@ export async function handleShortsAction(
   try {
     if (provider === "off" || !status?.providers.some((p) => p.id === provider && p.configured))
       throw new Error("대본을 만들 ChatGPT 또는 Claude를 선택해 주세요.");
-    if ((useAiImages && !config?.image) || (narrated && !config?.speech))
+    if ((mode === "narration" && useAiImages && !config?.image) || (narrated && !config?.speech))
       throw new Error("선택한 이미지·내레이션의 OpenAI 연결을 확인해 주세요.");
+    if (mode === "video" && (!config?.video || provider !== "openai"))
+      throw new Error("영상과 ChatGPT 연결을 확인해 주세요.");
     // Preserve browser audio permission from this click across all AI requests.
     const preparingAudio = prepareShortsAudio();
     update("숏츠 생성을 시작하고 있어요…");
@@ -360,12 +491,13 @@ export async function handleShortsAction(
     if (!current()) return true;
     clearResult();
     if (!script) {
-      update(`${PROVIDER_LABELS[provider]}로 대본과 여섯 장면을 구성하고 있어요…`);
+      update(`${PROVIDER_LABELS[provider]}로 대본과 세 장면을 구성하고 있어요…`);
       const result = await createAiSample(provider).json(
         shortsScriptPrompt(
           facts(currentBrief),
           currentBrief.photos.map((p) => p.caption),
           scriptStyle,
+          mode,
         ),
         { task: "shortsScript", signal: controller.signal },
       );
@@ -374,7 +506,7 @@ export async function handleShortsAction(
       if (parsed.scenes.some((s) => s.photoIndex >= currentBrief.photos.length))
         throw new Error("AI가 사진 순서를 잘못 골랐어요. 대본을 다시 구성해 주세요.");
       script = parsed;
-      assets = Array.from({ length: 6 }, () => null);
+      assets = Array.from({ length: SHORTS_SCENES }, () => null);
       clearResult();
       previewIndex = 0;
     }
@@ -383,14 +515,14 @@ export async function handleShortsAction(
       throw new Error("제목은 18자, 내레이션은 5~36자, 이미지 연출은 5~260자로 적어주세요.");
     }
     clearResult();
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < SHORTS_SCENES; i++) {
       controller.signal.throwIfAborted();
       const scene = script.scenes[i]!;
       if (!assets[i]?.image) {
         let image = original(i).src,
           ai = false;
-        if (useAiImages && AI_SLOTS.includes(i)) {
-          update(`${i + 1}/6 장면 · AI 연출 이미지를 만들고 있어요…`);
+        if (mode === "narration" && useAiImages && AI_SLOTS.includes(i)) {
+          update(`${i + 1}/${SHORTS_SCENES} 장면 · AI 연출 이미지를 만들고 있어요…`);
           const reference = await sourceImage(image);
           controller.signal.throwIfAborted();
           const response = await requestShortsImage({
@@ -404,8 +536,56 @@ export async function handleShortsAction(
         }
         assets[i] = { ...assets[i], image, ai };
       }
+      if (mode === "video" && !assets[i]!.video) {
+        const asset = assets[i]!;
+        if (asset.videoFailed) throw new Error(`${i + 1}번 장면의 ‘영상 새로 요청’을 눌러주세요.`);
+        if (!asset.videoTicket) {
+          update(`${i + 1}/${SHORTS_SCENES} 장면 · 사진으로 움직이는 영상을 요청하고 있어요…`);
+          const image = await sourceImage(asset.image);
+          controller.signal.throwIfAborted();
+          asset.videoRequestId ||= crypto.randomUUID();
+          // Keep the receipt even if the user cancels while submission is in flight.
+          const response = await requestShortsVideo({
+            data: {
+              requestId: asset.videoRequestId,
+              facts: facts(currentBrief),
+              visual: scene.visual,
+              image,
+            },
+          });
+          if (token !== version) return true;
+          if (!response.ok) throw new Error(`${i + 1}번 영상: ${response.error}`);
+          asset.videoTicket = response.value.ticket;
+          controller.signal.throwIfAborted();
+        }
+        const deadline = Date.now() + 10 * 60_000;
+        while (!asset.video && Date.now() < deadline) {
+          controller.signal.throwIfAborted();
+          const response = await checkShortsVideo({
+            data: { ticket: asset.videoTicket },
+            signal: controller.signal,
+          });
+          if (!current()) return true;
+          if (!response.ok) throw new Error(`${i + 1}번 영상: ${response.error}`);
+          if (response.value.state === "failed") {
+            asset.videoFailed = true;
+            editorOpen = true;
+            throw new Error(`${i + 1}번 영상: ${response.value.error}`);
+          }
+          if (response.value.state === "ready") {
+            asset.video = response.value.url;
+            break;
+          }
+          update(
+            `${i + 1}/${SHORTS_SCENES} 장면 · ${response.value.state === "queued" ? "영상 생성 대기 중" : "사진 속 움직임을 만들고 있어요"}…`,
+          );
+          await waitForVideo(4000, controller.signal);
+        }
+        if (!asset.video)
+          throw new Error("영상 생성이 계속 진행 중이에요. 이어서 생성하면 기존 작업을 확인해요.");
+      }
       if (narrated && !assets[i]!.audio) {
-        update(`${i + 1}/6 장면 · 한국어 내레이션을 만들고 있어요…`);
+        update(`${i + 1}/${SHORTS_SCENES} 장면 · 한국어 내레이션을 만들고 있어요…`);
         const response = await requestShortsSpeech({
           data: { text: scene.narration, voice },
           signal: controller.signal,
@@ -419,11 +599,11 @@ export async function handleShortsAction(
         };
       }
       previewIndex = i;
-      update(`${i + 1}/6 장면 준비 완료`);
+      update(`${i + 1}/${SHORTS_SCENES} 장면 준비 완료`);
     }
     if (!ready()) throw new Error("일부 장면을 준비하지 못했어요. 다시 생성해 주세요.");
     clearResult();
-    update("영상 합성 중 · 0 / 30초");
+    update("영상 합성 중 · 0 / 15초");
     const recording = await recordReferenceShorts(project(), {
       signal: controller.signal,
       music,
@@ -433,14 +613,14 @@ export async function handleShortsAction(
         const preview = document.querySelector<HTMLCanvasElement>("#shortsPreview");
         preview?.getContext("2d")?.drawImage(canvas, 0, 0, 720, 1280);
         const label = document.getElementById("shortsStage");
-        if (label) label.textContent = `영상 합성 중 · ${Math.floor(seconds)} / 30초`;
+        if (label) label.textContent = `영상 합성 중 · ${Math.floor(seconds)} / 15초`;
         const bar = document.querySelector<HTMLProgressElement>("#shortsProgress");
         if (bar) bar.value = seconds;
       },
     });
     if (!current()) return true;
     result = { url: URL.createObjectURL(recording.blob), extension: recording.extension };
-    toast("30초 홍보 숏츠가 완성됐어요.");
+    toast("15초 홍보 숏츠가 완성됐어요.");
   } catch (e) {
     if (token === version)
       error = controller.signal.aborted

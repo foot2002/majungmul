@@ -22,7 +22,7 @@ const brief: MediaBrief = {
 };
 
 describe("promotion media", () => {
-  it("rejects AI completion when its only clip lies outside the actual 30-second scene selection", () => {
+  it("rejects AI completion when its only clip lies outside the actual 15-second scene selection", () => {
     const still = {
       id: "still",
       src: "/still.jpg",
@@ -37,7 +37,7 @@ describe("promotion media", () => {
       ),
     ).toThrow("AI 동영상이 아직 0개");
   });
-  it("places actual AI clips in the middle of the 30-second video and keeps the original intro and CTA", () => {
+  it("places actual AI clips in the middle of the 15-second video and keeps the original intro and CTA", () => {
     const generated = [
       {
         id: "ai",
@@ -52,11 +52,11 @@ describe("promotion media", () => {
     expect(scenes[0]?.photo.id).toBe("a");
     expect(scenes[1]).toMatchObject({
       title: "지글거리는 제육",
-      start: 6,
-      end: 12,
+      start: 3,
+      end: 6,
       photo: { clip: generated[0]!.clip, aiStaged: true },
     });
-    expect(scenes[4]?.end).toBe(30);
+    expect(scenes[4]?.end).toBe(15);
     expect(scenes[4]?.photo.aiStaged).not.toBe(true);
   });
   it("moves a single photo visibly in both directions and zooms in and out without uncovered edges", () => {
@@ -77,10 +77,10 @@ describe("promotion media", () => {
       }
   });
 
-  it("composes 30 seconds of audible, unclipped music with quiet endpoints and distinct moods", () => {
+  it("composes 15 seconds of audible, unclipped music with quiet endpoints and distinct moods", () => {
     const bright = composeMusic("bright"),
       calm = composeMusic("calm");
-    expect(bright.samples.length / bright.sampleRate).toBe(30);
+    expect(bright.samples.length / bright.sampleRate).toBe(15);
     const rms = Math.sqrt(
       bright.samples.reduce((total, value) => total + value * value, 0) / bright.samples.length,
     );
@@ -92,7 +92,7 @@ describe("promotion media", () => {
     expect(Math.abs(bright.samples.at(-1)!)).toBeLessThan(0.001);
     expect(bright.samples.slice(24000, 24100)).not.toEqual(calm.samples.slice(24000, 24100));
   });
-  it("covers exactly 30 seconds without gaps and uses edited captions between intro and visit details", () => {
+  it("covers exactly 15 seconds without gaps and uses edited captions between intro and visit details", () => {
     const scenes = makeScenes(brief);
     expect(scenes).toHaveLength(5);
     expect(scenes[0]?.start).toBe(0);

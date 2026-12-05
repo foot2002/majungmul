@@ -1,14 +1,24 @@
 import { SHORTS_SECONDS, SHORTS_SCENES, type ShortsScript } from "../lib/ai/shorts-contracts";
-import { loadMediaImage, sceneMotion, videoMimeType } from "./media";
+import { loadMediaClip, loadMediaImage, sceneMotion, videoMimeType } from "./media";
 import { composeMusic, type VideoMusic } from "./video-music";
 
-export type ShortsAsset = { image: string; ai: boolean; audio?: string; transcript?: string };
+export type ShortsAsset = {
+  image: string;
+  ai: boolean;
+  audio?: string;
+  transcript?: string;
+  video?: string;
+  videoTicket?: string;
+  videoRequestId?: string;
+  videoFailed?: boolean;
+};
 export type ShortsProject = {
   name: string;
   area: string;
   script: ShortsScript;
   assets: ShortsAsset[];
   narrated: boolean;
+  mode?: "narration" | "video";
 };
 export type ShortsTiming = { start: number; end: number; speechStart: number; rate: number };
 
@@ -18,7 +28,7 @@ export function shortsTimeline(durations: number[]): ShortsTiming[] {
     durations.length !== SHORTS_SCENES ||
     durations.some((d) => !Number.isFinite(d) || d < 0 || d > 20)
   )
-    throw new Error("여섯 장면의 음성 길이를 확인해 주세요.");
+    throw new Error("세 장면의 음성 길이를 확인해 주세요.");
   const weights = durations.map((d) => Math.max(2.5, d + 0.35));
   const total = weights.reduce((sum, n) => sum + n, 0);
   let time = 0;
@@ -61,7 +71,7 @@ export function captionLines(ctx: CanvasRenderingContext2D, text: string, width 
 export function paintShortsFrame(
   canvas: HTMLCanvasElement,
   project: ShortsProject,
-  images: HTMLImageElement[],
+  images: (HTMLImageElement | HTMLVideoElement)[],
   timeline: ShortsTiming[],
   seconds: number,
 ) {
@@ -97,10 +107,13 @@ export function paintShortsFrame(
   ctx.fillText(project.script.accent, 360, 270);
   const drawPhoto = (i: number, p: number, alpha: number) => {
     const img = images[i]!;
-    const motion = sceneMotion(i, p);
-    const scale = Math.max(720 / img.width, 660 / img.height) * motion.zoom;
-    const w = img.width * scale,
-      h = img.height * scale;
+    const isVideo = "videoWidth" in img;
+    const width = isVideo ? img.videoWidth : img.width;
+    const height = isVideo ? img.videoHeight : img.height;
+    const motion = isVideo ? { zoom: 1, x: 0.5, y: 0.5 } : sceneMotion(i, p);
+    const scale = Math.max(720 / width, 660 / height) * motion.zoom;
+    const w = width * scale,
+      h = height * scale;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 340, 720, 660);
@@ -125,7 +138,11 @@ export function paintShortsFrame(
   ctx.fillRect(0, 1000, 720 * Math.min(1, seconds / SHORTS_SECONDS), 5);
   ctx.fillStyle = "#f5f0e8";
   const footer =
-    index === 5 ? (name ? `${name}에서 만나요` : project.script.accent) : project.area || name;
+    index === SHORTS_SCENES - 1
+      ? name
+        ? `${name}에서 만나요`
+        : project.script.accent
+      : project.area || name;
   if (footer) {
     fit(ctx, footer, 31, 620, 700);
     ctx.fillText(footer, 360, 1100);
@@ -133,13 +150,24 @@ export function paintShortsFrame(
   ctx.fillStyle = "#a9a39b";
   ctx.font = "500 18px sans-serif";
   ctx.fillText(
-    [project.narrated ? "AI 내레이션" : "", project.assets[index]?.ai ? "AI 연출 이미지" : ""]
+    [
+      project.narrated ? "AI 내레이션" : "",
+      project.assets[index]?.video
+        ? "AI 생성 영상"
+        : project.assets[index]?.ai
+          ? "AI 연출 이미지"
+          : "",
+    ]
       .filter(Boolean)
       .join(" · "),
     360,
     1210,
   );
-  ctx.fillText(`${String(index + 1).padStart(2, "0")} / 06`, 360, 1160);
+  ctx.fillText(
+    `${String(index + 1).padStart(2, "0")} / ${String(SHORTS_SCENES).padStart(2, "0")}`,
+    360,
+    1160,
+  );
 }
 
 async function resumeAudio(audio: AudioContext) {
@@ -187,17 +215,29 @@ export async function recordReferenceShorts(
     throw new Error("최신 Chrome 또는 Safari에서 영상 저장을 이용해 주세요.");
   if (
     project.assets.length !== SHORTS_SCENES ||
-    (project.narrated && project.assets.some((a) => !a.audio))
+    (project.narrated && project.assets.some((a) => !a.audio)) ||
+    (project.mode === "video" && project.assets.some((a) => !a.video))
   )
-    throw new Error("먼저 모든 장면의 이미지와 음성을 준비해 주세요.");
+    throw new Error("먼저 모든 장면의 사진·영상과 음성을 준비해 주세요.");
   options.signal.throwIfAborted();
   const audio = options.audioContext ?? (await prepareShortsAudio());
   let stream: MediaStream | null = null,
     source: AudioBufferSourceNode | null = null;
+  const clips: HTMLVideoElement[] = [];
+  const preparation = new AbortController();
+  const abortPreparation = () => preparation.abort();
+  options.signal.addEventListener("abort", abortPreparation, { once: true });
   try {
     await resumeAudio(audio);
     const [images, buffers] = await Promise.all([
-      Promise.all(project.assets.map((a) => loadMediaImage(a.image))),
+      Promise.all(
+        project.assets.map(async (a) => {
+          if (project.mode !== "video") return loadMediaImage(a.image);
+          const clip = await loadMediaClip(a.video!, preparation.signal, 4.8);
+          clips.push(clip);
+          return clip;
+        }),
+      ),
       Promise.all(
         project.assets.map(async (a) => {
           if (!project.narrated || !a.audio) return null;
@@ -211,7 +251,7 @@ export async function recordReferenceShorts(
     const timeline = shortsTimeline(buffers.map((b) => b?.duration || 0));
     const offline = new OfflineAudioContext(1, 48000 * SHORTS_SECONDS, 48000);
     if (options.music !== "none") {
-      const composed = composeMusic(options.music),
+      const composed = composeMusic(options.music, SHORTS_SECONDS),
         bg = offline.createBufferSource();
       const buffer = offline.createBuffer(1, composed.samples.length, composed.sampleRate);
       buffer.copyToChannel(composed.samples, 0);
@@ -239,8 +279,25 @@ export async function recordReferenceShorts(
     source.buffer = mixed;
     source.connect(destination);
     const canvas = document.createElement("canvas");
+    let playingIndex = -1,
+      playbackError = false;
     const draw = (time: number) => {
-      paintShortsFrame(canvas, project, images, timeline, Math.min(29.999, time));
+      if (playbackError) throw new Error("AI 영상 재생을 시작하지 못했어요. 다시 합성해 주세요.");
+      const seconds = Math.min(SHORTS_SECONDS - 0.001, time);
+      const index = timeline.findIndex((t) => seconds < t.end);
+      if (project.mode === "video" && index !== playingIndex) {
+        const previous = images[playingIndex];
+        if (previous && "pause" in previous) previous.pause();
+        playingIndex = index;
+        const clip = images[index] as HTMLVideoElement;
+        const timing = timeline[index]!;
+        clip.currentTime = 0;
+        clip.playbackRate = clip.duration / (timing.end - timing.start);
+        void clip.play().catch(() => {
+          playbackError = true;
+        });
+      }
+      paintShortsFrame(canvas, project, images, timeline, seconds);
       options.onProgress(time, canvas);
     };
     draw(0);
@@ -317,6 +374,13 @@ export async function recordReferenceShorts(
     });
     return { blob, extension: blob.type.includes("mp4") ? "mp4" : "webm" };
   } finally {
+    preparation.abort();
+    options.signal.removeEventListener("abort", abortPreparation);
+    clips.forEach((clip) => {
+      clip.pause();
+      clip.removeAttribute("src");
+      clip.load();
+    });
     stream?.getTracks().forEach((t) => t.stop());
     try {
       source?.stop();

@@ -7,7 +7,7 @@ export const MUSIC_LABELS: Record<VideoMusic, string> = {
 };
 const SAMPLE_RATE = 24_000;
 
-export function composeMusic(mode: Exclude<VideoMusic, "none">, seconds = 30) {
+export function composeMusic(mode: Exclude<VideoMusic, "none">, seconds = 15) {
   const samples = new Float32Array(Math.ceil(SAMPLE_RATE * seconds));
   const beat = 60 / (mode === "bright" ? 104 : 80);
   const chords = [
