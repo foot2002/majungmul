@@ -136,6 +136,8 @@ it("keeps screenshot coordinates correct when the view is enlarged", async () =>
   fireEvent.click(image, { clientX: 180, clientY: 470 });
   await vi.advanceTimersByTimeAsync(0);
   expect(client.input).toHaveBeenCalledWith("job-1", "frame-1", { type: "click", x: 280, y: 450 });
+  expect(field.type).toBe("text");
+  fireEvent.click(view.element.querySelector("[data-reveal]")!);
   expect(field.type).toBe("password");
   fireEvent.click(view.element.querySelector("[data-reveal]")!);
   expect(field.type).toBe("text");

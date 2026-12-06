@@ -25,8 +25,8 @@ export class NaverRemoteAuth {
       <p class="small" role="status" data-auth-notice>인증 화면을 불러오고 있어요…</p>
       <div class="naver-auth-viewport"><img class="naver-auth-screen" alt="서버의 네이버 인증 화면. 입력칸이나 버튼을 눌러 조작하세요." draggable="false" hidden></div>
       <button class="btn sm" type="button" data-zoom aria-pressed="false">인증 화면 확대</button>
-      <form class="naver-auth-entry"><label class="small">네이버에 입력할 내용<input class="inp" type="password" name="naver-auth-text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="256" placeholder="인증번호·보안 확인 내용을 직접 입력"></label><button class="btn primary" type="submit">입력 전송</button></form>
-      <button class="btn sm" type="button" data-reveal aria-pressed="false">입력 내용 보기</button>
+      <form class="naver-auth-entry"><label class="small">네이버에 입력할 내용<input class="inp" type="text" inputmode="text" lang="ko" name="naver-auth-text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="256" placeholder="한글·영문·숫자로 인증 내용 입력"></label><button class="btn primary" type="submit">입력 전송</button></form>
+      <button class="btn sm" type="button" data-reveal aria-pressed="true">입력 내용 숨기기</button>
       <div class="naver-auth-controls"><button class="btn sm primary" type="button" data-confirm>네이버 확인</button><button class="btn sm" type="button" data-key="Tab">다음 입력칸</button><button class="btn sm" type="button" data-key="Backspace">한 글자 지우기</button><button class="btn sm" type="button" data-scroll="-400">네이버 화면 위로</button><button class="btn sm" type="button" data-scroll="400">네이버 화면 아래로</button><button class="btn sm" type="button" data-refresh>화면 새로고침</button></div>
       <p class="small" data-auth-result hidden></p>`;
     this.image = this.element.querySelector("img")!;
