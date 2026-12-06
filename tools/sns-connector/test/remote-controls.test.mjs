@@ -75,4 +75,26 @@ test("remote keyboard controls perform native editing and confirmation; scrollin
   assert.notEqual(refreshed.id, after.id);
   assert.equal(await driver.executeScript("return document.getElementById('first').value"), "테스트1");
   assert.equal(requests, 1, "Refreshing the screenshot must not reload authentication");
+  // Security checks can use a click handler without a form or Enter handler.
+  // A keyboard-only confirmation silently does nothing on this kind of page.
+  await driver.executeScript(`
+    document.body.innerHTML='<input id="verification"><button id="verify" type="button" style="margin-top:1000px">확인</button>';
+    window.confirmations=0;
+    document.getElementById('verify').onclick=()=>window.confirmations++;
+    document.getElementById('verification').focus();
+  `);
+  await send({ type: "text", text: "manual-fixture-input" });
+  await key("Enter");
+  assert.equal(await driver.executeScript("return window.confirmations"), 0);
+  await send({ type: "confirm" });
+  assert.equal(await driver.executeScript("return window.confirmations"), 1);
+  assert.equal(await driver.executeScript("return document.getElementById('verification').value"), "manual-fixture-input");
+  await driver.executeScript("document.getElementById('verify').disabled=true");
+  await assert.rejects(send({ type: "confirm" }), /비활성화/);
+  await driver.executeScript(`
+    document.getElementById('verify').disabled=false;
+    const duplicate=document.createElement('button'); duplicate.textContent='확인'; document.body.append(duplicate);
+  `);
+  await assert.rejects(send({ type: "confirm" }), /하나로 찾지/);
+  assert.equal(await driver.executeScript("return window.confirmations"), 1, "Never guess between confirmation buttons");
 });

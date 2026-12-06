@@ -162,6 +162,24 @@ export class RemoteBrowser extends SeleniumBrowser {
         if (!editable)
           throw new UserError("먼저 네이버 화면의 입력칸을 눌러 선택한 뒤 내용을 전송해 주세요.", 409);
         await cdp("Input.insertText", { text: input.text });
+      } else if (input.type === "confirm") {
+        // This is an explicit user action, not a guessed Enter-key submission.
+        // Only a single visible confirmation control can be activated. Never
+        // inspect challenge text/answers, invoke page handlers, or retry a click.
+        const buttons = await context.driver.executeScript(`
+          return [...document.querySelectorAll('button, input[type="submit"], input[type="button"], [role="button"]')]
+            .filter(element => {
+              const rect = element.getBoundingClientRect(), style = getComputedStyle(element);
+              const label = (element.getAttribute('aria-label') || (element.tagName === 'INPUT' ? element.value : element.innerText) || '').trim();
+              return ['확인', 'Confirm', 'Verify'].includes(label) && rect.width > 0 && rect.height > 0 &&
+                style.visibility !== 'hidden' && style.display !== 'none' && style.opacity !== '0';
+            });
+        `);
+        if (buttons.length !== 1)
+          throw new UserError("확인 버튼을 하나로 찾지 못했어요. 네이버 화면의 확인 버튼을 직접 눌러 주세요.", 409);
+        if (!(await buttons[0].isEnabled()) || (await buttons[0].getAttribute("aria-disabled")) === "true")
+          throw new UserError("네이버 확인 버튼이 아직 비활성화돼 있어요. 입력 내용을 확인해 주세요.", 409);
+        await buttons[0].click();
       } else if (input.type === "key") {
         const keys = { Enter: 13, Tab: 9, Backspace: 8, Escape: 27 };
         if (!Object.hasOwn(keys, input.key)) throw new UserError("지원하지 않는 키예요.");
