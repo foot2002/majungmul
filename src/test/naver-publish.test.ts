@@ -220,3 +220,54 @@ it("remote authentication preserves the mobile input during polling and removes 
     timeout: 2500,
   });
 });
+
+it("waits for server capacity before posting and re-enables the button without replay", async () => {
+  const client = await mount(false, { isRemote: true });
+  client.status.mockResolvedValue({
+    saved: false,
+    username: "",
+    jobs: [],
+    capacity: { busy: true },
+  });
+  fill("naver-username", "guest_account");
+  fill("naver-password", "private-password");
+  click("publish");
+  await waitFor(() => expect(document.body.textContent).toContain("발행 버튼이 자동으로 활성화"));
+  expect(client.publish).not.toHaveBeenCalled();
+  expect(document.querySelector<HTMLButtonElement>('[data-naver="publish"]')!.disabled).toBe(true);
+  client.status.mockResolvedValue({
+    saved: false,
+    username: "",
+    jobs: [],
+    capacity: { busy: false },
+  });
+  await waitFor(
+    () =>
+      expect(document.querySelector<HTMLButtonElement>('[data-naver="publish"]')!.disabled).toBe(
+        false,
+      ),
+    { timeout: 4000 },
+  );
+  expect(client.publish).not.toHaveBeenCalled();
+});
+
+it("keeps polling through worker recovery without resubmitting a public post", async () => {
+  const pending = { ...job, status: "logging_in", message: "연결 중", url: undefined };
+  const client = await mount(false, {
+    isRemote: true,
+    publish: vi.fn(async (post) => ({ ...pending, requestId: post.requestId })),
+    job: vi
+      .fn()
+      .mockRejectedValueOnce(new ConnectorError("서버 복구 중", 503))
+      .mockResolvedValue({ ...pending, status: "failed", message: "인증 시간이 지나 종료했어요." }),
+  });
+  fill("naver-username", "guest_account");
+  fill("naver-password", "private-password");
+  click("publish");
+  await waitFor(() => expect(document.body.textContent).toContain("인증 시간이 지나 종료"), {
+    timeout: 6000,
+  });
+  expect(client.publish).toHaveBeenCalledTimes(1);
+  expect(client.job).toHaveBeenCalledTimes(2);
+  expect(document.querySelector('[data-naver="new"]')).not.toBeNull();
+}, 8000);

@@ -5,6 +5,23 @@ import { UserError } from "./protocol.mjs";
 // The server always uses headless Chrome. Logical authentication mode is retained
 // for the existing login state machine, without restarting a live OTP challenge.
 export class RemoteBrowser extends SeleniumBrowser {
+  constructor(...args) {
+    super(...args);
+    this.commands = new Map();
+    this.screens = new Map();
+  }
+  oldestCommandAt() {
+    return this.commands.size ? Math.min(...this.commands.values()) : null;
+  }
+  async track(operation) {
+    const id = Symbol();
+    this.commands.set(id, Date.now());
+    try {
+      return await operation();
+    } finally {
+      this.commands.delete(id);
+    }
+  }
   async login(job, login, remember, needsAuth, check) {
     return super.login(
       job,
@@ -21,7 +38,11 @@ export class RemoteBrowser extends SeleniumBrowser {
     );
   }
   async buildDriver(profile) {
-    return super.buildDriver(profile, true);
+    const driver = await this.track(() => super.buildDriver(profile, true));
+    const executor = driver.getExecutor(),
+      execute = executor.execute.bind(executor);
+    executor.execute = (command) => this.track(() => execute(command));
+    return driver;
   }
   async changeMode(context, headless) {
     await context.driver
@@ -46,7 +67,12 @@ export class RemoteBrowser extends SeleniumBrowser {
   }
   async authContext(job) {
     const context = [...this.drivers.values()].find((c) => c.remoteJobId === job.id);
-    if (job.status !== "needs_auth" || !context || context.headless !== false)
+    if (
+      job.status !== "needs_auth" ||
+      job.cancelRequestedAt ||
+      !context ||
+      context.headless !== false
+    )
       throw new UserError("인증 화면을 기다리는 작업만 조작할 수 있어요.", 409);
     const url = await context.driver.getCurrentUrl();
     const parsed = new URL(url);
@@ -55,6 +81,12 @@ export class RemoteBrowser extends SeleniumBrowser {
     return { context, url };
   }
   async screen(job) {
+    if (this.screens.has(job.id)) return this.screens.get(job.id);
+    const pending = this.capture(job).finally(() => this.screens.delete(job.id));
+    this.screens.set(job.id, pending);
+    return pending;
+  }
+  async capture(job) {
     const { context, url } = await this.authContext(job);
     const metrics = await context.driver.sendAndGetDevToolsCommand("Page.getLayoutMetrics", {});
     const viewport = metrics.cssLayoutViewport || metrics.layoutViewport;

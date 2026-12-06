@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { UserError } from "./protocol.mjs";
+import { timedJob } from "./remote-watchdog.mjs";
 
 export function remoteHandler(connector, browser, secret) {
   return async (req, res) => {
@@ -9,7 +10,7 @@ export function remoteHandler(connector, browser, secret) {
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
       });
-      res.end(JSON.stringify(value));
+      res.end(JSON.stringify(value?.id && value?.status ? timedJob(value) : value));
     };
     const auth = Buffer.from(req.headers.authorization || ""),
       expected = Buffer.from(`Bearer ${secret}`);
@@ -47,8 +48,14 @@ export function remoteHandler(connector, browser, secret) {
         if (!body || typeof body !== "object" || Array.isArray(body))
           throw new UserError("요청 형식을 확인해 주세요.");
       }
-      if (req.method === "GET" && url.pathname === "/naver/status")
-        return reply(200, await connector.status(session));
+      if (req.method === "GET" && url.pathname === "/naver/status") {
+        const status = await connector.status(session);
+        return reply(200, {
+          ...status,
+          jobs: status.jobs.map(timedJob),
+          capacity: { busy: connector.locks.size >= connector.maxConcurrent },
+        });
+      }
       if (req.method === "GET" && url.pathname === "/naver/requests")
         return reply(200, connector.byRequest(session, url.searchParams.get("id")));
       if (req.method === "DELETE" && url.pathname === "/naver/account")
@@ -76,9 +83,11 @@ export function remoteHandler(connector, browser, secret) {
     } catch (error) {
       return reply(error instanceof UserError ? error.status : 503, {
         error:
-          error instanceof UserError
-            ? error.message
-            : "서버의 네이버 화면을 처리하지 못했어요. 잠시 후 다시 확인해 주세요.",
+          error instanceof UserError && error.status === 429
+            ? "서버가 다른 발행 작업을 처리하고 있어요. 작업이 끝나면 발행 버튼이 다시 활성화돼요."
+            : error instanceof UserError
+              ? error.message
+              : "서버의 네이버 화면을 처리하지 못했어요. 잠시 후 다시 확인해 주세요.",
       });
     }
   };

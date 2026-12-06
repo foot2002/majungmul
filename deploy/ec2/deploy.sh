@@ -21,6 +21,7 @@ npm run build:ec2
 if [[ "$target" == dev ]]; then
   mkdir -p .output/sns-worker
   cp tools/sns-connector/*.mjs tools/sns-connector/package.json tools/sns-connector/package-lock.json .output/sns-worker/
+  cp deploy/ec2/majungmul-sns-dev.service .output/sns-worker/
 fi
 release="$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)"
 archive="$(mktemp -d)/majungmul.tar.gz"
@@ -58,6 +59,9 @@ with urllib.request.urlopen(req, timeout=10) as response:
 PY
   fi
   npm --prefix "$base/releases/$release/sns-worker" ci --omit=dev --no-audit --no-fund
+  cp "/etc/systemd/system/$worker.service" "$base/releases/$release/sns-worker/previous-worker.service"
+  install -m 644 "$base/releases/$release/sns-worker/majungmul-sns-dev.service" "/etc/systemd/system/$worker.service"
+  systemctl daemon-reload
 fi
 ln -s "$base/releases/$release" "$base/current.next"
 mv -Tf "$base/current.next" "$base/current"
@@ -88,7 +92,11 @@ else
   ln -s "$previous" "$base/current.rollback"
   mv -Tf "$base/current.rollback" "$base/current"
   systemctl restart "$unit"
-  if "$has_worker"; then systemctl restart "$worker" || true; fi
+  if "$has_worker"; then
+    install -m 644 "$base/releases/$release/sns-worker/previous-worker.service" "/etc/systemd/system/$worker.service"
+    systemctl daemon-reload
+    systemctl restart "$worker" || true
+  fi
   echo 'Deployment failed; restored previous release.' >&2
   exit 1
 fi

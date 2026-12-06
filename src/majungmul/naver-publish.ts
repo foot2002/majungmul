@@ -56,6 +56,7 @@ export class NaverPanel {
   private job: NaverJob | null = null;
   private receipt: Receipt | null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private capacityTimer: ReturnType<typeof setTimeout> | null = null;
   private loaded = false;
   private authView: NaverRemoteAuth | null = null;
   constructor(
@@ -83,6 +84,8 @@ export class NaverPanel {
     this.password = "";
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (this.capacityTimer) clearTimeout(this.capacityTimer);
+    this.capacityTimer = null;
   }
   private saveReceipt() {
     try {
@@ -135,15 +138,18 @@ export class NaverPanel {
   private draw() {
     const host = this.host;
     if (!host || !host.isConnected) return;
-    const remoteAuth = this.client.isRemote && this.job?.status === "needs_auth";
+    const remoteAuth =
+      this.client.isRemote && this.job?.status === "needs_auth" && !this.job.cancelRequestedAt;
     if (!remoteAuth || this.authView?.jobId !== this.job?.id) {
       this.authView?.stop();
       this.authView = null;
     }
     const busy = this.sending || Boolean(this.job && !isNaverTerminal(this.job.status));
     const locked = busy || Boolean(this.receipt);
+    const serverBusy = this.client.isRemote && this.info?.capacity?.busy && !busy;
     const draft = this.context.getDraft();
-    const canStart = !this.loading && !locked && draft.title.trim() && draft.text.trim();
+    const canStart =
+      !this.loading && !locked && !serverBusy && draft.title.trim() && draft.text.trim();
     host.innerHTML = `<div class="stack naver-publish">
       <h2>네이버 블로그에 공개 발행</h2>
       <p class="small muted">블로그 제목·본문과 사진 ${draft.photos.length}장을 전체 공개로 올려요. 글 입력·사진 첨부·발행은 창 없이 백그라운드에서 진행해요.</p>
@@ -159,12 +165,14 @@ export class NaverPanel {
       `
       }
       ${this.loading ? '<p class="small" role="status">네이버 발행 연결을 확인하고 있어요…</p>' : ""}
+      ${serverBusy ? '<div class="banner info" role="status">서버가 발행 작업을 처리하거나 정리하고 있어요. 완료되면 발행 버튼이 자동으로 활성화돼요.</div>' : ""}
       ${this.error ? `<div class="banner warn" role="alert">${escape(this.error)}</div><button type="button" class="btn sm" data-naver="check">연결·발행 상태 다시 확인</button>` : ""}
       ${this.job ? `<div data-naver-status class="banner ${this.job.status === "done" ? "good" : "info"}" role="status">${escape(this.job.message)}</div>${this.job.url ? `<a class="btn primary" href="${escape(this.job.url)}" target="_blank" rel="noopener noreferrer">발행된 글 보기</a>` : ""}${this.job.blogUrl && ["uncertain", "interrupted"].includes(this.job.status) ? `<a class="btn" href="${escape(this.job.blogUrl)}" target="_blank" rel="noopener noreferrer">블로그에서 발행 여부 확인</a>` : ""}` : ""}
       ${remoteAuth ? "<div data-naver-auth></div>" : ""}
+      ${remoteAuth ? `<p class="small muted" data-naver-deadline>${this.authRemaining()}</p>` : ""}
       ${!locked ? `<button type="button" class="btn primary lg block" data-naver="publish" ${canStart ? "" : "disabled"}>네이버 블로그에 공개 발행</button>` : ""}
       ${this.job?.status === "needs_attention" ? `<button type="button" class="btn primary" data-naver="retry" ${this.resuming ? "disabled" : ""}>다시 확인하고 발행</button>` : ""}
-      ${busy && this.job && this.job.status !== "publishing" ? '<button type="button" class="btn" data-naver="cancel">발행 취소</button>' : ""}
+      ${busy && this.job && this.job.status !== "publishing" ? `<button type="button" class="btn" data-naver="cancel" ${this.job.cancelRequestedAt ? "disabled" : ""}>${this.job.cancelRequestedAt ? "작업 정리 중…" : "발행 취소"}</button>` : ""}
       ${this.receipt && !busy ? `<button type="button" class="btn" data-naver="new">${["uncertain", "interrupted"].includes(this.job?.status || "") || !this.job ? "발행 여부 확인 후 새 발행 준비" : "새 발행 준비"}</button>` : ""}
       <p class="xs muted">${this.client.isRemote ? "서버에서 네이버에 발행해요. PC 실행기는 필요 없어요. 추가 인증이 나오면 이 화면에서 직접 완료해 주세요." : "이 PC의 SNS 실행기와 Chrome을 사용해요. 로그인·추가 인증이 필요할 때만 창이 열려요. 인증이 끝나면 창을 닫고 자동으로 발행해요."}</p>
     </div>`;
@@ -197,6 +205,46 @@ export class NaverPanel {
       event.preventDefault();
       void this.action(button.dataset["naver"] || "");
     };
+    this.scheduleCapacity();
+  }
+  private authRemaining() {
+    if (!this.job?.deadlineAt)
+      return "인증은 5분 안에 완료해 주세요. 시간이 지나면 작업이 자동 종료돼요.";
+    const seconds = Math.max(0, Math.ceil((this.job.deadlineAt - Date.now()) / 1000));
+    return `인증 대기 ${Math.floor(seconds / 60)}분 ${seconds % 60}초 남음 · 시간이 지나면 작업이 자동 종료돼요.`;
+  }
+  private scheduleCapacity() {
+    if (this.capacityTimer) clearTimeout(this.capacityTimer);
+    this.capacityTimer = null;
+    if (
+      !this.host ||
+      !this.client.isRemote ||
+      !this.info?.capacity?.busy ||
+      (this.job && !isNaverTerminal(this.job.status))
+    )
+      return;
+    this.capacityTimer = setTimeout(async () => {
+      if (!this.host) return;
+      try {
+        this.info = await this.client.status();
+        const active = this.info.jobs.find((job) => !isNaverTerminal(job.status));
+        if (active) {
+          this.job = active;
+          this.schedule();
+        }
+        if (!this.info.capacity?.busy || active || this.error) {
+          this.error = "";
+          this.draw();
+        }
+      } catch (error) {
+        if (this.error !== (error as Error).message) {
+          this.error = (error as Error).message;
+          this.draw();
+        }
+      } finally {
+        this.scheduleCapacity();
+      }
+    }, 3000);
   }
   private async action(action: string) {
     if (action === "publish") {
@@ -220,8 +268,9 @@ export class NaverPanel {
         return;
       }
       if (action === "cancel" && this.job) {
-        await this.client.cancel(this.job.id);
+        this.job = await this.client.cancel(this.job.id);
         this.error = "취소 요청을 보냈어요. 잠시 기다려 주세요.";
+        this.schedule();
       }
       if (action === "forget") {
         await this.client.forget();
@@ -253,6 +302,10 @@ export class NaverPanel {
     let sent = false;
     try {
       this.info = await this.client.status();
+      if (this.client.isRemote && this.info.capacity?.busy)
+        throw new Error(
+          "서버가 발행 작업을 처리하고 있어요. 작업이 끝나면 발행 버튼이 다시 활성화돼요.",
+        );
       if (!this.info.saved && (!login.username || !login.password))
         throw new Error("네이버 아이디와 비밀번호를 입력해 주세요.");
       const requestId = crypto.randomUUID();
@@ -300,24 +353,37 @@ export class NaverPanel {
   private schedule() {
     if (this.timer) clearTimeout(this.timer);
     if (!this.host || !this.job || isNaverTerminal(this.job.status)) return;
-    this.timer = setTimeout(() => {
-      void this.poll();
-    }, 1500);
+    this.timer = setTimeout(
+      () => {
+        void this.poll();
+      },
+      this.error ? 3000 : 1500,
+    );
   }
   private async poll() {
     if (!this.job) return;
+    let retryRead = false;
     try {
       this.job = await this.client.job(this.job.id);
       this.error = "";
       if (isNaverTerminal(this.job.status)) this.info = await this.client.status();
     } catch (e) {
       this.error = (e as Error).message;
+      retryRead =
+        this.client.isRemote && e instanceof ConnectorError && (e.status === 0 || e.status >= 500);
     }
     // Keep the mobile keyboard, focus and partially typed OTP while polling.
-    if (!this.error && this.job.status === "needs_auth" && this.authView?.element.isConnected) {
+    if (
+      !this.error &&
+      this.job.status === "needs_auth" &&
+      !this.job.cancelRequestedAt &&
+      this.authView?.element.isConnected
+    ) {
       const message = this.host?.querySelector("[data-naver-status]");
       if (message) message.textContent = this.job.message;
+      const countdown = this.host?.querySelector("[data-naver-deadline]");
+      if (countdown) countdown.textContent = this.authRemaining();
     } else this.draw();
-    if (!this.error) this.schedule();
+    if (!this.error || retryRead) this.schedule();
   }
 }
