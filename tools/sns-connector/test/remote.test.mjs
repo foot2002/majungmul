@@ -176,10 +176,26 @@ test(
     let frame = await browser.screen(internal);
     assert.match(frame.image, /^data:image\/jpeg;base64,/);
     await context.driver.executeScript("document.activeElement.blur()");
+    // Real incident: Naver has one visible verification input, with BODY focused.
+    // User-provided text should reach that field without an extra screenshot tap.
+    await browser.input(internal, { frame: frame.id, type: "text", text: "fixture-auto" });
+    assert.equal(await context.driver.findElement(By.id("otp")).getAttribute("value"), "fixture-auto");
+    await context.driver.findElement(By.id("otp")).clear();
+    await context.driver.executeScript(`
+      document.activeElement.blur();
+      const second = document.createElement('input'); second.id = 'second'; document.body.append(second);
+    `);
     await assert.rejects(
       browser.input(internal, { frame: frame.id, type: "text", text: "fixture-code" }),
       /입력칸을 눌러/,
     );
+    await context.driver.executeScript("document.getElementById('second').remove()");
+    await context.driver.executeScript("document.getElementById('otp').type = 'password'; document.activeElement.blur()");
+    await assert.rejects(
+      browser.input(internal, { frame: frame.id, type: "text", text: "fixture-code" }),
+      /입력칸을 눌러/,
+    );
+    await context.driver.executeScript("document.getElementById('otp').type = 'text'");
     const rect = await context.driver.findElement(By.id("otp")).getRect();
     await browser.input(internal, { frame: frame.id, type: "click", x: rect.x + 5, y: rect.y + 5 });
     await browser.input(internal, { frame: frame.id, type: "text", text: "fixture-code" });
