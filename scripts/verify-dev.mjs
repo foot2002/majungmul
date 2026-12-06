@@ -1,0 +1,16 @@
+import { spawnSync } from "node:child_process";
+
+const checks = [
+  [process.execPath, ["--test", "scripts/test/release-dev.test.mjs"]],
+  ["npm", ["test"]],
+  ["npx", ["tsc", "--noEmit"]],
+  ["npm", ["run", "sns:test"]],
+  [process.execPath, ["--test", "tools/sns-connector/test/remote-controls.test.mjs", "tools/sns-connector/test/remote.test.mjs"], { SNS_BROWSER_TEST: "1" }],
+];
+for (const [command, args, extra] of checks) {
+  const result = spawnSync(command, args, {
+    stdio: "inherit", env: { ...process.env, ...extra }, shell: process.platform === "win32",
+  });
+  if (result.error || result.status !== 0) process.exit(result.status || 1);
+}
+console.log("Development checks passed. Browser tests use fixtures; actual Naver authentication is not certified by these tests.");

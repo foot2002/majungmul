@@ -15,14 +15,36 @@ fi
 if [[ -n $(git status --porcelain) ]]; then
   echo 'Commit working changes before deployment.' >&2; exit 1
 fi
-npm test
-npx tsc --noEmit
+commit=$(git rev-parse HEAD)
+tree=$(git rev-parse 'HEAD^{tree}')
+git fetch origin "$branch"
+if [[ $(git rev-parse "origin/$branch") != "$commit" ]]; then
+  echo "Deploy the exact commit pushed to origin/$branch. Merge and push first." >&2; exit 1
+fi
+if [[ "$target" == dev ]]; then
+  if [[ ${MAJUNGMUL_VERIFIED_TREE:-} != "$tree" ]]; then
+    npm run verify:dev
+  else
+    echo "Using local validation for tree $tree."
+  fi
+else
+  npm test
+  npx tsc --noEmit
+fi
 npm run build:ec2
 if [[ "$target" == dev ]]; then
   mkdir -p .output/sns-worker
   cp tools/sns-connector/*.mjs tools/sns-connector/package.json tools/sns-connector/package-lock.json .output/sns-worker/
   cp deploy/ec2/majungmul-sns-dev.service .output/sns-worker/
 fi
+[[ -z $(git status --porcelain) ]] || { echo 'Build changed source files; inspect and commit before deployment.' >&2; exit 1; }
+remote_commit=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+[[ "$remote_commit" == "$commit" ]] || { echo "origin/$branch changed during validation; deploy the newer integrated commit." >&2; exit 1; }
+node --input-type=module - "$target" "$branch" "$commit" "$tree" <<'NODE'
+import { writeFileSync } from 'node:fs';
+const [environment, branch, commit, tree] = process.argv.slice(2);
+writeFileSync('.output/release.json', JSON.stringify({ environment, branch, commit, tree, builtAt: new Date().toISOString() }, null, 2) + '\n');
+NODE
 release="$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)"
 archive="$(mktemp -d)/majungmul.tar.gz"
 trap 'rm -f "$archive"; rmdir "$(dirname "$archive")"' EXIT
