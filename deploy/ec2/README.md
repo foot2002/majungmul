@@ -67,21 +67,70 @@ sudo systemctl restart majungmul-prod
 기존 `/etc/nginx/majungmul-dev-allow.conf`는 더 이상 포함하지 않는다.
 보안 그룹을 열어도 이 파일의 `deny all` 때문에 403이 발생하던 중복 제한을 제거했다.
 
-## 다음 배포
+## 개발과 배포 순서
+
+`로컬 작업 브랜치에서 개발 → 로컬 검증 → dev 머지·푸시 → 개발서버 배포`를 사용한다.
+서버의 배포 파일을 직접 수정하지 않는다. 운영 `main` 배포는 별도로 진행한다.
+
+```sh
+# 최초 의존성 설치
+npm ci
+npm --prefix tools/sns-connector ci
+
+# 현재 작업 브랜치: 서버와 같은 네이버 발행 경로로 로컬 개발
+npm run dev:server
+# http://127.0.0.1:5181/?mode=guest
+```
+
+`dev:server`는 Vite와 `remote-server.mjs`를 함께 실행하며, EC2와 같은
+`RemoteBrowser`·서버 API·인증 화면 전달 코드를 사용한다. 기존 `npm run dev`와
+PC용 `npm run sns:connector`도 유지한다. 두 실행 방식의 검증 결과를 구분한다.
+같은 코드라도 로컬 macOS와 EC2 Linux의 운영체제·접속 IP·Chrome 로그인 세션은
+다르므로, 로컬 인증 성공이 실제 네이버의 서버 인증 성공을 보장하지 않는다.
+
+로컬 서버용 포트는 앱 `5181`, 작업자 `43128`이며, 필요하면
+`MAJUNGMUL_DEV_PORT` / `MAJUNGMUL_DEV_WORKER_PORT`로 변경한다. 사용 중인 포트이면
+다른 실행기에 연결하지 않고 종료한다. 작업자 비밀값은 실행마다 생성해 두 프로세스의
+환경에만 전달하며 `.env_dev`를 수정하거나 출력하지 않는다. 로컬 작업자 데이터는
+`~/.majungmul-sns-dev-server`에 별도 저장한다. `Ctrl+C`로 두 프로세스를 종료한다.
+
+```sh
+# 변경 파일을 검토하고 작업 브랜치에 커밋한 후 실행
+MAJUNGMUL_SSH_KEY=/path/to/key.pem npm run release:dev
+```
+
+이 명령은 다음 순서로 동작한다.
+
+1. 작업 브랜치의 커밋 여부와 원격 `dev`를 확인한다.
+2. 로컬 `dev`에 작업을 통합하고, 커밋 전 `npm run verify:dev`를 실행한다.
+3. 웹 테스트·타입 검사·SNS 테스트·실제 Chrome의 가상 인증 화면 검사가 모두 통과하면 머지 커밋을 만들고 두 브랜치를 푸시한다.
+4. 검증된 동일 파일 트리만 빌드해 개발서버에 배포하고 앱과 SNS 작업자의 상태를 확인한다.
+5. 성공 또는 실패 후 원래 작업 브랜치로 돌아온다. 검증 실패 시 미완료 머지를 취소하고 `dev`를 푸시하지 않는다.
+
+검증 결과 재사용은 이 실행에서 확인한 정확한 파일 트리에 한정한다.
+실제 네이버 로그인·추가 인증·공개 발행은 자동 검증에 포함되지 않는다.
+인증이나 발행 작업이 진행 중이면 배포를 중단하며, 완료 후 같은 명령을 다시 실행한다.
+배포만 실패했다면 Git의 머지는 보존된다. 원인을 해결한 뒤 재배포한다.
+
+## 기존 dev 커밋 재배포
 
 로컬에서 테스트와 빌드를 수행하고 `.output/`만 전송한다.
-배포 명령은 브랜치와 커밋되지 않은 변경을 검사하며, 해당 환경만 재시작한다.
+배포 명령은 브랜치·커밋되지 않은 변경·최신 원격 브랜치와의 일치를 검사하며, 해당 환경만 재시작한다.
 시작 또는 HTTP 상태 확인이 실패하면 이전 배포본으로 되돌린다.
 
 ```sh
 # 로컬: 개발 배포
 git switch dev
-MAJUNGMUL_SSH_KEY=/path/to/key.pem bash deploy/ec2/deploy.sh dev
+git pull --ff-only origin dev
+MAJUNGMUL_SSH_KEY=/path/to/key.pem npm run deploy:dev
 
 # 로컬: 검증된 변경을 main에 반영한 후 운영 배포
 git switch main
 MAJUNGMUL_SSH_KEY=/path/to/key.pem bash deploy/ec2/deploy.sh prod
 ```
+
+각 서버 릴리스의 `release.json`에는 배포 환경, 브랜치, 전체 커밋 ID, 파일 트리 ID,
+빌드 시간이 기록된다. 환경파일과 API 키는 포함하지 않는다.
 
 이 스크립트 자체도 운영에 사용할 `main`에 반영되어 있어야 한다.
 `main` 반영 및 운영 버전 교체는 이번 환경 분리와 별도로 수행한다.
