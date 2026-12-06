@@ -10,7 +10,10 @@ import { DevelopmentSupervisor } from "./dev-supervisor.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { values } = parseArgs({ options: {
   port: { type: "string" }, host: { type: "string" }, strictPort: { type: "boolean" },
+  "auth-compare": { type: "boolean" }, "auth-trace": { type: "boolean" },
 } });
+if (values["auth-compare"] && values["auth-trace"])
+  throw new Error("Choose visible auth comparison or headless auth tracing, not both.");
 const port = Number(values.port || process.env.MAJUNGMUL_DEV_PORT || 5180);
 const host = values.host || "127.0.0.1";
 if (!["127.0.0.1", "localhost"].includes(host))
@@ -48,6 +51,7 @@ const env = {
   SNS_WORKER_PORT: String(workerPort),
   SNS_WORKER_ROOT: workerRoot,
   SNS_WORKER_SECRET: secret,
+  SNS_WORKER_AUTH_DIAGNOSTICS: values["auth-compare"] ? "headed" : values["auth-trace"] ? "headless" : "",
 };
 const supervisor = new DevelopmentSupervisor({
   cwd: root, env, onStop: code => { process.exitCode = code; },
@@ -72,5 +76,9 @@ if (!ready) {
   supervisor.enableWorkerRecovery();
   console.log(`Server publishing development: http://localhost:${port}/?mode=guest`);
   console.log("Uses the same remote-server/RemoteBrowser path as EC2. No Naver post is started automatically.");
+  if (values["auth-compare"]) {
+    console.log("인증 비교 모드: 앱 전달 확인 후 반응이 없으면, 같은 Chrome 창에서 직접 확인하세요. 동시에 누르지 마세요.");
+    console.log("로그인이 끝나면 요청한 글의 공개 발행이 자동으로 이어집니다. 비교 중에는 Chrome 창이 작업 종료까지 유지됩니다.");
+  }
   supervisor.start("app", ["node_modules/vite/bin/vite.js", "dev", "--host", host, "--port", String(port), "--strictPort"]);
 }

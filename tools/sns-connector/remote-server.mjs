@@ -5,12 +5,26 @@ import { RemoteBrowser } from "./remote-browser.mjs";
 import { remoteHandler } from "./remote-http.mjs";
 import { RemoteWatchdog } from "./remote-watchdog.mjs";
 import { execFile } from "node:child_process";
+import { appendFileSync, closeSync, openSync } from "node:fs";
+import { join } from "node:path";
 
 const secret = process.env.SNS_WORKER_SECRET || "";
 if (secret.length < 32) throw new Error("SNS_WORKER_SECRET must contain at least 32 characters");
 if (!process.env.SNS_WORKER_ROOT) throw new Error("SNS_WORKER_ROOT is required");
 const root = resolve(process.env.SNS_WORKER_ROOT);
-const browser = new RemoteBrowser(root);
+const diagnostics = process.env.SNS_WORKER_AUTH_DIAGNOSTICS || "";
+if (!["", "headless", "headed"].includes(diagnostics))
+  throw new Error("SNS_WORKER_AUTH_DIAGNOSTICS must be headless or headed when enabled");
+if (diagnostics === "headed" && process.platform === "linux" && !process.env.DISPLAY)
+  throw new Error("Visible authentication comparison requires a local graphical display");
+let diagnosticFile;
+const browser = new RemoteBrowser(root, {
+  visibleAuthComparison: diagnostics === "headed",
+  ...(diagnostics ? { authTraceLog: line => {
+    if (diagnosticFile !== undefined) appendFileSync(diagnosticFile, line + "\n");
+    console.info(line);
+  } } : {}),
+});
 const connector = new Connector(root, browser, { maxConcurrent: 1 });
 let ready = false;
 const handler = remoteHandler(connector, browser, secret);
@@ -32,6 +46,11 @@ await new Promise((resolve, reject) => {
 // remove files being used by the already-running process.
 try {
   await connector.init();
+  if (diagnostics) {
+    const file = join(root, `auth-comparison-${Date.now()}.jsonl`);
+    diagnosticFile = openSync(file, "wx", 0o600);
+    console.log(`Authentication diagnostics (${diagnostics}): ${file}`);
+  }
   ready = true;
 } catch (error) {
   server.close();
@@ -83,6 +102,7 @@ for (const signal of ["SIGTERM", "SIGINT"])
     server.close();
     setTimeout(() => process.exit(0), 10000).unref();
     await browser.shutdown();
+    if (diagnosticFile !== undefined) closeSync(diagnosticFile);
     await connector.writes.catch(() => {});
     process.exit(0);
   });

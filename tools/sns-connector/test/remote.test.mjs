@@ -161,8 +161,8 @@ test("remote input rejects stale frames, non-Naver pages, terminal jobs and unli
   job.status = "publishing";
   await assert.rejects(browser.screen(job), /기다리는 작업/);
 });
-test(
-  "headless server screenshot and user input complete a fixture 2FA then resume once, cleaning guest data",
+for (const visibleAuthComparison of [false, true]) test(
+  `${visibleAuthComparison ? "visible comparison" : "headless server"} screenshot and user input complete a fixture 2FA then resume once, cleaning guest data`,
   { skip: process.env.SNS_BROWSER_TEST !== "1", timeout: 90000 },
   async (t) => {
     const folder = await root(t);
@@ -201,7 +201,8 @@ test(
         return "https://blog.naver.com/fixture/123";
       }
     }
-    const browser = new FixtureBrowser(folder),
+    const diagnostics = [];
+    const browser = new FixtureBrowser(folder, { visibleAuthComparison, authTraceLog: line => diagnostics.push(JSON.parse(line)) }),
       connector = new Connector(folder, browser, { maxConcurrent: 1 });
     t.after(() => browser.shutdown());
     await connector.init();
@@ -251,8 +252,10 @@ test(
     assert.equal(connector.get(session, job.id).status, "done");
     assert.equal(publishes, 1);
     assert.equal(browser.drivers.size, 0);
+    assert.ok(diagnostics.some(row => row.phase === "editor_ready"));
+    assert.ok(diagnostics.some(row => row.phase === "job_finished" && row.status === "done"));
     const persisted = await readFile(join(folder, "naver-jobs.json"), "utf8");
     for (const value of ["fixture-password", "fixture-code", "data:image"])
-      assert.equal(persisted.includes(value), false);
+      assert.equal((persisted + JSON.stringify(diagnostics)).includes(value), false);
   },
 );

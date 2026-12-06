@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { SeleniumBrowser } from "./browser.mjs";
+import { SeleniumBrowser, LOGIN_STEPS } from "./browser.mjs";
 import { UserError } from "./protocol.mjs";
+import { RemoteAuthTrace } from "./remote-auth-trace.mjs";
 
-// The server always uses headless Chrome. Logical authentication mode is retained
-// for the existing login state machine, without restarting a live OTP challenge.
+// Server defaults to headless. Opt-in local comparison keeps a visible Chrome
+// for the whole job, using exactly the same remote input/login path. Logical mode
+// changes never restart Chrome or replace a live CAPTCHA/OTP challenge.
 export class RemoteBrowser extends SeleniumBrowser {
-  constructor(...args) {
-    super(...args);
+  constructor(root, { visibleAuthComparison = false, authTraceLog, ...options } = {}) {
+    super(root, options);
+    this.visibleAuthComparison = visibleAuthComparison;
+    this.authTraceLog = authTraceLog;
     this.commands = new Map();
     this.screens = new Map();
   }
@@ -23,22 +27,28 @@ export class RemoteBrowser extends SeleniumBrowser {
     }
   }
   async login(job, login, remember, needsAuth, check) {
-    return super.login(
+    const context = await super.login(
       job,
       login,
       remember,
-      (progress) =>
-        needsAuth({
+      (progress) => {
+        const current = [...this.drivers.values()].find(c => c.remoteJobId === job.id);
+        if (Object.hasOwn(LOGIN_STEPS, progress.step))
+          current?.authTrace?.record({ phase: "login_step", step: progress.step });
+        return needsAuth({
           ...progress,
           // Unknown Naver security checks must also be visible to the user; do not
           // require a particular CAPTCHA selector before exposing their login screen.
           waiting: progress.waiting || progress.step === "login_pending",
-        }),
+        });
+      },
       check,
     );
+    context.authTrace?.record({ phase: "editor_ready" });
+    return context;
   }
   async buildDriver(profile) {
-    const driver = await this.track(() => super.buildDriver(profile, true));
+    const driver = await this.track(() => super.buildDriver(profile, !this.visibleAuthComparison));
     const executor = driver.getExecutor(),
       execute = executor.execute.bind(executor);
     executor.execute = (command) => this.track(() => execute(command));
@@ -54,9 +64,27 @@ export class RemoteBrowser extends SeleniumBrowser {
   async open(job, remember) {
     const context = await super.open(job, remember);
     context.remoteJobId = job.id;
+    if (this.authTraceLog && !context.authTrace) {
+      context.authTrace = new RemoteAuthTrace(context.driver, {
+        jobId: job.id, mode: this.visibleAuthComparison ? "headed" : "headless",
+        log: this.authTraceLog, active: () => context.headless === false,
+      });
+      try { await this.track(() => context.authTrace.start()); }
+      catch {
+        context.authTrace.record({ phase: "observer_failed" });
+        context.authTrace.stop();
+        throw new UserError("인증 비교 기록을 준비하지 못했어요. 로그인은 시작하지 않았어요. 로컬 실행 로그를 확인해 주세요.");
+      }
+    }
     return context;
   }
   userMessage(message) {
+    if (this.visibleAuthComparison) {
+      if (message === LOGIN_STEPS.authentication_window.message)
+        return "인증 비교 모드예요. 앱과 열린 Chrome은 같은 로그인 화면을 사용해요. 인증 뒤 글 발행이 자동으로 이어지며 비교 중에는 Chrome 창이 유지돼요.";
+      if (message === LOGIN_STEPS.background.message)
+        return "네이버 글쓰기 화면을 확인했어요. 같은 Chrome에서 발행을 준비하고 있어요.";
+    }
     return message
       .replaceAll("열린 Chrome에서", "아래 네이버 인증 화면에서")
       .replaceAll("열린 Chrome의", "아래 네이버 인증 화면의")
@@ -110,6 +138,11 @@ export class RemoteBrowser extends SeleniumBrowser {
     const cdp = (name, value) => context.driver.sendAndGetDevToolsCommand(name, value);
     const interaction = {};
     try {
+      if (context.authTrace) {
+        if (["click", "text", "confirm", "key", "scroll"].includes(input.type))
+          context.authTrace.record({ phase: "app_action", action: input.type });
+        await context.authTrace.appAction(true);
+      }
       if (job.status !== "needs_auth" || context.headless !== false)
         throw new UserError("인증이 끝났어요. 발행 상태를 확인해 주세요.", 409);
       if (input.type === "click") {
@@ -268,15 +301,24 @@ export class RemoteBrowser extends SeleniumBrowser {
       } else throw new UserError("지원하지 않는 입력이에요.");
       return { ok: true, ...interaction };
     } finally {
+      await context.authTrace?.appAction(false);
       context.remoteInputBusy = false;
     }
   }
   async release(job, remember) {
+    const current = [...this.drivers.values()].find(c => c.remoteJobId === job.id);
+    if (["done", "failed", "cancelled", "uncertain"].includes(job.status))
+      current?.authTrace?.record({ phase: "job_finished", status: job.status });
+    current?.authTrace?.stop();
     if (!remember) return super.close(job);
     const context = this.drivers.get(job.owner);
     if (context) {
       await context.driver.quit().catch(() => {});
       this.drivers.delete(job.owner);
     }
+  }
+  async shutdown() {
+    for (const context of this.drivers.values()) context.authTrace?.stop();
+    return super.shutdown();
   }
 }

@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "node scripts/dev-server.mjs",
     "dev:server": "node scripts/dev-server.mjs",
+    "dev:auth-compare": "node scripts/dev-server.mjs --auth-compare",
+    "dev:auth-trace": "node scripts/dev-server.mjs --auth-trace",
     "verify:dev": "node scripts/verify-dev.mjs",
     "release:dev": "bash deploy/ec2/release-dev.sh",
     "deploy:dev": "bash deploy/ec2/deploy.sh dev",
