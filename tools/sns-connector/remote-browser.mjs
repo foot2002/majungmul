@@ -171,6 +171,11 @@ export class RemoteBrowser extends SeleniumBrowser {
             key: input.key,
             code: input.key,
             windowsVirtualKeyCode: keys[input.key],
+            // Enter needs its character event for native form submission and
+            // focused buttons. A keyDown/keyUp pair without text is insufficient.
+            ...(input.key === "Enter" && type === "keyDown"
+              ? { text: "\r", unmodifiedText: "\r" }
+              : {}),
           });
       } else if (input.type === "scroll") {
         if (![400, -400].includes(input.delta)) throw new UserError("잘못된 스크롤 요청이에요.");
