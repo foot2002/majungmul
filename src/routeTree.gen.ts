@@ -21,6 +21,7 @@ import { Route as ApiHealthDbRouteImport } from './routes/api/health.db'
 import { Route as ApiPostQuotaRouteImport } from './routes/api/post.quota'
 import { Route as ApiShopMaterialsRouteImport } from './routes/api/shop.materials'
 import { Route as ApiShopStateRouteImport } from './routes/api/shop.state'
+import { Route as ApiShortsVideoRouteImport } from './routes/api/shorts.video'
 import { Route as ApiSnsMemberTicketRouteImport } from './routes/api/sns.member-ticket'
 import { Route as ApiSnsNaverRouteImport } from './routes/api/sns.naver'
 
@@ -84,6 +85,11 @@ const ApiShopStateRoute = ApiShopStateRouteImport.update({
   path: '/api/shop/state',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiShortsVideoRoute = ApiShortsVideoRouteImport.update({
+  id: '/api/shorts/video',
+  path: '/api/shorts/video',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSnsMemberTicketRoute = ApiSnsMemberTicketRouteImport.update({
   id: '/api/sns/member-ticket',
   path: '/api/sns/member-ticket',
@@ -108,6 +114,7 @@ export interface FileRoutesByFullPath {
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/state': typeof ApiShopStateRoute
+  '/api/shorts/video': typeof ApiShortsVideoRoute
   '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
   '/api/sns/naver': typeof ApiSnsNaverRoute
 }
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/state': typeof ApiShopStateRoute
+  '/api/shorts/video': typeof ApiShortsVideoRoute
   '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
   '/api/sns/naver': typeof ApiSnsNaverRoute
 }
@@ -141,6 +149,7 @@ export interface FileRoutesById {
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/state': typeof ApiShopStateRoute
+  '/api/shorts/video': typeof ApiShortsVideoRoute
   '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
   '/api/sns/naver': typeof ApiSnsNaverRoute
 }
@@ -159,6 +168,7 @@ export interface FileRouteTypes {
     | '/api/post/quota'
     | '/api/shop/materials'
     | '/api/shop/state'
+    | '/api/shorts/video'
     | '/api/sns/member-ticket'
     | '/api/sns/naver'
   fileRoutesByTo: FileRoutesByTo
@@ -175,6 +185,7 @@ export interface FileRouteTypes {
     | '/api/post/quota'
     | '/api/shop/materials'
     | '/api/shop/state'
+    | '/api/shorts/video'
     | '/api/sns/member-ticket'
     | '/api/sns/naver'
   id:
@@ -191,6 +202,7 @@ export interface FileRouteTypes {
     | '/api/post/quota'
     | '/api/shop/materials'
     | '/api/shop/state'
+    | '/api/shorts/video'
     | '/api/sns/member-ticket'
     | '/api/sns/naver'
   fileRoutesById: FileRoutesById
@@ -208,6 +220,7 @@ export interface RootRouteChildren {
   ApiPostQuotaRoute: typeof ApiPostQuotaRoute
   ApiShopMaterialsRoute: typeof ApiShopMaterialsRoute
   ApiShopStateRoute: typeof ApiShopStateRoute
+  ApiShortsVideoRoute: typeof ApiShortsVideoRoute
   ApiSnsMemberTicketRoute: typeof ApiSnsMemberTicketRoute
   ApiSnsNaverRoute: typeof ApiSnsNaverRoute
 }
@@ -298,6 +311,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiShopStateRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/shorts/video': {
+      id: '/api/shorts/video'
+      path: '/api/shorts/video'
+      fullPath: '/api/shorts/video'
+      preLoaderRoute: typeof ApiShortsVideoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/sns/member-ticket': {
       id: '/api/sns/member-ticket'
       path: '/api/sns/member-ticket'
@@ -328,6 +348,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPostQuotaRoute: ApiPostQuotaRoute,
   ApiShopMaterialsRoute: ApiShopMaterialsRoute,
   ApiShopStateRoute: ApiShopStateRoute,
+  ApiShortsVideoRoute: ApiShortsVideoRoute,
   ApiSnsMemberTicketRoute: ApiSnsMemberTicketRoute,
   ApiSnsNaverRoute: ApiSnsNaverRoute,
 }
