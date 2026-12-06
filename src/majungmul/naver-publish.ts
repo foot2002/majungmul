@@ -374,11 +374,12 @@ export class NaverPanel {
     }
     // Keep the mobile keyboard, focus and partially typed OTP while polling.
     if (
-      !this.error &&
+      (!this.error || retryRead) &&
       this.job.status === "needs_auth" &&
       !this.job.cancelRequestedAt &&
       this.authView?.element.isConnected
     ) {
+      this.authView.showConnectionError(this.error);
       const message = this.host?.querySelector("[data-naver-status]");
       if (message) message.textContent = this.job.message;
       const countdown = this.host?.querySelector("[data-naver-deadline]");

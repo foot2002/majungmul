@@ -139,6 +139,15 @@ export class RemoteBrowser extends SeleniumBrowser {
       } else if (input.type === "text") {
         if (typeof input.text !== "string" || !input.text.length || input.text.length > 256)
           throw new UserError("입력할 내용을 확인해 주세요.");
+        const editable = await context.driver.executeScript(`
+          const element = document.activeElement;
+          return !!element && !element.disabled && !element.readOnly && (
+            element.isContentEditable || element.tagName === "TEXTAREA" ||
+            (element.tagName === "INPUT" && ["text", "password", "tel", "number", "email", "search", "url"].includes(element.type))
+          );
+        `);
+        if (!editable)
+          throw new UserError("먼저 네이버 화면의 입력칸을 눌러 선택한 뒤 내용을 전송해 주세요.", 409);
         await cdp("Input.insertText", { text: input.text });
       } else if (input.type === "key") {
         const keys = { Enter: 13, Tab: 9, Backspace: 8, Escape: 27 };

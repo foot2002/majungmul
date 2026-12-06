@@ -206,6 +206,14 @@ it("remote authentication preserves the mobile input during polling and removes 
   await waitFor(() => expect(client.job).toHaveBeenCalled(), { timeout: 2500 });
   expect(document.activeElement).toBe(field);
   expect(field.value).toBe("unfinished-code");
+  client.job.mockRejectedValueOnce(new ConnectorError("일시적인 연결 오류", 503));
+  await waitFor(
+    () =>
+      expect(document.querySelector("[data-auth-connection]")?.textContent).toContain("연결 오류"),
+    { timeout: 2500 },
+  );
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe("unfinished-code");
   fireEvent.submit(document.querySelector(".naver-auth-entry")!);
   await waitFor(() =>
     expect((client as any).input).toHaveBeenCalledWith(job.id, screen.id, {
@@ -217,9 +225,9 @@ it("remote authentication preserves the mobile input during polling and removes 
   expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain("unfinished-code");
   client.job.mockResolvedValue(job);
   await waitFor(() => expect(document.querySelector(".naver-remote-auth")).toBeNull(), {
-    timeout: 2500,
+    timeout: 4000,
   });
-});
+}, 10000);
 
 it("waits for server capacity before posting and re-enables the button without replay", async () => {
   const client = await mount(false, { isRemote: true });
