@@ -19,7 +19,7 @@ export class NaverRemoteAuth {
     this.element.className = "naver-remote-auth stack";
     this.element.innerHTML = `
       <h3>네이버 로그인·추가 인증</h3>
-      <p class="small">인증 내용을 아래에 적고 ‘입력 전송’을 누르세요. 네이버 입력칸이 하나면 바로 전달해요. 여러 개면 먼저 화면에서 원하는 칸을 선택하세요. 전송 후 네이버 화면의 확인 버튼을 누르세요.</p>
+      <p class="small">인증 내용을 아래에 적고 ‘네이버 확인’을 누르면 입력하고 확인해요. 입력만 하려면 ‘입력 전송’을 누르세요. 네이버 입력칸이 여러 개면 먼저 화면에서 원하는 칸을 선택하세요.</p>
       <p class="xs muted">앱 승인 요청은 네이버 앱에서 직접 승인해 주세요. 인증이 끝나면 서버가 자동으로 글을 발행해요. 화면은 이 작업을 요청한 사용자에게만 보여요.</p>
       <p class="small" role="alert" data-auth-connection hidden></p>
       <p class="small" role="status" data-auth-notice>인증 화면을 불러오고 있어요…</p>
@@ -27,7 +27,8 @@ export class NaverRemoteAuth {
       <button class="btn sm" type="button" data-zoom aria-pressed="false">인증 화면 확대</button>
       <form class="naver-auth-entry"><label class="small">네이버에 입력할 내용<input class="inp" type="password" name="naver-auth-text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="256" placeholder="인증번호·보안 확인 내용을 직접 입력"></label><button class="btn primary" type="submit">입력 전송</button></form>
       <button class="btn sm" type="button" data-reveal aria-pressed="false">입력 내용 보기</button>
-      <div class="naver-auth-controls"><button class="btn sm" type="button" data-key="Enter">확인(Enter)</button><button class="btn sm" type="button" data-key="Tab">다음 입력칸</button><button class="btn sm" type="button" data-key="Backspace">한 글자 지우기</button><button class="btn sm" type="button" data-scroll="-400">네이버 화면 위로</button><button class="btn sm" type="button" data-scroll="400">네이버 화면 아래로</button><button class="btn sm" type="button" data-refresh>화면 새로고침</button></div>`;
+      <div class="naver-auth-controls"><button class="btn sm primary" type="button" data-confirm>네이버 확인</button><button class="btn sm" type="button" data-key="Tab">다음 입력칸</button><button class="btn sm" type="button" data-key="Backspace">한 글자 지우기</button><button class="btn sm" type="button" data-scroll="-400">네이버 화면 위로</button><button class="btn sm" type="button" data-scroll="400">네이버 화면 아래로</button><button class="btn sm" type="button" data-refresh>화면 새로고침</button></div>
+      <p class="small" data-auth-result hidden></p>`;
     this.image = this.element.querySelector("img")!;
     this.field = this.element.querySelector("input")!;
     this.notice = this.element.querySelector("[data-auth-notice]")!;
@@ -53,6 +54,10 @@ export class NaverRemoteAuth {
     this.element.querySelectorAll<HTMLButtonElement>("[data-key]").forEach((button) => {
       button.onclick = () => void this.send({ type: "key", key: button.dataset["key"]! });
     });
+    this.element.querySelector<HTMLButtonElement>("[data-confirm]")!.onclick = () => {
+      const text = this.field.value;
+      void this.send(text ? { type: "text", text } : { type: "confirm" }, undefined, !!text);
+    };
     this.element.querySelectorAll<HTMLButtonElement>("[data-scroll]").forEach((button) => {
       button.onclick = () =>
         void this.send({ type: "scroll", delta: Number(button.dataset["scroll"]) });
@@ -94,7 +99,9 @@ export class NaverRemoteAuth {
   private setBusy(busy: boolean) {
     this.busy = busy;
     this.element
-      .querySelectorAll<HTMLButtonElement>("[type=submit], [data-key], [data-scroll]")
+      .querySelectorAll<HTMLButtonElement>(
+        "[type=submit], [data-confirm], [data-key], [data-scroll]",
+      )
       .forEach((button) => (button.disabled = busy));
     this.element.querySelector<HTMLButtonElement>("[data-refresh]")!.disabled =
       busy || !!this.refreshing;
@@ -138,9 +145,17 @@ export class NaverRemoteAuth {
     this.setBusy(this.busy);
     return this.refreshing;
   }
-  private async send(input: NaverAuthInput, selectedFrame?: NaverAuthScreen) {
+  private async send(
+    input: NaverAuthInput,
+    selectedFrame?: NaverAuthScreen,
+    confirmAfterText = false,
+  ) {
     if (this.stopped || this.busy || !this.frame) return;
     this.setBusy(true);
+    const result = this.element.querySelector<HTMLElement>("[data-auth-result]")!;
+    result.hidden = false;
+    result.textContent = "네이버 화면에 전달하고 있어요…";
+    let textDelivered = false;
     try {
       if (this.refreshing) {
         this.notice.textContent = "화면을 확인한 뒤 입력을 전달하고 있어요…";
@@ -162,14 +177,29 @@ export class NaverRemoteAuth {
       // Only clear text after the server acknowledges it. Failed or uncertain input
       // stays in this field, never in storage, and is never sent again automatically.
       if (input.type === "text" && this.field.value === input.text) this.field.value = "";
+      textDelivered = input.type === "text";
+      if (confirmAfterText) {
+        await this.capture();
+        if (this.stopped || !this.frame) return;
+        if (this.field.value)
+          throw new Error("입력 내용이 바뀌었어요. 바꾼 내용을 전송한 뒤 다시 확인해 주세요.");
+        await this.client.input(this.jobId, this.frame.id, { type: "confirm" });
+        if (this.stopped) return;
+      }
       this.notice.textContent =
-        input.type === "text"
-          ? "입력 내용을 전달했어요. 네이버 화면에서 확인한 뒤 확인 버튼을 누르세요."
-          : "조작을 전달했어요. 입력칸을 선택했다면 아래에 내용을 적어 전송하세요.";
+        input.type === "confirm" || confirmAfterText
+          ? "네이버 확인 버튼을 눌렀어요. 인증 결과를 기다려 주세요."
+          : input.type === "text"
+            ? "입력 내용을 전달했어요. 네이버 화면에서 확인한 뒤 확인 버튼을 누르세요."
+            : "조작을 전달했어요. 입력칸을 선택했다면 아래에 내용을 적어 전송하세요.";
       await this.capture();
     } catch (error) {
-      if (!this.stopped) this.notice.textContent = (error as Error).message;
+      if (!this.stopped)
+        this.notice.textContent =
+          (confirmAfterText && textDelivered ? "입력은 전달했어요. " : "") +
+          (error as Error).message;
     } finally {
+      if (!this.stopped) result.textContent = this.notice.textContent;
       this.setBusy(false);
       this.schedule();
     }

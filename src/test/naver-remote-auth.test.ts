@@ -140,3 +140,97 @@ it("keeps screenshot coordinates correct when the view is enlarged", async () =>
   fireEvent.click(view.element.querySelector("[data-reveal]")!);
   expect(field.type).toBe("text");
 });
+
+it("delivers typed text then clicks Naver confirmation once using a fresh frame", async () => {
+  const { client, field } = await setup();
+  let acknowledge!: () => void;
+  client.input.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        acknowledge = resolve;
+      }),
+  );
+  client.screen.mockResolvedValueOnce({ ...frame, id: "frame-after-input" });
+  field.value = "manual-fixture-code";
+  const confirm = view.element.querySelector<HTMLButtonElement>("[data-confirm]")!;
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  expect(client.input).toHaveBeenCalledTimes(1);
+  expect(confirm.disabled).toBe(true);
+  acknowledge();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.input.mock.calls).toEqual([
+    ["job-1", "frame-1", { type: "text", text: "manual-fixture-code" }],
+    ["job-1", "frame-after-input", { type: "confirm" }],
+  ]);
+  expect(field.value).toBe("");
+  expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain(
+    "확인 버튼을 눌렀어요",
+  );
+});
+
+it("does not confirm or clear text when input delivery fails", async () => {
+  const { client, field } = await setup();
+  field.value = "manual-fixture-code";
+  client.input.mockRejectedValueOnce(new Error("입력칸을 선택해 주세요."));
+  fireEvent.click(view.element.querySelector("[data-confirm]")!);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.input).toHaveBeenCalledTimes(1);
+  expect(field.value).toBe("manual-fixture-code");
+  expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain("입력칸을 선택");
+});
+
+it("does not resend acknowledged text or retry an uncertain confirmation", async () => {
+  const { client, field } = await setup();
+  field.value = "manual-fixture-code";
+  client.input.mockResolvedValueOnce({ ok: true }).mockRejectedValueOnce(new Error("연결 오류"));
+  fireEvent.click(view.element.querySelector("[data-confirm]")!);
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(client.input).toHaveBeenCalledTimes(2);
+  expect(field.value).toBe("");
+  expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain(
+    "입력은 전달했어요",
+  );
+});
+
+it("keeps edits made during input delivery and does not confirm the earlier text", async () => {
+  const { client, field } = await setup();
+  let acknowledge!: () => void;
+  client.input.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        acknowledge = resolve;
+      }),
+  );
+  field.value = "first-fixture-code";
+  fireEvent.click(view.element.querySelector("[data-confirm]")!);
+  field.value = "changed-fixture-code";
+  acknowledge();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.input).toHaveBeenCalledTimes(1);
+  expect(field.value).toBe("changed-fixture-code");
+  expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain(
+    "입력 내용이 바뀌었어요",
+  );
+});
+
+it("confirms without sending empty text and cancels pending confirmation when the view stops", async () => {
+  const { client, field } = await setup();
+  fireEvent.click(view.element.querySelector("[data-confirm]")!);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.input).toHaveBeenCalledExactlyOnceWith("job-1", "frame-1", { type: "confirm" });
+  client.input.mockClear();
+  let acknowledge!: () => void;
+  client.input.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        acknowledge = resolve;
+      }),
+  );
+  field.value = "manual-fixture-code";
+  fireEvent.click(view.element.querySelector("[data-confirm]")!);
+  view.stop();
+  acknowledge();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.input).toHaveBeenCalledTimes(1);
+});

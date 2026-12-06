@@ -20,6 +20,7 @@ export type NaverStatus = {
 };
 export type NaverAuthScreen = { id: string; image: string; width: number; height: number };
 export type NaverAuthInput =
+  | { type: "confirm" }
   | { type: "click"; x: number; y: number }
   | { type: "text"; text: string }
   | { type: "key"; key: string }
