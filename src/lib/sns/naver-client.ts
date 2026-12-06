@@ -19,6 +19,11 @@ export type NaverStatus = {
   capacity?: { busy: boolean };
 };
 export type NaverAuthScreen = { id: string; image: string; width: number; height: number };
+export type NaverAuthInputResult = {
+  ok: boolean;
+  confirmationClick?: boolean | null;
+  target?: "confirm" | "input" | "other";
+};
 export type NaverAuthInput =
   | { type: "confirm" }
   | { type: "click"; x: number; y: number }
@@ -258,6 +263,6 @@ export class NaverClient {
   async input(id: string, frame: string, input: NaverAuthInput) {
     await this.connect();
     if (!this.isRemote) throw new ConnectorError("서버 발행에서만 인증 입력을 보낼 수 있어요.");
-    return this.request(`/naver/jobs/${encodeURIComponent(id)}/input`, "POST", { ...input, frame });
+    return this.request<NaverAuthInputResult>(`/naver/jobs/${encodeURIComponent(id)}/input`, "POST", { ...input, frame });
   }
 }

@@ -212,23 +212,34 @@ export class RemoteBrowser extends SeleniumBrowser {
         const observationKey = `mj-click-${randomUUID()}`;
         await context.driver.executeScript(`
           const button = arguments[0], key = arguments[1];
-          const observation = { clicked: false };
+          const observation = { clicked: false, events: [], button };
           observation.listener = () => { observation.clicked = true; };
-          button[key] = observation;
+          observation.types = ['pointerdown','mousedown','focusout','focusin','pointerup','mouseup','click'];
+          observation.trace = event => {
+            if (observation.events.length >= 12) return;
+            const target = button.contains(event.target) ? 'confirm' : event.target?.closest?.('input,textarea,[contenteditable]') ? 'input' : 'other';
+            observation.events.push({ type: event.type, target, trusted: event.isTrusted });
+          };
+          window[key] = observation;
+          for (const type of observation.types) window.addEventListener(type, observation.trace, { capture: true, passive: true });
           button.addEventListener('click', observation.listener, { capture: true, once: true });
         `, buttons[0], observationKey);
         try {
           await buttons[0].click();
         } finally {
           // Observe the native click only. Never invoke or alter Naver's handler.
-          // Navigation may remove the button; that observation is then unavailable.
-          interaction.confirmationClick = await context.driver.executeScript(`
-            const button = arguments[0], key = arguments[1], observation = button[key];
+          // A removed button is still observable in this document. Navigation to
+          // a new document makes the observation unavailable instead of false.
+          const observed = await context.driver.executeScript(`
+            const key = arguments[0], observation = window[key];
             if (!observation) return null;
-            button.removeEventListener('click', observation.listener, true);
-            delete button[key];
-            return observation.clicked;
-          `, buttons[0], observationKey).catch(() => null);
+            observation.button.removeEventListener('click', observation.listener, true);
+            for (const type of observation.types) window.removeEventListener(type, observation.trace, true);
+            delete window[key];
+            return { clicked: observation.clicked, events: observation.events };
+          `, observationKey).catch(() => null);
+          interaction.confirmationClick = observed?.clicked ?? null;
+          interaction.pointerEvents = observed?.events ?? [];
         }
       } else if (input.type === "key") {
         const keys = { Enter: 13, Tab: 9, Backspace: 8, Escape: 27 };

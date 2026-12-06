@@ -172,7 +172,7 @@ export class NaverRemoteAuth {
         throw new Error(
           "네이버 화면이 바뀌었어요. 새 화면에서 입력칸이나 버튼을 다시 눌러 주세요.",
         );
-      await this.client.input(this.jobId, this.frame.id, input);
+      let outcome = await this.client.input(this.jobId, this.frame.id, input);
       if (this.stopped) return;
       // Only clear text after the server acknowledges it. Failed or uncertain input
       // stays in this field, never in storage, and is never sent again automatically.
@@ -183,12 +183,16 @@ export class NaverRemoteAuth {
         if (this.stopped || !this.frame) return;
         if (this.field.value)
           throw new Error("입력 내용이 바뀌었어요. 바꾼 내용을 전송한 뒤 다시 확인해 주세요.");
-        await this.client.input(this.jobId, this.frame.id, { type: "confirm" });
+        outcome = await this.client.input(this.jobId, this.frame.id, { type: "confirm" });
         if (this.stopped) return;
       }
       this.notice.textContent =
         input.type === "confirm" || confirmAfterText
-          ? "네이버 확인 버튼을 눌렀어요. 인증 결과를 기다려 주세요."
+          ? outcome?.confirmationClick === true
+            ? "확인 클릭이 전달됐어요. 네이버 로그인 상태를 확인하고 있어요."
+            : outcome?.confirmationClick === false
+              ? "네이버 확인 버튼의 클릭을 확인하지 못했어요. 인증 완료도 아직 확인되지 않았어요."
+              : "확인 요청은 전달했지만 클릭 결과를 확인하지 못했어요. 네이버 로그인 상태를 확인하고 있어요."
           : input.type === "text"
             ? "네이버 입력칸에 반영됐어요. 위 화면에서 확인한 뒤 ‘네이버 확인’을 누르세요."
             : "조작을 전달했어요. 입력칸을 선택했다면 아래에 내용을 적어 전송하세요.";

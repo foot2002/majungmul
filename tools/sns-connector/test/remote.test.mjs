@@ -71,7 +71,13 @@ test("authentication diagnostics retain action outcomes without input, images, o
   const privateValue = "private-fixture-input";
   const browser = { input: async (_job, body) => {
     if (body.type === privateValue) throw new UserError(privateValue, 409);
-    return { ok: true, ...(body.type === "confirm" ? { confirmationClick: true } : {}) };
+    return { ok: true, ...(body.type === "confirm" ? {
+      confirmationClick: true,
+      pointerEvents: [
+        { type: "click", target: "confirm", trusted: true, text: privateValue },
+        { type: privateValue, target: privateValue, trusted: true },
+      ],
+    } : {}) };
   } };
   const connector = new Connector(folder, browser);
   await connector.init();
@@ -90,6 +96,7 @@ test("authentication diagnostics retain action outcomes without input, images, o
   ]);
   assert.equal(logs[1].inputApplied, true);
   assert.equal(logs[3].confirmationClick, true);
+  assert.deepEqual(logs[3].pointerEvents, [{ type: "click", target: "confirm", trusted: true }]);
   assert.equal(logs[5].status, 409);
   assert.equal(JSON.stringify(logs).includes(privateValue), false);
   assert.equal(JSON.stringify(logs).includes("private-fixture-image"), false);
