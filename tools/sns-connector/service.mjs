@@ -14,6 +14,8 @@ const publicJob = (job) =>
       "url",
       "blogUrl",
       "createdAt",
+      "phaseStartedAt",
+      "cancelRequestedAt",
       "authStep",
       "failureStage",
       "errorCode",
@@ -32,6 +34,7 @@ export class Connector {
     this.attentionTimeout = attentionTimeout;
     this.attention = new Map();
     this.maxConcurrent = maxConcurrent;
+    this.stopping = false;
   }
   async init() {
     await mkdir(this.root, { recursive: true, mode: 0o700 });
@@ -43,6 +46,7 @@ export class Connector {
           job.status = job.status === "publishing" ? "uncertain" : "interrupted";
           job.message =
             "실행기가 종료되어 중단됐어요. 네이버 블로그에서 발행 여부를 확인해 주세요. 자동으로 다시 발행하지 않아요.";
+          if (this.browser.userMessage) job.message = this.browser.userMessage(job.message);
         }
         this.jobs.set(job.id, job);
       }
@@ -85,6 +89,8 @@ export class Connector {
     return publicJob(job);
   }
   async create(session, value) {
+    if (this.stopping)
+      throw new UserError("서버 발행을 복구하고 있어요. 잠시 후 다시 확인해 주세요.", 503);
     const input = postInput(value);
     const old = [...this.jobs.values()].find(
       (j) => j.owner === session.owner && j.requestId === input.requestId,
@@ -102,6 +108,7 @@ export class Connector {
     try {
       const supplied = credentials(value.credentials);
       const saved = session.member ? await this.vault.read(session.owner) : null;
+      if (this.stopping) throw new UserError("서버 발행을 복구하고 있어요.", 503);
       const login = supplied || saved;
       if (!login) throw new UserError("네이버 아이디와 비밀번호를 입력해 주세요.");
       // Changing an account requires explicitly forgetting the previous connection.
@@ -124,6 +131,7 @@ export class Connector {
         this.jobs.delete(job.id);
         throw e;
       }
+      if (this.stopping) throw new UserError("서버 발행을 복구하고 있어요.", 503);
       const operation = this.run(
         job,
         input,
@@ -142,7 +150,10 @@ export class Connector {
     }
   }
   async update(job, status, message, extra = {}) {
+    if (this.stopping) throw new UserError("서버 발행을 복구하고 있어요.", 503);
     if (this.browser.userMessage) message = this.browser.userMessage(message);
+    if (job.status !== status) job.phaseStartedAt = Date.now();
+    job.updatedAt = Date.now();
     Object.assign(job, { status, message }, extra);
     await this.persist();
   }
@@ -213,6 +224,7 @@ export class Connector {
     const folder = join(this.root, "uploads", job.id);
     let publicationStarted = false;
     const check = () => {
+      if (this.stopping) throw new UserError("서버 발행을 복구하고 있어요.", 503);
       if (this.cancelled.has(job.id)) throw new UserError("발행을 취소했어요.");
     };
     try {
@@ -258,6 +270,7 @@ export class Connector {
         "백그라운드에서 전체 공개로 발행하고 결과를 확인하고 있어요.",
       );
       publicationStarted = true;
+      check();
       const url = postUrl(await this.browser.publish(context, input), context.blogId);
       if (!url) throw new Error("missing post URL");
       await this.update(job, "done", "네이버 블로그에 공개 발행했어요.", { url });
@@ -289,6 +302,13 @@ export class Connector {
     if (job.status === "publishing" || terminal(job.status))
       throw new UserError("발행 시작 후에는 취소할 수 없어요. 결과를 확인해 주세요.", 409);
     this.cancelled.add(id);
+    if (!job.cancelRequestedAt)
+      await this.update(
+        job,
+        job.status,
+        "발행 취소 요청을 받았어요. 서버 작업을 정리하고 있어요.",
+        { cancelRequestedAt: Date.now() },
+      );
     this.attention.get(id)?.("cancel");
     return publicJob(job);
   }

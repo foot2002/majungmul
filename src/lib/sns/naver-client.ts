@@ -9,8 +9,15 @@ export type NaverJob = {
   errorCode?: string;
   url?: string;
   blogUrl?: string;
+  deadlineAt?: number;
+  cancelRequestedAt?: number;
 };
-export type NaverStatus = { saved: boolean; username: string; jobs: NaverJob[] };
+export type NaverStatus = {
+  saved: boolean;
+  username: string;
+  jobs: NaverJob[];
+  capacity?: { busy: boolean };
+};
 export type NaverAuthScreen = { id: string; image: string; width: number; height: number };
 export type NaverAuthInput =
   | { type: "click"; x: number; y: number }

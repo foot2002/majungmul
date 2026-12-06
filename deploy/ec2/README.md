@@ -185,6 +185,21 @@ sudo systemctl status majungmul-sns-dev majungmul-dev
 sudo journalctl -u majungmul-sns-dev -n 30 --no-pager
 ```
 
-작업자는 loopback 43128에서만 수신하고 앱의 공유 비밀키와 검증된 사용자 식별자를 요구합니다. Chrome은 전용 계정으로 샌드박스를 활성화한 채 실행합니다. 시스템 서비스의 메모리 상한은 448MB, 동시 작업은 1건이며 작업 종료 때 Chrome을 정리합니다. 회원 데이터는 `/var/lib/majungmul-sns-dev`, 드라이버 캐시는 `/var/cache/majungmul-sns-dev`에 둡니다. 무료사용 비밀번호와 인증 입력·화면은 저장하지 않습니다. 회원 로그인 정보는 동의 시 서버 디스크에 암호화하여 저장하므로 이 데이터 디렉터리의 권한과 백업도 함께 보호해야 합니다.
+작업자는 loopback 43128에서만 수신하고 앱의 공유 비밀키와 검증된 사용자 식별자를 요구합니다. Chrome은 전용 계정으로 샌드박스를 활성화한 채 실행합니다. 시스템 서비스의 메모리 상한은 512MB(400MB부터 회수), 스왑 상한은 512MB, 동시 작업은 1건이며 작업 종료 때 Chrome을 정리합니다. 회원 데이터는 `/var/lib/majungmul-sns-dev`, 드라이버 캐시는 `/var/cache/majungmul-sns-dev`에 둡니다. 무료사용 비밀번호와 인증 입력·화면은 저장하지 않습니다. 회원 로그인 정보는 동의 시 서버 디스크에 암호화하여 저장하므로 이 데이터 디렉터리의 권한과 백업도 함께 보호해야 합니다.
 
 서버 인증 입력 회귀 테스트는 `SNS_BROWSER_TEST=1 node --test tools/sns-connector/test/remote.test.mjs`입니다. 로컬 가상 로그인 화면으로 클릭·입력·인증 후 재개를 확인하며 실제 네이버 게시물은 만들지 않습니다. 네이버의 계정별 보안 확인 및 실제 공개 발행 성공 여부는 사용자 계정으로 추가 확인해야 합니다.
+
+
+### 429 대기 고착 방지
+
+2026-12-06에 `remote-watchdog.mjs`의 단계별 제한과 OS watchdog을 추가했습니다. 작업자 서비스가 응답하지 않으면 기존 브라우저까지 종료하고 재시작합니다. 실제 발행 시작 후 결과가 불명확한 글은 다시 보내지 않습니다. 자세한 제한과 사용자 화면 동작은 [실행기 문서](../../tools/sns-connector/README.md#서버-발행-자동-복구)를 확인하세요.
+
+메모리 약 1GB인 서버에는 `enable-sns-swap.sh`를 복사하여 `sudo bash /tmp/enable-sns-swap.sh`로 1GiB 스왑을 추가했습니다. 파일은 `/var/lib/majungmul-sns.swap`(root 0600)이며 `/etc/fstab`에 등록합니다. 기존 스왑과 전역 VM 설정은 변경하지 않습니다. 이는 일시적인 메모리 압박에 대한 여유 공간이며 동시 Chrome 수를 늘리는 용도는 아닙니다.
+
+`deploy.sh dev`는 해당 릴리스의 작업자 systemd 설정도 함께 설치하고, 배포 실패 시 이전 설정과 코드를 함께 복구합니다. 코드와 서비스 설정을 따로 되돌리면 예전 작업자가 새 watchdog 알림을 보내지 못할 수 있으므로 함께 관리하세요.
+
+```sh
+sudo systemctl show majungmul-sns-dev -p ActiveState -p NRestarts -p WatchdogUSec -p WatchdogTimestamp -p MemoryCurrent
+sudo cat /sys/fs/cgroup/system.slice/majungmul-sns-dev.service/memory.events
+free -m
+```
