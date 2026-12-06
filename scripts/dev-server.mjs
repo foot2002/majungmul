@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -12,14 +12,6 @@ const workerPort = Number(process.env.MAJUNGMUL_DEV_WORKER_PORT || 43128);
 if (![port, workerPort].every(p => Number.isInteger(p) && p > 1023 && p < 65536) || port === workerPort)
   throw new Error("Use two distinct local ports between 1024 and 65535.");
 const workerRoot = join(homedir(), ".majungmul-sns-dev-server");
-const secret = randomBytes(32).toString("hex");
-const env = {
-  ...process.env,
-  SNS_WORKER_URL: `http://127.0.0.1:${workerPort}`,
-  SNS_WORKER_PORT: String(workerPort),
-  SNS_WORKER_ROOT: workerRoot,
-  SNS_WORKER_SECRET: secret,
-};
 
 // Do not silently attach to another worker or silently move Vite to another port.
 for (const value of [port, workerPort]) {
@@ -31,6 +23,25 @@ for (const value of [port, workerPort]) {
   await new Promise(resolve => probe.close(resolve));
 }
 await mkdir(workerRoot, { recursive: true, mode: 0o700 });
+await chmod(workerRoot, 0o700);
+// Keep owner IDs stable across local restarts, as on EC2. A rotating secret
+// would orphan saved member profiles and invalidate every guest session.
+const secretFile = join(workerRoot, "worker-secret");
+try {
+  await writeFile(secretFile, randomBytes(32).toString("hex"), { flag: "wx", mode: 0o600 });
+} catch (error) {
+  if (error.code !== "EEXIST") throw error;
+}
+await chmod(secretFile, 0o600);
+const secret = (await readFile(secretFile, "utf8")).trim();
+if (!/^[a-f0-9]{64}$/.test(secret)) throw new Error("Local worker secret is invalid; it was not replaced.");
+const env = {
+  ...process.env,
+  SNS_WORKER_URL: `http://127.0.0.1:${workerPort}`,
+  SNS_WORKER_PORT: String(workerPort),
+  SNS_WORKER_ROOT: workerRoot,
+  SNS_WORKER_SECRET: secret,
+};
 const children = new Set();
 let stopping = false;
 function stop(code) {
