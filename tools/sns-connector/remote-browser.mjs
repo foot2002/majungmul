@@ -140,11 +140,24 @@ export class RemoteBrowser extends SeleniumBrowser {
         if (typeof input.text !== "string" || !input.text.length || input.text.length > 256)
           throw new UserError("입력할 내용을 확인해 주세요.");
         const editable = await context.driver.executeScript(`
-          const element = document.activeElement;
-          return !!element && !element.disabled && !element.readOnly && (
+          const canEdit = element => !!element && !element.disabled && !element.readOnly && (
             element.isContentEditable || element.tagName === "TEXTAREA" ||
             (element.tagName === "INPUT" && ["text", "password", "tel", "number", "email", "search", "url"].includes(element.type))
           );
+          if (canEdit(document.activeElement)) return true;
+          const visible = element => {
+            const rect = element.getBoundingClientRect(), style = getComputedStyle(element);
+            return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0 &&
+              rect.top < innerHeight && rect.left < innerWidth && style.visibility !== "hidden" &&
+              style.display !== "none" && style.opacity !== "0";
+          };
+          const fields = [...document.querySelectorAll('input, textarea, [contenteditable]')]
+            .filter(element => canEdit(element) && visible(element));
+          // Forward only the user's submitted text. A lone visible verification
+          // field needs no extra screenshot tap; never guess between login fields.
+          if (fields.length !== 1 || fields[0].type === "password") return false;
+          fields[0].focus({ preventScroll: true });
+          return document.activeElement === fields[0];
         `);
         if (!editable)
           throw new UserError("먼저 네이버 화면의 입력칸을 눌러 선택한 뒤 내용을 전송해 주세요.", 409);
