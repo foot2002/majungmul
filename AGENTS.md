@@ -34,7 +34,7 @@ use the editor.
 ## 개발 및 배포 순서
 
 - 기능 수정은 로컬 작업 브랜치에서 한다. 개발서버 릴리스 파일을 직접 편집하지 않는다.
-- 서버 SNS 발행 수정은 `npm run dev:server`로 EC2와 같은 `remote-server.mjs` / `RemoteBrowser` 경로를 로컬에서 검증한다. `npm run dev` + PC 실행기의 성공만으로 서버 발행 성공을 판단하지 않는다.
+- 로컬 기본 실행 `npm run dev`는 EC2와 같은 `remote-server.mjs` / `RemoteBrowser` 경로를 사용한다. `dev:server`도 같은 명령의 별칭이다. 기본 주소는 `http://localhost:5180`이다. 별도 PC Chrome 인증 성공만으로 서버 발행 성공을 판단하지 않는다.
 - 작업을 커밋한 후 작업 브랜치에서 `npm run release:dev`를 실행한다. 로컬 통합 검증 → 작업 브랜치와 `dev` 푸시 → `dev` 개발서버 배포 순서를 사용한다. 완료 후 원래 작업 브랜치로 돌아온다.
 - 개발 배포는 깨끗한 `dev`와 최신 `origin/dev`의 커밋이 일치해야 한다. 기존 커밋 재배포는 `dev`에서 `npm run deploy:dev`를 사용한다. 운영 `main`은 별도 요청 시 배포한다.
 - 자동 브라우저 검사는 가상 인증 페이지를 사용한다. 실제 네이버 추가 인증 및 공개 발행이 검증되지 않았다면 성공했다고 보고하지 않는다.
