@@ -108,6 +108,7 @@ export class RemoteBrowser extends SeleniumBrowser {
     if (context.remoteInputBusy) throw new UserError("이전 입력을 처리하고 있어요.", 409);
     context.remoteInputBusy = true;
     const cdp = (name, value) => context.driver.sendAndGetDevToolsCommand(name, value);
+    const interaction = {};
     try {
       if (job.status !== "needs_auth" || context.headless !== false)
         throw new UserError("인증이 끝났어요. 발행 상태를 확인해 주세요.", 409);
@@ -122,6 +123,12 @@ export class RemoteBrowser extends SeleniumBrowser {
           y >= frame.height
         )
           throw new UserError("화면 안을 눌러 주세요.");
+        interaction.target = await context.driver.executeScript(`
+          const hit = document.elementFromPoint(arguments[0], arguments[1]);
+          const button = hit?.closest('button,[role="button"],input[type="submit"],input[type="button"]');
+          const label = (button?.getAttribute('aria-label') || (button?.tagName === 'INPUT' ? button.value : button?.innerText) || '').trim();
+          return ['확인','Confirm','Verify'].includes(label) ? 'confirm' : hit?.closest('input,textarea,[contenteditable]') ? 'input' : 'other';
+        `, x, y);
         await cdp("Input.dispatchMouseEvent", {
           type: "mousePressed",
           x,
@@ -202,7 +209,27 @@ export class RemoteBrowser extends SeleniumBrowser {
         `, buttons[0]);
         if (empty)
           throw new UserError("네이버 입력칸이 비어 있어요. 인증 내용을 입력 전송한 뒤 확인해 주세요.", 409);
-        await buttons[0].click();
+        const observationKey = `mj-click-${randomUUID()}`;
+        await context.driver.executeScript(`
+          const button = arguments[0], key = arguments[1];
+          const observation = { clicked: false };
+          observation.listener = () => { observation.clicked = true; };
+          button[key] = observation;
+          button.addEventListener('click', observation.listener, { capture: true, once: true });
+        `, buttons[0], observationKey);
+        try {
+          await buttons[0].click();
+        } finally {
+          // Observe the native click only. Never invoke or alter Naver's handler.
+          // Navigation may remove the button; that observation is then unavailable.
+          interaction.confirmationClick = await context.driver.executeScript(`
+            const button = arguments[0], key = arguments[1], observation = button[key];
+            if (!observation) return null;
+            button.removeEventListener('click', observation.listener, true);
+            delete button[key];
+            return observation.clicked;
+          `, buttons[0], observationKey).catch(() => null);
+        }
       } else if (input.type === "key") {
         const keys = { Enter: 13, Tab: 9, Backspace: 8, Escape: 27 };
         if (!Object.hasOwn(keys, input.key)) throw new UserError("지원하지 않는 키예요.");
@@ -228,7 +255,7 @@ export class RemoteBrowser extends SeleniumBrowser {
           deltaY: input.delta,
         });
       } else throw new UserError("지원하지 않는 입력이에요.");
-      return { ok: true };
+      return { ok: true, ...interaction };
     } finally {
       context.remoteInputBusy = false;
     }

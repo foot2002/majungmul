@@ -89,7 +89,7 @@ test("remote keyboard controls perform native editing and confirmation; scrollin
   assert.equal(await driver.executeScript("return document.getElementById('verification').value"), "manual-fixture-input", "Resending replaces the old entry instead of appending");
   await key("Enter");
   assert.equal(await driver.executeScript("return window.confirmations"), 0);
-  await send({ type: "confirm" });
+  assert.equal((await send({ type: "confirm" })).confirmationClick, true);
   assert.equal(await driver.executeScript("return window.confirmations"), 1);
   assert.equal(await driver.executeScript("return document.getElementById('verification').value"), "manual-fixture-input");
   await driver.executeScript("document.getElementById('verify').disabled=true");

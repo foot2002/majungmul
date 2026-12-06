@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { UserError } from "./protocol.mjs";
 import { timedJob } from "./remote-watchdog.mjs";
 
-export function remoteHandler(connector, browser, secret) {
+export function remoteHandler(connector, browser, secret, log = console.info) {
   return async (req, res) => {
     const reply = (status, value) => {
       res.writeHead(status, {
@@ -76,8 +76,27 @@ export function remoteHandler(connector, browser, secret) {
         const job = connector.jobs.get(id);
         if (req.method === "GET" && action === "screen")
           return reply(200, await browser.screen(job));
-        if (req.method === "POST" && action === "input")
-          return reply(200, await browser.input(job, body));
+        if (req.method === "POST" && action === "input") {
+          const inputType = ["click", "text", "confirm", "key", "scroll"].includes(body.type) ? body.type : "unknown";
+          const trace = (phase, details = {}) => {
+            // Only fixed action categories/outcomes. Never log bodies, text, images,
+            // coordinates, URLs, credentials, or provider error messages.
+            try { log(JSON.stringify({ event: "naver_auth_input", jobId: id, action: inputType, phase, ...details })); } catch {}
+          };
+          trace("received");
+          try {
+            const result = await browser.input(job, body);
+            trace("completed", {
+              ...(inputType === "text" ? { inputApplied: true } : {}),
+              ...(typeof result.confirmationClick === "boolean" ? { confirmationClick: result.confirmationClick } : {}),
+              ...(["confirm", "input", "other"].includes(result.target) ? { target: result.target } : {}),
+            });
+            return reply(200, result);
+          } catch (error) {
+            trace("failed", { status: error instanceof UserError ? error.status : 503 });
+            throw error;
+          }
+        }
       }
       return reply(404, { error: "발행 요청을 찾지 못했어요." });
     } catch (error) {
