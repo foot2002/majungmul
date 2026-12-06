@@ -20,7 +20,7 @@ const publicJob = (job) =>
     ].map((key) => [key, job[key]]),
   );
 export class Connector {
-  constructor(root, browser, { attentionTimeout = 300000 } = {}) {
+  constructor(root, browser, { attentionTimeout = 300000, maxConcurrent = 4 } = {}) {
     this.root = root;
     this.browser = browser;
     this.vault = new Vault(root);
@@ -31,6 +31,7 @@ export class Connector {
     this.writes = Promise.resolve();
     this.attentionTimeout = attentionTimeout;
     this.attention = new Map();
+    this.maxConcurrent = maxConcurrent;
   }
   async init() {
     await mkdir(this.root, { recursive: true, mode: 0o700 });
@@ -95,7 +96,7 @@ export class Connector {
     }
     if (this.locks.has(session.owner))
       throw new UserError("이 계정의 발행 작업이 진행 중이에요.", 409);
-    if (this.operations.size >= 4)
+    if (this.locks.size >= this.maxConcurrent)
       throw new UserError("진행 중인 발행이 많아요. 잠시 후 다시 시도해 주세요.", 429);
     this.locks.add(session.owner);
     try {
@@ -141,6 +142,7 @@ export class Connector {
     }
   }
   async update(job, status, message, extra = {}) {
+    if (this.browser.userMessage) message = this.browser.userMessage(message);
     Object.assign(job, { status, message }, extra);
     await this.persist();
   }

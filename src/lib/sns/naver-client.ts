@@ -11,6 +11,12 @@ export type NaverJob = {
   blogUrl?: string;
 };
 export type NaverStatus = { saved: boolean; username: string; jobs: NaverJob[] };
+export type NaverAuthScreen = { id: string; image: string; width: number; height: number };
+export type NaverAuthInput =
+  | { type: "click"; x: number; y: number }
+  | { type: "text"; text: string }
+  | { type: "key"; key: string }
+  | { type: "scroll"; delta: number };
 export type NaverPost = {
   requestId: string;
   title: string;
@@ -31,10 +37,15 @@ export class ConnectorError extends Error {
   }
 }
 export class NaverClient {
-  private token = "";
+  protected token = "";
   private validatedUntil = 0;
   private connecting: Promise<void> | null = null;
-  constructor(private member: boolean) {
+  isRemote = false;
+  private transportSelected = false;
+  constructor(
+    private member: boolean,
+    private allowServer = true,
+  ) {
     // This capability identifies only the guest's connector session; no password is stored in the page.
     if (!member)
       try {
@@ -45,7 +56,8 @@ export class NaverClient {
         /* Storage may be disabled. */
       }
   }
-  private async request<T>(path: string, method = "GET", data?: unknown): Promise<T> {
+  protected async request<T>(path: string, method = "GET", data?: unknown): Promise<T> {
+    if (this.isRemote) return this.remoteRequest<T>({ path }, method, data);
     let response: Response;
     try {
       response = await fetch(`${BASE}${path}`, {
@@ -74,10 +86,55 @@ export class NaverClient {
       );
     return result as T;
   }
+  private async remoteRequest<T>(
+    query: Record<string, string>,
+    method = "GET",
+    data?: unknown,
+  ): Promise<T> {
+    let response: Response;
+    try {
+      const params = new URLSearchParams({ ...query, mode: this.member ? "member" : "guest" });
+      response = await fetch(`/api/sns/naver?${params}`, {
+        method,
+        credentials: "same-origin",
+        signal: AbortSignal.timeout(20000),
+        headers: data !== undefined ? { "Content-Type": "application/json" } : {},
+        ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
+      });
+    } catch {
+      throw new ConnectorError(
+        "서버의 네이버 발행에 연결하지 못했어요. 인터넷 연결을 확인한 뒤 상태를 다시 확인해 주세요.",
+      );
+    }
+    const value = await response.json().catch(() => ({}));
+    if (!response.ok)
+      throw new ConnectorError(
+        value.error || "서버 발행 요청을 처리하지 못했어요.",
+        response.status,
+      );
+    return value as T;
+  }
   async connect() {
     if (this.connecting) return this.connecting;
     if (this.token && this.validatedUntil > Date.now() + 30_000) return;
     this.connecting = (async () => {
+      if (this.allowServer && !this.transportSelected) {
+        const config = await this.remoteRequest<{ enabled: boolean }>({ op: "config" });
+        if (typeof config.enabled !== "boolean")
+          throw new ConnectorError("서버 발행 설정을 확인하지 못했어요. 화면을 새로고침해 주세요.");
+        this.isRemote = config.enabled;
+        this.transportSelected = true;
+      }
+      if (this.isRemote) {
+        const session = await this.remoteRequest<{ expires: number }>(
+          { op: "connect" },
+          "POST",
+          {},
+        );
+        this.token = "server-cookie";
+        this.validatedUntil = session.expires;
+        return;
+      }
       if (
         window.location.protocol !== "https:" &&
         !["localhost", "127.0.0.1"].includes(window.location.hostname)
@@ -146,7 +203,7 @@ export class NaverClient {
       this.connecting = null;
     }
   }
-  private async read<T>(path: string): Promise<T> {
+  protected async read<T>(path: string): Promise<T> {
     await this.connect();
     const usedToken = this.token;
     try {
@@ -184,5 +241,15 @@ export class NaverClient {
   async forget() {
     await this.connect();
     return this.request("/naver/account", "DELETE");
+  }
+  async screen(id: string) {
+    await this.connect();
+    if (!this.isRemote) throw new ConnectorError("서버 발행에서만 인증 화면을 확인할 수 있어요.");
+    return this.read<NaverAuthScreen>(`/naver/jobs/${encodeURIComponent(id)}/screen`);
+  }
+  async input(id: string, frame: string, input: NaverAuthInput) {
+    await this.connect();
+    if (!this.isRemote) throw new ConnectorError("서버 발행에서만 인증 입력을 보낼 수 있어요.");
+    return this.request(`/naver/jobs/${encodeURIComponent(id)}/input`, "POST", { ...input, frame });
   }
 }

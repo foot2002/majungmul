@@ -167,7 +167,8 @@ async function refreshConfig(render: () => void) {
   }
 }
 export function mountAiScenes(render: () => void) {
-  if (!document.querySelector(".ai-scenes")) return;
+  // 추가 기능을 숨겨도 기존 영상 합성 영역의 연결 상태는 확인합니다.
+  if (!document.querySelector(".ai-scenes, .media-composition")) return;
   if (!config && !configError && !configLoading) void refreshConfig(render);
   for (const id of ["scenePhoto", "sceneStyle", "sceneMenu"]) {
     document.getElementById(id)?.addEventListener("change", (event) => {

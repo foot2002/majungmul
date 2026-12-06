@@ -141,7 +141,9 @@ export function mediaStudioHtml(brief: MediaBrief): string {
   return `<section class="media-studio card stack" aria-labelledby="mediaTitle">
     <div class="row between"><div class="stack" style="gap:4px"><span class="media-eyebrow">오늘의 홍보 이미지 & 영상 · 선택</span><h2 id="mediaTitle">보여주면, 더 가고 싶어져요</h2><p class="small muted">1단계에서 고른 대표 사진을 그대로 써요. 사진을 더 고르는 것은 추가 항목이고, 글을 올리는 데 필수는 아니에요.</p></div><button class="btn sm" data-act="openPicker">사진 더 고르기</button></div>
     ${shortsStudioHtml(sourceBrief)}
+    <!-- AI 장면 추가 기능 임시 숨김
     <details class="media-advanced"><summary>추가 기능 · 음식·손님이 움직이는 AI 장면</summary>${aiScenesHtml(sourceBrief)}</details>
+    -->
     ${
       photos.length
         ? `<div class="media-layout">
@@ -149,6 +151,7 @@ export function mediaStudioHtml(brief: MediaBrief): string {
         <div class="media-cards">${photos.map((p, i) => `<article class="media-card"><div class="media-art"><img src="${escapeHtml(p.src)}" alt="${escapeHtml(p.caption)}"><canvas data-media-card="${i}" role="img" aria-label="${escapeHtml(i === 0 ? brief.topic : p.caption)} 홍보 이미지"></canvas></div><div class="row between media-card-footer"><span class="xs">${String(i + 1).padStart(2, "0")} ${i === 0 ? "대표 이미지" : "이야기 카드"}</span><button class="btn sm ghost" data-act="saveMediaCard" data-v="${i}" aria-label="홍보 이미지 ${i + 1} PNG 저장">PNG 저장 ↓</button></div></article>`).join("")}</div>
         <p class="xs muted">${photos.length < 3 ? "다른 구도의 사진을 2~3장 더 고르면 이미지와 영상이 더 풍성해져요." : "고른 사진 순서대로 이미지와 영상에 담아요. 최대 5장까지 사용할 수 있어요."}${photos.some((p) => p.example) ? " 예시 사진은 AI 이미지이며 실제 매장이 아닙니다." : ""}</p>
       </div>
+      <!-- 기존 사진 영상·AI 동영상 합성 임시 숨김
       <div class="stack media-video-column"><details class="media-advanced"><summary>기존 사진 영상·AI 동영상 합성</summary><div class="stack"><div class="row between"><h3>15초 홍보 영상</h3><span class="chip ink">9:16</span></div>
         <div class="media-composition ${composition.aiClips ? "ready" : "pending"}" role="status"><b>완성된 AI 동영상 ${composition.aiClips}개 · ${composition.aiSeconds}초</b><p class="xs">${composition.aiClips ? `AI 장면 ${composition.aiSeconds}초 + 사진·방문 안내 ${composition.photoSeconds}초를 합성해요.` : noClipsMessage}</p>${!composition.aiClips ? `<button class="btn sm" data-act="${connection === "missing" || connection === "error" ? "sceneConfig" : "showAiScenes"}">${connection === "missing" || connection === "error" ? "AI 영상 연결 다시 확인" : "AI 장면 준비하기 ↑"}</button>` : ""}</div>
         <div class="stack" style="gap:6px"><span class="lbl">배경음악</span><div class="row" role="group" aria-label="영상 배경음악">${Object.entries(
@@ -164,8 +167,11 @@ export function mediaStudioHtml(brief: MediaBrief): string {
         <p class="xs muted">720 × 1280 · ${selectedMusic === "none" ? "음악 없이" : MUSIC_LABELS[selectedMusic] + " 포함"}<br>${brief.generated?.some((p) => p.clip) ? `실제로 움직이는 AI 영상 ${brief.generated.filter((p) => p.clip).length}개와 사진·자막을 함께 담아요. AI 장면에는 ‘AI 연출’이 표시돼요.` : "사진 확대·축소·좌우 이동과 자막 효과를 넣어요. 위에서 6초 AI 장면을 완성하면 이 영상에 함께 담겨요."}${!videoMimeType(selectedMusic !== "none") ? "<br>이 브라우저는 영상 저장을 지원하지 않아요. 최신 Chrome 또는 Safari에서 열어주세요." : ""}</p>
         ${error ? `<p class="small" role="alert">${escapeHtml(error)}</p>` : ""}</div></details>
       </div>
+      -->
     </div>
-    <details class="media-scenes"><summary>15초 영상 구성 보기 <span class="muted xs">· 장면마다 3초</span></summary><ol>${scenes.map((s, i) => `<li><img src="${escapeHtml(s.photo.src)}" alt=""><span class="xs muted">${String(s.start).padStart(2, "0")}–${String(s.end).padStart(2, "0")}초<br>${s.photo.clip ? "AI 움직임 · 3초" : s.photo.aiStaged ? "AI 연출 사진" : MOTION_LABELS[i]}</span><b class="small">${escapeHtml(s.title)}</b></li>`).join("")}</ol><p class="xs muted">가운데 세 장면의 자막은 아래 ‘유튜브 쇼츠’ 탭에서 고칠 수 있어요. 사진·자막·음악이 바뀌면 영상을 다시 만들어 주세요.</p></details>`
+    <!-- 기존 영상 구성 임시 숨김
+    <details class="media-scenes"><summary>15초 영상 구성 보기 <span class="muted xs">· 장면마다 3초</span></summary><ol>${scenes.map((s, i) => `<li><img src="${escapeHtml(s.photo.src)}" alt=""><span class="xs muted">${String(s.start).padStart(2, "0")}–${String(s.end).padStart(2, "0")}초<br>${s.photo.clip ? "AI 움직임 · 3초" : s.photo.aiStaged ? "AI 연출 사진" : MOTION_LABELS[i]}</span><b class="small">${escapeHtml(s.title)}</b></li>`).join("")}</ol><p class="xs muted">가운데 세 장면의 자막은 아래 ‘유튜브 쇼츠’ 탭에서 고칠 수 있어요. 사진·자막·음악이 바뀌면 영상을 다시 만들어 주세요.</p></details>
+    -->`
         : `<div class="media-empty"><b>이미지와 영상은 사진을 더 올릴 때만 만들어요</b><p class="small muted">추가 항목이에요. 1단계 대표 사진이 있으면 그 사진으로 충분하고, 글을 올리려면 여기서 다시 올리지 않아도 돼요.</p><button class="btn" data-act="uploadForPost">사진 추가</button></div>`
     }
   </section>`;

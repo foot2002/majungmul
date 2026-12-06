@@ -105,7 +105,7 @@ Nginx 변경 시 `sudo nginx -t` 성공 후 `sudo systemctl reload nginx`를 실
 
 IP 인증서(`/etc/letsencrypt/live/16.208.56.91/fullchain.pem`, `privkey.pem`)가 준비된 뒤 서버에서 `sudo /usr/local/sbin/majungmul-enable-dev-https`를 실행합니다. 스크립트는 IP·유효기간·키 일치 여부를 확인하고 Nginx 검사와 로컬 HTTPS/DB 요청이 성공할 때 적용을 완료합니다. 실패하면 이전 HTTPS 설정으로 복구합니다. 인증서가 없으면 설정을 변경하지 않고 종료합니다. 외부 접속에는 AWS TCP 8443 허용도 필요하며, 인증서 자동 갱신과 갱신 후 Nginx 재로드는 인증서 설정 단계에서 구성해야 합니다.
 
-개발 HTTPS는 `https://16.208.56.91:8443` → `127.0.0.1:3001`로 연결합니다. 기존 HTTP 앱 연결은 유지하며, 같은 IP의 운영 HTTP 접속에 영향을 주는 HSTS는 추가하지 않습니다. 사용자 PC에서는 `npm run sns:connector:dev`로 실행기를 켜고 HTTPS 사이트의 로컬 접근 권한을 허용합니다.
+개발 HTTPS는 `https://16.208.56.91:8443` → `127.0.0.1:3001`로 연결합니다. 기존 HTTP 앱 연결은 유지하며, 같은 IP의 운영 HTTP 접속에 영향을 주는 HSTS는 추가하지 않습니다. 네이버는 아래 서버 발행을 사용합니다. 그 외 SNS의 PC 실행기 방식은 `npm run sns:connector:dev`와 HTTPS 사이트의 로컬 접근 권한을 사용합니다.
 
 2026-12-05에 Let's Encrypt의 IP 인증서를 발급하고 HTTPS를 활성화했습니다. Certbot 5.10.0은 Python 3.11 전용 환경인 `/opt/majungmul-certbot`에 설치했습니다. 발급 키와 ACME 계정은 서버의 `/etc/letsencrypt`에만 있으며 저장소·배포 압축에 포함하지 않습니다.
 
@@ -164,3 +164,27 @@ psql "$DATABASE_URL" -f deploy/rds/schema.sql
 기존 `majungmul.service`, `/srv/majungmul/current`, `/etc/majungmul/env`는
 이전 구조 복구를 위해 남겨두었으며, 기존 서비스는 중지·비활성화했다.
 저장소의 `majungmul.service` 역시 이전 구조의 참고 파일이다.
+
+
+## 네이버 서버 발행 (개발)
+
+네이버는 휴대폰에서도 PC 없이 발행하도록 `majungmul-sns-dev.service`를 별도 실행합니다. 운영 서비스에는 적용하지 않습니다. Chrome과 한국어 글꼴, 전용 OS 계정이 필요합니다.
+
+초기 설치는 `setup-sns-worker-dev.sh`와 `majungmul-sns-dev.service`를 서버로 복사한 뒤 실행합니다.
+
+```sh
+sudo bash /tmp/setup-sns-worker-dev.sh /tmp/majungmul-sns-dev.service
+```
+
+설치 스크립트가 `/etc/majungmul/.env_dev`에 `SNS_WORKER_URL=http://127.0.0.1:43128`과 임의의 `SNS_WORKER_SECRET`을 추가하고, 같은 비밀값을 `/etc/majungmul/sns-dev.env`에 0600으로 저장합니다. 기존 키는 재실행해도 유지합니다. 비밀값은 저장소나 프런트엔드에 넣지 않습니다. 새 외부 포트나 보안그룹 변경은 필요하지 않습니다.
+
+그다음 `dev` 브랜치에서 기존 `deploy.sh dev`를 실행합니다. 앱과 `tools/sns-connector`의 작업자 코드를 같은 릴리스에 넣고 서버에서 고정된 lockfile로 의존성을 설치합니다. 작업 중인 공개 발행이 있으면 배포를 중단합니다. 작업자 준비 상태와 앱 응답을 확인하며 실패 시 이전 릴리스로 돌아갑니다.
+
+```sh
+sudo systemctl status majungmul-sns-dev majungmul-dev
+sudo journalctl -u majungmul-sns-dev -n 30 --no-pager
+```
+
+작업자는 loopback 43128에서만 수신하고 앱의 공유 비밀키와 검증된 사용자 식별자를 요구합니다. Chrome은 전용 계정으로 샌드박스를 활성화한 채 실행합니다. 시스템 서비스의 메모리 상한은 448MB, 동시 작업은 1건이며 작업 종료 때 Chrome을 정리합니다. 회원 데이터는 `/var/lib/majungmul-sns-dev`, 드라이버 캐시는 `/var/cache/majungmul-sns-dev`에 둡니다. 무료사용 비밀번호와 인증 입력·화면은 저장하지 않습니다. 회원 로그인 정보는 동의 시 서버 디스크에 암호화하여 저장하므로 이 데이터 디렉터리의 권한과 백업도 함께 보호해야 합니다.
+
+서버 인증 입력 회귀 테스트는 `SNS_BROWSER_TEST=1 node --test tools/sns-connector/test/remote.test.mjs`입니다. 로컬 가상 로그인 화면으로 클릭·입력·인증 후 재개를 확인하며 실제 네이버 게시물은 만들지 않습니다. 네이버의 계정별 보안 확인 및 실제 공개 발행 성공 여부는 사용자 계정으로 추가 확인해야 합니다.

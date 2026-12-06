@@ -56,71 +56,55 @@ afterEach(() => vi.unstubAllGlobals());
 
 async function setup() {
   const studio = await import("../majungmul/media-studio");
+  const toast = vi.fn();
   const render = () => {
     document.body.innerHTML = studio.mediaStudioHtml(brief);
   };
   render();
   return {
-    act: (name: string) => studio.handleMediaAction(name, "", render, vi.fn()),
+    act: (name: string) => studio.handleMediaAction(name, "", render, toast),
+    toast,
     studio,
     render,
   };
 }
 
 describe("15-second video creation regression", () => {
-  it("makes the missing AI video connection visible and blocks the old generic action instead of silently producing a slideshow", async () => {
+  it("keeps legacy video controls hidden and still blocks composition without a completed clip", async () => {
     const { act } = await setup();
-    expect(document.querySelector(".media-composition")?.textContent).toContain(
-      "완성된 AI 동영상 0개",
-    );
-    expect(document.querySelector(".media-composition")?.textContent).toContain(
-      "AI 영상 서비스가 연결되지 않았어요",
-    );
-    expect(document.querySelector<HTMLButtonElement>('[data-act="makeMediaVideo"]')?.disabled).toBe(
-      true,
-    );
+    expect(document.querySelector(".media-video-column, .media-scenes, .ai-scenes")).toBeNull();
+    expect(document.querySelector('[data-act="makeMediaVideo"]')).toBeNull();
+    expect(document.querySelector('[data-act="makePhotoVideo"]')).toBeNull();
+    expect(document.querySelector('[data-act="saveMediaCard"]')).not.toBeNull();
+    expect(document.querySelector('[data-act="shortsGenerate"]')).not.toBeNull();
     await act("makeMediaVideo");
     expect(mocks.record).not.toHaveBeenCalled();
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
-      "사진 영상으로 대신 만들지 않았어요",
-    );
   });
   it("does not count a generated still image as a moving AI clip even with a configured provider", async () => {
     mocks.generated = [staged];
     mocks.connection = "ready";
     const { act } = await setup();
-    expect(document.querySelector(".media-composition")?.textContent).toContain("AI 동영상 0개");
     await act("makeMediaVideo");
     expect(mocks.record).not.toHaveBeenCalled();
   });
-  it("composes a completed AI clip and identifies the downloaded result as containing AI video", async () => {
+  it("retains the existing completed-clip composition handler while its panel is hidden", async () => {
     mocks.generated = [{ ...staged, clip: "https://v3b.fal.media/clip.mp4" }];
-    const { act } = await setup();
-    expect(document.querySelector(".media-composition")?.textContent).toContain(
-      "AI 장면 3초 + 사진·방문 안내 12초",
-    );
-    expect(document.querySelector<HTMLButtonElement>('[data-act="makeMediaVideo"]')?.disabled).toBe(
-      false,
-    );
+    const { act, toast } = await setup();
     await act("makeMediaVideo");
     expect(mocks.record).toHaveBeenCalledTimes(1);
     expect(mocks.record.mock.calls[0]![0].generated[0].clip).toBe("https://v3b.fal.media/clip.mp4");
-    expect(document.querySelector("a[download]")?.getAttribute("download")).toBe(
-      "제육가게-AI장면포함-15초.mp4",
-    );
+    expect(toast).toHaveBeenCalledWith("AI 장면을 포함한 15초 영상을 만들었어요.");
+    expect(document.querySelector(".media-video-column, a[download]")).toBeNull();
   });
   it("creates a photo-only video only via its explicit action and labels the result accurately", async () => {
     mocks.generated = [{ ...staged, clip: "https://v3b.fal.media/clip.mp4" }];
-    const { act } = await setup();
+    const { act, toast } = await setup();
     await act("makePhotoVideo");
     expect(mocks.record).toHaveBeenCalledTimes(1);
     expect(mocks.record.mock.calls[0]![0].generated[0].clip).toBeUndefined();
-    expect(document.querySelector("a[download]")?.getAttribute("download")).toBe(
-      "제육가게-사진편집-15초.mp4",
-    );
-    expect(document.body.textContent).toContain("AI 동영상은 포함되지 않았어요");
+    expect(toast).toHaveBeenCalledWith("사진 편집 영상을 만들었어요. AI 동영상은 포함되지 않았어요.");
     await act("resetMediaVideo");
     expect(document.querySelector("a[download]")).toBeNull();
-    expect(document.querySelector('[data-act="makeMediaVideo"]')).not.toBeNull();
+    expect(document.querySelector('[data-act="makeMediaVideo"]')).toBeNull();
   });
 });

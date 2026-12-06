@@ -1,6 +1,7 @@
 import { ConnectorError, isNaverTerminal, NaverClient } from "@/lib/sns/naver-client";
 import type { NaverJob, NaverPost, NaverStatus } from "@/lib/sns/naver-client";
 import "./naver-publish.css";
+import { NaverRemoteAuth } from "./naver-remote-auth";
 
 type Draft = { title: string; text: string; photos: string[] };
 type Context = { account: string; flow: object; getDraft: () => Draft };
@@ -56,6 +57,7 @@ export class NaverPanel {
   private receipt: Receipt | null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private loaded = false;
+  private authView: NaverRemoteAuth | null = null;
   constructor(
     private context: Context,
     client?: NaverClient,
@@ -75,6 +77,8 @@ export class NaverPanel {
     } else if (this.job && !isNaverTerminal(this.job.status)) this.schedule();
   }
   detach() {
+    this.authView?.stop();
+    this.authView = null;
     this.host = null;
     this.password = "";
     if (this.timer) clearTimeout(this.timer);
@@ -131,6 +135,11 @@ export class NaverPanel {
   private draw() {
     const host = this.host;
     if (!host || !host.isConnected) return;
+    const remoteAuth = this.client.isRemote && this.job?.status === "needs_auth";
+    if (!remoteAuth || this.authView?.jobId !== this.job?.id) {
+      this.authView?.stop();
+      this.authView = null;
+    }
     const busy = this.sending || Boolean(this.job && !isNaverTerminal(this.job.status));
     const locked = busy || Boolean(this.receipt);
     const draft = this.context.getDraft();
@@ -146,18 +155,23 @@ export class NaverPanel {
           <label class="stack small">네이버 아이디<input class="inp" name="naver-username" autocomplete="off" autocapitalize="none" spellcheck="false" ${busy ? "disabled" : ""}></label>
           <label class="stack small">네이버 비밀번호<input class="inp" name="naver-password" type="password" autocomplete="off" ${busy ? "disabled" : ""}></label>
         </div>
-        ${this.member ? `<label class="row small"><input name="naver-remember" type="checkbox" ${this.remember ? "checked" : ""} ${busy ? "disabled" : ""}> 이 PC에 로그인 정보 암호화 저장</label>` : '<p class="xs muted">무료 사용자의 로그인 정보는 이번 발행에만 사용하고, 작업이 끝나면 로그인 창과 정보를 지워요.</p>'}
+        ${this.member ? `<label class="row small"><input name="naver-remember" type="checkbox" ${this.remember ? "checked" : ""} ${busy ? "disabled" : ""}> ${this.client.isRemote ? "서버" : "이 PC"}에 로그인 정보 암호화 저장</label>` : '<p class="xs muted">무료 사용자의 로그인 정보는 이번 발행에만 사용하고, 작업이 끝나면 로그인 창과 정보를 지워요.</p>'}
       `
       }
-      ${this.loading ? '<p class="small" role="status">SNS 실행기를 확인하고 있어요…</p>' : ""}
+      ${this.loading ? '<p class="small" role="status">네이버 발행 연결을 확인하고 있어요…</p>' : ""}
       ${this.error ? `<div class="banner warn" role="alert">${escape(this.error)}</div><button type="button" class="btn sm" data-naver="check">연결·발행 상태 다시 확인</button>` : ""}
-      ${this.job ? `<div class="banner ${this.job.status === "done" ? "good" : "info"}" role="status">${escape(this.job.message)}</div>${this.job.url ? `<a class="btn primary" href="${escape(this.job.url)}" target="_blank" rel="noopener noreferrer">발행된 글 보기</a>` : ""}${this.job.blogUrl && ["uncertain", "interrupted"].includes(this.job.status) ? `<a class="btn" href="${escape(this.job.blogUrl)}" target="_blank" rel="noopener noreferrer">블로그에서 발행 여부 확인</a>` : ""}` : ""}
+      ${this.job ? `<div data-naver-status class="banner ${this.job.status === "done" ? "good" : "info"}" role="status">${escape(this.job.message)}</div>${this.job.url ? `<a class="btn primary" href="${escape(this.job.url)}" target="_blank" rel="noopener noreferrer">발행된 글 보기</a>` : ""}${this.job.blogUrl && ["uncertain", "interrupted"].includes(this.job.status) ? `<a class="btn" href="${escape(this.job.blogUrl)}" target="_blank" rel="noopener noreferrer">블로그에서 발행 여부 확인</a>` : ""}` : ""}
+      ${remoteAuth ? "<div data-naver-auth></div>" : ""}
       ${!locked ? `<button type="button" class="btn primary lg block" data-naver="publish" ${canStart ? "" : "disabled"}>네이버 블로그에 공개 발행</button>` : ""}
       ${this.job?.status === "needs_attention" ? `<button type="button" class="btn primary" data-naver="retry" ${this.resuming ? "disabled" : ""}>다시 확인하고 발행</button>` : ""}
       ${busy && this.job && this.job.status !== "publishing" ? '<button type="button" class="btn" data-naver="cancel">발행 취소</button>' : ""}
       ${this.receipt && !busy ? `<button type="button" class="btn" data-naver="new">${["uncertain", "interrupted"].includes(this.job?.status || "") || !this.job ? "발행 여부 확인 후 새 발행 준비" : "새 발행 준비"}</button>` : ""}
-      <p class="xs muted">이 PC의 SNS 실행기와 Chrome을 사용해요. 로그인·추가 인증이 필요할 때만 창이 열려요. 인증이 끝나면 창을 닫고 자동으로 발행해요.</p>
+      <p class="xs muted">${this.client.isRemote ? "서버에서 네이버에 발행해요. PC 실행기는 필요 없어요. 추가 인증이 나오면 이 화면에서 직접 완료해 주세요." : "이 PC의 SNS 실행기와 Chrome을 사용해요. 로그인·추가 인증이 필요할 때만 창이 열려요. 인증이 끝나면 창을 닫고 자동으로 발행해요."}</p>
     </div>`;
+    if (remoteAuth && this.job) {
+      this.authView ||= new NaverRemoteAuth(this.client, this.job.id);
+      host.querySelector("[data-naver-auth]")?.append(this.authView.element);
+    }
     const id = host.querySelector<HTMLInputElement>('[name="naver-username"]');
     const password = host.querySelector<HTMLInputElement>('[name="naver-password"]');
     if (id) {
@@ -299,7 +313,11 @@ export class NaverPanel {
     } catch (e) {
       this.error = (e as Error).message;
     }
-    this.draw();
+    // Keep the mobile keyboard, focus and partially typed OTP while polling.
+    if (!this.error && this.job.status === "needs_auth" && this.authView?.element.isConnected) {
+      const message = this.host?.querySelector("[data-naver-status]");
+      if (message) message.textContent = this.job.message;
+    } else this.draw();
     if (!this.error) this.schedule();
   }
 }

@@ -174,3 +174,49 @@ it("resumes a paused editor in the same job without collecting credentials or cr
   await waitFor(() => expect(client.retry).toHaveBeenCalledWith("job-1"));
   expect(client.publish).toHaveBeenCalledTimes(1);
 });
+
+it("remote authentication preserves the mobile input during polling and removes it after completion", async () => {
+  const pending = {
+    ...job,
+    status: "needs_auth",
+    message: "아래 화면에서 인증해 주세요.",
+    url: undefined,
+  };
+  const screen = {
+    id: "frame-1",
+    image: "data:image/jpeg;base64,fixture",
+    width: 560,
+    height: 900,
+  };
+  const client = await mount(false, {
+    isRemote: true,
+    publish: vi.fn(async (post) => ({ ...pending, requestId: post.requestId })),
+    job: vi.fn().mockResolvedValue(pending),
+    screen: vi.fn().mockResolvedValue(screen),
+    input: vi.fn().mockResolvedValue({ ok: true }),
+  });
+  fill("naver-username", "guest_account");
+  fill("naver-password", "private-password");
+  click("publish");
+  await waitFor(() => expect(document.querySelector(".naver-remote-auth")).not.toBeNull());
+  expect(document.body.textContent).toContain("PC 실행기는 필요 없어요");
+  const field = document.querySelector<HTMLInputElement>('[name="naver-auth-text"]')!;
+  field.focus();
+  field.value = "unfinished-code";
+  await waitFor(() => expect(client.job).toHaveBeenCalled(), { timeout: 2500 });
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe("unfinished-code");
+  fireEvent.submit(document.querySelector(".naver-auth-entry")!);
+  await waitFor(() =>
+    expect((client as any).input).toHaveBeenCalledWith(job.id, screen.id, {
+      type: "text",
+      text: "unfinished-code",
+    }),
+  );
+  expect(field.value).toBe("");
+  expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain("unfinished-code");
+  client.job.mockResolvedValue(job);
+  await waitFor(() => expect(document.querySelector(".naver-remote-auth")).toBeNull(), {
+    timeout: 2500,
+  });
+});

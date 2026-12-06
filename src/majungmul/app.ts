@@ -3,6 +3,7 @@
    원본 함수·상태(S, M, UI, IND …)·data-act 동작을 그대로 유지한다. */
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { mountNaverPublish } from './naver-publish';
+import { mountSocialPublish } from './social-publish';
 import { createAiSample, getAiConfiguration, resolveAiProvider, saveAiPreference } from '@/lib/ai/client';
 import { PROVIDER_LABELS } from '@/lib/ai/contracts';
 import { buildPhotoPromotionPrompt, buildPhotoRevisionPrompt, photoDraftQuality, formatPhotoDrafts, createGenerationGate } from '@/lib/ai/photo-promotion';
@@ -1736,10 +1737,10 @@ function createReview(f){
   ${aiConnected()&&td.length?todoCard(td):''}
   ${(f.paceDropped||[]).length?`<div class="banner info"><span>${f.paceDropped.map(x=>CHMAP[x].name).join('·')}은 오늘 이미 올려서 이번 글에선 뺐어요. 몰아서 올리면 노출이 떨어질 수 있어요.</span><button class="btn sm" data-act="when" data-v="tom">하루 뒤로 미루고 넣기</button></div>`:''}
   <div class="card stack" style="padding:14px"><div class="row between"><span class="lbl">이번 글에 쓴 자료</span><button class="btn sm" data-act="openPicker">자료 바꾸고 다시 쓰기</button></div>${usedStrip(f,false)}</div>
-  <div class="tabs" role="tablist">${DRAFT_CH.map(x=>`<button class="tab" role="tab" aria-selected="${f.tab===x}" data-act="tab" data-v="${x}">${CHMAP[x].name}${f.selected.includes(x)?'':' <span class="muted xs">(안 올림)</span>'}</button>`).join('')}</div>
+  <div class="tabs" role="tablist">${DRAFT_CH.map(x=>`<button class="tab" role="tab" aria-selected="${f.tab===x}" data-act="tab" data-v="${x}">${CHMAP[x].name}${exampleMode&&!f.selected.includes(x)?' <span class="muted xs">(안 올림)</span>':''}</button>`).join('')}</div>
   <div class="review">
     <section class="card stack">
-      <div class="row">${chMark(ch)}<b style="flex:1">${ch.name}</b><label class="row small" style="gap:6px"><input type="checkbox" data-sel="${c}" ${f.selected.includes(c)?'checked':''} ${S.conn[c]||c==='daangn'?'':'disabled'}> 올리기</label></div>
+      <div class="row">${chMark(ch)}<b style="flex:1">${ch.name}</b>${exampleMode?`<label class="row small" style="gap:6px"><input type="checkbox" data-sel="${c}" ${f.selected.includes(c)?'checked':''} ${S.conn[c]||c==='daangn'?'':'disabled'}> 올리기</label>`:''}</div>
       ${ch.title?`<label class="lbl" for="dTitle">제목</label><input id="dTitle" class="inp" data-draft="title" value="${esc(d.title||'')}">`:''}
       <label class="lbl" for="dBody">${c==='shorts'?'15초 영상 자막 (가운데 세 장면 · 줄마다 3초)':'본문 · 바로 고쳐도 돼요'}</label>
       <textarea id="dBody" class="inp" data-draft="body" rows="${c==='blog'?14:7}">${esc(d.body||'')}</textarea>
@@ -1772,7 +1773,8 @@ function previewHtml(c,d,f){
 }
 function publishPanel(f,td){
   if(exampleMode)return examplePublishPanel(f,td);
-  if(f.tab!=='blog')return `<section class="card stack"><h2>네이버 블로그 공개 발행</h2><p class="small muted">블로그 글을 확인하고 로그인하면 사진과 함께 바로 올릴 수 있어요.</p><button class="btn primary" data-act="tab" data-v="blog">블로그 글 확인하고 올리기</button></section>`;
+  if(['insta','threads','facebook','shorts'].includes(f.tab))return '<section id="social-publish-panel" class="card stack" aria-label="SNS 공개 게시"></section>';
+  if(f.tab!=='blog')return '<section class="card stack"><h2>글 복사해서 올리기</h2><button class="btn primary" data-act="copyDraft">글 복사</button></section>';
   return '<section id="naver-publish-panel" class="card stack" aria-label="네이버 블로그 공개 발행"></section>';
 }
 function examplePublishPanel(f,td){
@@ -2093,6 +2095,11 @@ function render(){
   mountNaverPublish(!exampleMode&&v==='create'&&UI.flow?.stage==='review'&&UI.flow.tab==='blog'?{
     account:!guestMode&&AUTH.user?AUTH.user.email:'guest',flow:UI.flow,
     getDraft:()=>{syncInputs();const f=UI.flow;return {title:f.drafts.blog.title||'',text:f.drafts.blog.body||'',photos:selectedPhotoMats(f).filter(m=>!m.excluded&&!m.archived&&(!m.faces||m.faceApproved)).map(m=>m.thumb)};}
+  }:null);
+  mountSocialPublish(!exampleMode&&v==='create'&&UI.flow?.stage==='review'&&['insta','threads','facebook','shorts'].includes(UI.flow.tab)?{
+    platform:({insta:'instagram',threads:'threads',facebook:'facebook',shorts:'youtube'})[UI.flow.tab],
+    account:!guestMode&&AUTH.user?AUTH.user.email:'guest',flow:UI.flow,
+    getDraft:()=>{syncInputs();const f=UI.flow,d=f.drafts[f.tab]||{};return {title:d.title||f.topic||'',text:d.body||'',photos:selectedPhotoMats(f).filter(m=>!m.excluded&&!m.archived&&(!m.faces||m.faceApproved)).map(m=>m.thumb)};}
   }:null);
   if(v==='create'&&UI.flow?.stage==='input')mountCover();
 }
