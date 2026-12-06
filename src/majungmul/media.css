@@ -240,6 +240,9 @@
 .media-video-column {
   min-width: 0;
 }
+.media-layout:not(:has(.media-video-column)) {
+  grid-template-columns: minmax(0, 1fr);
+}
 .media-composition {
   padding: 12px;
   border: 1px solid var(--line);

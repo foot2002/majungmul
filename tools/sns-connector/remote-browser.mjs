@@ -1,0 +1,144 @@
+import { randomUUID } from "node:crypto";
+import { SeleniumBrowser } from "./browser.mjs";
+import { UserError } from "./protocol.mjs";
+
+// The server always uses headless Chrome. Logical authentication mode is retained
+// for the existing login state machine, without restarting a live OTP challenge.
+export class RemoteBrowser extends SeleniumBrowser {
+  async login(job, login, remember, needsAuth, check) {
+    return super.login(
+      job,
+      login,
+      remember,
+      (progress) =>
+        needsAuth({
+          ...progress,
+          // Unknown Naver security checks must also be visible to the user; do not
+          // require a particular CAPTCHA selector before exposing their login screen.
+          waiting: progress.waiting || progress.step === "login_pending",
+        }),
+      check,
+    );
+  }
+  async buildDriver(profile) {
+    return super.buildDriver(profile, true);
+  }
+  async changeMode(context, headless) {
+    await context.driver
+      .manage()
+      .window()
+      .setRect({ width: headless ? 1280 : 560, height: 900 });
+    context.headless = headless;
+  }
+  async open(job, remember) {
+    const context = await super.open(job, remember);
+    context.remoteJobId = job.id;
+    return context;
+  }
+  userMessage(message) {
+    return message
+      .replaceAll("열린 Chrome에서", "아래 네이버 인증 화면에서")
+      .replaceAll("열린 Chrome의", "아래 네이버 인증 화면의")
+      .replaceAll("Chrome 창을", "서버의 작업을")
+      .replaceAll("인증 창을 열고 있어요", "휴대폰에서 확인할 인증 화면을 준비하고 있어요")
+      .replaceAll("창을 닫고", "서버에서")
+      .replaceAll("실행기가", "서버 작업이");
+  }
+  async authContext(job) {
+    const context = [...this.drivers.values()].find((c) => c.remoteJobId === job.id);
+    if (job.status !== "needs_auth" || !context || context.headless !== false)
+      throw new UserError("인증 화면을 기다리는 작업만 조작할 수 있어요.", 409);
+    const url = await context.driver.getCurrentUrl();
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.hostname !== "nid.naver.com")
+      throw new UserError("네이버 로그인 화면이 이동했어요. 상태를 다시 확인해 주세요.", 409);
+    return { context, url };
+  }
+  async screen(job) {
+    const { context, url } = await this.authContext(job);
+    const metrics = await context.driver.sendAndGetDevToolsCommand("Page.getLayoutMetrics", {});
+    const viewport = metrics.cssLayoutViewport || metrics.layoutViewport;
+    const shot = await context.driver.sendAndGetDevToolsCommand("Page.captureScreenshot", {
+      format: "jpeg",
+      quality: 70,
+      captureBeyondViewport: false,
+    });
+    const frame = { id: randomUUID(), width: viewport.clientWidth, height: viewport.clientHeight };
+    // Only the current frame stays in memory. Never save screenshots or authentication input.
+    context.remoteFrame = { ...frame, url, expires: Date.now() + 15000 };
+    return { ...frame, image: `data:image/jpeg;base64,${shot.data}` };
+  }
+  async input(job, input) {
+    const { context, url } = await this.authContext(job);
+    const frame = context.remoteFrame;
+    if (!frame || frame.id !== input.frame || frame.url !== url || frame.expires < Date.now())
+      throw new UserError("인증 화면이 바뀌었어요. 새 화면을 확인하고 다시 눌러 주세요.", 409);
+    if (context.remoteInputBusy) throw new UserError("이전 입력을 처리하고 있어요.", 409);
+    context.remoteInputBusy = true;
+    const cdp = (name, value) => context.driver.sendAndGetDevToolsCommand(name, value);
+    try {
+      if (job.status !== "needs_auth" || context.headless !== false)
+        throw new UserError("인증이 끝났어요. 발행 상태를 확인해 주세요.", 409);
+      if (input.type === "click") {
+        const { x, y } = input;
+        if (
+          !Number.isFinite(x) ||
+          !Number.isFinite(y) ||
+          x < 0 ||
+          y < 0 ||
+          x >= frame.width ||
+          y >= frame.height
+        )
+          throw new UserError("화면 안을 눌러 주세요.");
+        await cdp("Input.dispatchMouseEvent", {
+          type: "mousePressed",
+          x,
+          y,
+          button: "left",
+          clickCount: 1,
+        });
+        await cdp("Input.dispatchMouseEvent", {
+          type: "mouseReleased",
+          x,
+          y,
+          button: "left",
+          clickCount: 1,
+        });
+      } else if (input.type === "text") {
+        if (typeof input.text !== "string" || !input.text.length || input.text.length > 256)
+          throw new UserError("입력할 내용을 확인해 주세요.");
+        await cdp("Input.insertText", { text: input.text });
+      } else if (input.type === "key") {
+        const keys = { Enter: 13, Tab: 9, Backspace: 8, Escape: 27 };
+        if (!Object.hasOwn(keys, input.key)) throw new UserError("지원하지 않는 키예요.");
+        for (const type of ["keyDown", "keyUp"])
+          await cdp("Input.dispatchKeyEvent", {
+            type,
+            key: input.key,
+            code: input.key,
+            windowsVirtualKeyCode: keys[input.key],
+          });
+      } else if (input.type === "scroll") {
+        if (![400, -400].includes(input.delta)) throw new UserError("잘못된 스크롤 요청이에요.");
+        await cdp("Input.dispatchMouseEvent", {
+          type: "mouseWheel",
+          x: frame.width / 2,
+          y: frame.height / 2,
+          deltaX: 0,
+          deltaY: input.delta,
+        });
+      } else throw new UserError("지원하지 않는 입력이에요.");
+      return { ok: true };
+    } finally {
+      context.remoteInputBusy = false;
+    }
+  }
+  async release(job, remember) {
+    if (!remember) return super.close(job);
+    const context = this.drivers.get(job.owner);
+    if (context) {
+      await context.driver.quit().catch(() => {});
+      this.drivers.delete(job.owner);
+    }
+  }
+}

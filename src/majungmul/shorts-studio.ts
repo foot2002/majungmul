@@ -59,7 +59,10 @@ let job: AbortController | null = null,
   stage = "",
   error = "",
   previewIndex = 0;
-let result: { url: string; extension: string } | null = null;
+let result: { url: string; extension: string; blob: Blob } | null = null;
+export function completedShorts() {
+  return result;
+}
 const snapshot = () => ({
   script,
   assets,
@@ -199,21 +202,20 @@ export function shortsStudioHtml(next: MediaBrief) {
     selected = status?.providers.find((p) => p.id === provider);
   const generateButton = `<button class="btn primary" data-act="shortsGenerate" ${busy || !selected?.configured || !config || (narrated && !config.speech) || (mode === "narration" && useAiImages && !config.image) || (mode === "video" && (!config.video || !config.speech)) || !videoMimeType(true) ? "disabled" : ""}>${busy ? "숏츠 생성 중…" : error ? "이어서 숏츠 생성" : result ? "선택한 설정으로 다시 생성" : `15초 ${MODE_LABELS[mode]} 생성`}</button>`;
   const modeToggle = `<div class="shorts-mode-toggle" role="group" aria-label="숏츠 제작 방식">${Object.entries(
-      MODE_LABELS,
+    MODE_LABELS,
+  )
+    .map(
+      ([id, label]) =>
+        `<button class="btn ${mode === id ? "primary" : ""}" data-act="shortsMode" data-v="${id}" aria-pressed="${mode === id}" aria-label="15초 ${label}" ${busy ? "disabled" : ""}>${label}</button>`,
     )
-      .map(
-        ([id, label]) =>
-          `<button class="btn ${mode === id ? "primary" : ""}" data-act="shortsMode" data-v="${id}" aria-pressed="${mode === id}" aria-label="15초 ${label}" ${busy ? "disabled" : ""}>${label}</button>`,
-      )
-      .join("")}</div>`;
+    .join("")}</div>`;
   const header = `<div class="row between"><div><span class="media-eyebrow">${mode === "video" ? "움직이는 영상" : "이미지"} + 내레이션 + 자막</span><h2 id="shortsTitle">15초 ${MODE_LABELS[mode]}</h2></div><div class="row"><span class="chip ink">9:16 · 15초</span><button class="btn sm" type="button" data-act="shortsSettings" aria-expanded="${settingsOpen}" ${busy ? "disabled" : ""}>${settingsOpen ? "접기" : "설정하기"}</button></div></div>`;
-  if (!settingsOpen) {
-    return `<section class="shorts-studio stack is-collapsed" aria-labelledby="shortsTitle">${modeToggle}${header}<p class="small muted">설정하기를 누르면 목소리·배경음악·대본을 고르고 15초 숏츠를 만들 수 있어요.</p></section>`;
-  }
-  return `<section class="shorts-studio stack" aria-labelledby="shortsTitle">
+  return `<section class="shorts-studio stack${settingsOpen ? "" : " is-collapsed"}" aria-labelledby="shortsTitle">
     ${modeToggle}${header}
-    <p class="small muted">${mode === "video" ? "올린 사진을 움직이는 세 장면으로 만들고, 한국어 대사·음성·자막·음악을 합쳐 15초 영상으로 완성해요." : "원하는 옵션을 고르고 한 번만 누르세요. 가게 사진과 정보로 대본·이미지·내레이션부터 15초 영상까지 자동으로 만들어요."}</p>
-    <div class="shorts-options">
+    <p class="small muted">${!settingsOpen ? "현재 선택한 설정으로 바로 15초 숏츠를 만들어요. 목소리·배경음악·대본은 ‘설정하기’에서 바꿀 수 있어요." : mode === "video" ? "올린 사진을 움직이는 세 장면으로 만들고, 한국어 대사·음성·자막·음악을 합쳐 15초 영상으로 완성해요." : "원하는 옵션을 고르고 한 번만 누르세요. 가게 사진과 정보로 대본·이미지·내레이션부터 15초 영상까지 자동으로 만들어요."}</p>
+    ${
+      settingsOpen
+        ? `<div class="shorts-options">
       ${
         mode === "narration"
           ? `<div class="stack"><span class="lbl">대본을 만들 AI</span><div class="row">${["openai", "anthropic"].map((id) => `<button class="btn sm ${provider === id ? "primary" : ""}" data-act="shortsProvider" data-v="${id}" aria-pressed="${provider === id}" ${busy || !status?.providers.some((p) => p.id === id && p.configured) ? "disabled" : ""}>${PROVIDER_LABELS[id as AiProvider]}</button>`).join("")}</div></div>
@@ -249,7 +251,9 @@ export function shortsStudioHtml(next: MediaBrief) {
         ([id, label]) =>
           `<button class="btn sm ${scriptStyle === id ? "primary" : ""}" data-act="shortsStyle" data-v="${id}" aria-pressed="${scriptStyle === id}" ${busy ? "disabled" : ""}>${label}</button>`,
       )
-      .join("")}</div></div>
+      .join("")}</div></div>`
+        : ""
+    }
     <p class="xs muted">${mode === "video" ? "사진을 바탕으로 AI가 움직임을 연출해요. 대본·음성을 함께 만들며 생성 비용이 발생합니다." : "대본은 선택한 AI로, AI 이미지·목소리는 OpenAI로 만들어요. 생성에는 API 사용료가 발생합니다."} 완성 영상에 AI 연출·AI 내레이션 표시가 포함돼요.</p>
     ${configLoading ? '<p class="xs" role="status">AI 연결을 확인하고 있어요.</p>' : configError ? `<p class="small" role="alert">${esc(configError)}</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>` : mode === "narration" && (!config?.speech || !config?.image) ? '<p class="small">OpenAI 이미지·음성 연결이 필요해요. Claude만 연결된 경우 원본 사진·음성 없이 만들기를 선택할 수 있어요.</p>' : ""}
     ${mode === "video" && config && (!config.video || !config.speech || !selected?.configured) ? '<p class="small" role="alert">영상과 한국어 음성을 만들 연결이 필요해요. 연결 설정을 확인해 주세요.</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>' : ""}
@@ -264,7 +268,7 @@ export function shortsStudioHtml(next: MediaBrief) {
       ${result ? `<a class="btn primary" href="${result.url}" download="${esc(next.name.trim() || "홍보")}-${mode === "video" ? "영상숏츠" : "내레이션숏츠"}-15초.${result.extension}">${result.extension.toUpperCase()} 다운로드 ↓</a><p class="xs muted">내용을 확인하고 새로고침 전에 파일을 저장해 주세요.</p>` : ""}
       <p class="xs muted">720 × 1280 · 장면별 확대·이동 · 문장별 자막${narrated ? " · AI 내레이션" : ""}<br>${mode === "video" ? `AI 생성 영상 원본 ${config?.videoResolution || "480p"} · 움직이는 세 장면을 합성합니다.` : "편집한 이미지 중심의 숏츠입니다."}</p>
     </div>${
-      !busy
+      !busy && settingsOpen
         ? `<details class="shorts-editor media-advanced" ${editorOpen ? "open" : ""}><summary>대본·장면 확인 및 수정 (선택)</summary><div class="stack">
       <div class="shorts-title-fields"><label class="stack"><span class="lbl">고정 제목</span><input class="inp" data-shorts-title="title" maxlength="18" value="${esc(script.title)}" ${busy ? "disabled" : ""}></label><label class="stack"><span class="lbl">강조 문구</span><input class="inp" data-shorts-title="accent" maxlength="18" value="${esc(script.accent)}" ${busy ? "disabled" : ""}></label></div>
       <p class="xs muted">대본과 가격·시간을 확인해 주세요. 문장은 장면마다 36자 이하로 적어주세요. 장면 길이는 실제 음성에 맞춰 배분해 총 15초가 됩니다.</p>
@@ -630,7 +634,11 @@ export async function handleShortsAction(
       },
     });
     if (!current()) return true;
-    result = { url: URL.createObjectURL(recording.blob), extension: recording.extension };
+    result = {
+      url: URL.createObjectURL(recording.blob),
+      extension: recording.extension,
+      blob: recording.blob,
+    };
     toast("15초 홍보 숏츠가 완성됐어요.");
   } catch (e) {
     if (token === version)

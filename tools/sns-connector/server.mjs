@@ -6,6 +6,10 @@ import { Connector } from "./service.mjs";
 import { SeleniumBrowser } from "./browser.mjs";
 import { UserError, digest } from "./protocol.mjs";
 import { ConnectorSessions } from "./sessions.mjs";
+import { PLATFORMS } from "./social-protocol.mjs";
+import { MediaStore } from "./media-store.mjs";
+import { SocialConnector } from "./social-service.mjs";
+import { SocialBrowser } from "./social-browser.mjs";
 
 export function allowedOrigins(value = "") {
   const list = [
@@ -66,7 +70,14 @@ export async function verifyMember(origin, ticket) {
 }
 export function createServer(
   connector,
-  { origins = allowedOrigins(), verify = verifyMember, sessions = new ConnectorSessions() } = {},
+  {
+    origins = allowedOrigins(),
+    verify = verifyMember,
+    sessions = new ConnectorSessions(),
+    social = {},
+    media = null,
+    isReady = () => true,
+  } = {},
 ) {
   return http.createServer(async (req, res) => {
     const send = (status, value) => {
@@ -94,11 +105,14 @@ export function createServer(
         return;
       }
       const url = new URL(req.url, "http://127.0.0.1");
+      if (!isReady())
+        throw new UserError("SNS 실행기를 준비하고 있어요. 잠시 후 다시 연결해 주세요.", 503);
       if (req.method === "GET" && url.pathname === "/health")
         return send(200, {
           service: "majungmul-sns-connector",
           version: 3,
           sessionHandshake: true,
+          channels: ["naver", ...Object.keys(social)],
         });
       if (req.method === "POST" && url.pathname === "/auth/connect") {
         const body = await readJson(req, 2048);
@@ -113,6 +127,38 @@ export function createServer(
       }
       const session = sessions.get(req.headers.authorization?.replace(/^Bearer /, ""), origin);
       if (!session) throw new UserError("SNS 실행기에 다시 연결해 주세요.", 401);
+      const channel =
+        /^\/sns\/(instagram|threads|facebook|youtube)\/(status|account|media|jobs|requests)(?:\/([a-f0-9-]{36})(?:\/(cancel|retry))?)?$/.exec(
+          url.pathname,
+        );
+      if (channel) {
+        const [, platform, action, id, operation] = channel,
+          service = social[platform];
+        if (!service) throw new UserError("SNS 실행기를 새 버전으로 다시 실행해 주세요.", 409);
+        if (action === "media" && media && !operation) {
+          if (req.method === "POST" && !id)
+            return send(201, await media.upload(session, platform, req));
+          if (req.method === "DELETE" && id) {
+            await media.remove(session, platform, id);
+            return send(200, { ok: true });
+          }
+        }
+        if (!id && req.method === "GET" && action === "status")
+          return send(200, await service.status(session));
+        if (!id && req.method === "DELETE" && action === "account")
+          return send(200, await service.forget(session));
+        if (!id && req.method === "GET" && action === "requests")
+          return send(200, service.byRequest(session, url.searchParams.get("id")));
+        if (!id && req.method === "POST" && action === "jobs")
+          return send(202, await service.create(session, await readJson(req)));
+        if (id && action === "jobs") {
+          if (req.method === "GET" && !operation) return send(200, service.get(session, id));
+          if (req.method === "POST" && operation) {
+            await readJson(req, 512);
+            return send(200, await service[operation](session, id));
+          }
+        }
+      }
       if (req.method === "GET" && url.pathname === "/naver/status")
         return send(200, await connector.status(session));
       if (req.method === "DELETE" && url.pathname === "/naver/account")
@@ -146,27 +192,59 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const root = process.env.SNS_CONNECTOR_HOME || join(homedir(), ".majungmul-sns-v3");
   const browser = new SeleniumBrowser(root),
     connector = new Connector(root, browser);
-  await connector.init();
+  const media = new MediaStore(root);
   const sessions = new ConnectorSessions(root);
-  await sessions.init();
+  const social = {},
+    socialBrowsers = [];
+  for (const platform of Object.keys(PLATFORMS)) {
+    const directory = join(root, "channels", platform);
+    const adapter = new SocialBrowser(directory, platform);
+    socialBrowsers.push(adapter);
+    social[platform] = new SocialConnector(directory, platform, adapter, media);
+  }
+  let ready = false;
   const server = createServer(connector, {
     origins: allowedOrigins(process.env.SNS_APP_ORIGINS),
     sessions,
+    social,
+    media,
+    isReady: () => ready,
   });
-  server.on("error", () => {
+  // Claim the exclusive port BEFORE touching profiles, receipts or unfinished uploads.
+  // Starting a second helper must never clean up the first helper's active work.
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(43127, "127.0.0.1", resolve);
+    });
+  } catch {
     console.error("SNS 실행기 포트 43127을 확인해 주세요. 이미 실행 중인 실행기가 있을 수 있어요.");
-    process.exitCode = 1;
-  });
-  server.listen(43127, "127.0.0.1", () =>
-    console.log(
-      "마중물 SNS 실행기 v3 준비 완료 · 이 PC에서 네이버 블로그 공개 발행을 사용할 수 있어요.",
-    ),
-  );
+    process.exit(1);
+  }
   const stop = async () => {
     server.close();
     await browser.shutdown();
+    await Promise.allSettled(socialBrowsers.map((adapter) => adapter.shutdown()));
     process.exit(0);
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
+  try {
+    await connector.init();
+    await media.init();
+    await sessions.init();
+    for (const service of Object.values(social)) await service.init();
+    ready = true;
+    const cleanup = setInterval(() => {
+      void media.prune().catch(() => {});
+    }, 60000);
+    cleanup.unref();
+    console.log(
+      "마중물 SNS 실행기 준비 완료 · 네이버·인스타그램·스레드·페이스북 페이지·유튜브 쇼츠",
+    );
+  } catch {
+    console.error("SNS 실행기 저장소를 초기화하지 못했어요. 폴더 권한을 확인해 주세요.");
+    server.close();
+    process.exitCode = 1;
+  }
 }

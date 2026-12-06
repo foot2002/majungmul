@@ -22,6 +22,7 @@ import { Route as ApiPostQuotaRouteImport } from './routes/api/post.quota'
 import { Route as ApiShopMaterialsRouteImport } from './routes/api/shop.materials'
 import { Route as ApiShopStateRouteImport } from './routes/api/shop.state'
 import { Route as ApiSnsMemberTicketRouteImport } from './routes/api/sns.member-ticket'
+import { Route as ApiSnsNaverRouteImport } from './routes/api/sns.naver'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -88,6 +89,11 @@ const ApiSnsMemberTicketRoute = ApiSnsMemberTicketRouteImport.update({
   path: '/api/sns/member-ticket',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSnsNaverRoute = ApiSnsNaverRouteImport.update({
+  id: '/api/sns/naver',
+  path: '/api/sns/naver',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -103,6 +109,7 @@ export interface FileRoutesByFullPath {
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/state': typeof ApiShopStateRoute
   '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
+  '/api/sns/naver': typeof ApiSnsNaverRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -118,6 +125,7 @@ export interface FileRoutesByTo {
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/state': typeof ApiShopStateRoute
   '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
+  '/api/sns/naver': typeof ApiSnsNaverRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -134,6 +142,7 @@ export interface FileRoutesById {
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/state': typeof ApiShopStateRoute
   '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
+  '/api/sns/naver': typeof ApiSnsNaverRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -151,6 +160,7 @@ export interface FileRouteTypes {
     | '/api/shop/materials'
     | '/api/shop/state'
     | '/api/sns/member-ticket'
+    | '/api/sns/naver'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -166,6 +176,7 @@ export interface FileRouteTypes {
     | '/api/shop/materials'
     | '/api/shop/state'
     | '/api/sns/member-ticket'
+    | '/api/sns/naver'
   id:
     | '__root__'
     | '/'
@@ -181,6 +192,7 @@ export interface FileRouteTypes {
     | '/api/shop/materials'
     | '/api/shop/state'
     | '/api/sns/member-ticket'
+    | '/api/sns/naver'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -197,6 +209,7 @@ export interface RootRouteChildren {
   ApiShopMaterialsRoute: typeof ApiShopMaterialsRoute
   ApiShopStateRoute: typeof ApiShopStateRoute
   ApiSnsMemberTicketRoute: typeof ApiSnsMemberTicketRoute
+  ApiSnsNaverRoute: typeof ApiSnsNaverRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -292,6 +305,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSnsMemberTicketRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/sns/naver': {
+      id: '/api/sns/naver'
+      path: '/api/sns/naver'
+      fullPath: '/api/sns/naver'
+      preLoaderRoute: typeof ApiSnsNaverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -309,6 +329,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiShopMaterialsRoute: ApiShopMaterialsRoute,
   ApiShopStateRoute: ApiShopStateRoute,
   ApiSnsMemberTicketRoute: ApiSnsMemberTicketRoute,
+  ApiSnsNaverRoute: ApiSnsNaverRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

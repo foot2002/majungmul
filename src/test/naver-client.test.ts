@@ -54,7 +54,7 @@ it("checks an old stored token through the handshake before any protected reques
     expect(request.token).toBe("Bearer current-session");
     return reply(status);
   });
-  await expect(new NaverClient(false).status()).resolves.toEqual(status);
+  await expect(new NaverClient(false, false).status()).resolves.toEqual(status);
   expect(calls.map((c) => c.path)).toEqual(["/health", "/auth/connect", "/naver/status"]);
   expect(calls.slice(0, 2).every((c) => c.token === null)).toBe(true);
   expect(JSON.parse(sessionStorage.getItem("mj-naver-guest-session")!).token).toBe(
@@ -74,7 +74,7 @@ it("concurrent initial reads share one connection handshake and keep the resumed
         ? reply({ token: "same-guest", expires: Date.now() + 7200000 })
         : reply(request.path === "/naver/status" ? status : { id: "job-1" }),
   );
-  const client = new NaverClient(false);
+  const client = new NaverClient(false, false);
   await Promise.all([client.status(), client.job("job-1"), client.lookup("request-1")]);
   expect(calls.filter((c) => c.path === "/auth/connect")).toHaveLength(1);
   expect(
@@ -95,7 +95,7 @@ it("expires the local validation before querying with an expired token", async (
     expect(request.token).toBe(`Bearer session-${connects}`);
     return reply(status);
   });
-  const client = new NaverClient(false);
+  const client = new NaverClient(false, false);
   await client.status();
   now += 60001;
   await client.status();
@@ -125,7 +125,7 @@ it("recovers job polling authorization once without resubmitting the post", asyn
       ? reply({ error: "expired" }, 401)
       : reply({ id: "job-1", status: "needs_auth" });
   });
-  const client = new NaverClient(false);
+  const client = new NaverClient(false, false);
   await client.status();
   await expect(client.job("job-1")).resolves.toMatchObject({ status: "needs_auth" });
   expect(connections).toBe(2);
@@ -141,7 +141,7 @@ it("never automatically replays a publish POST on 401", async () => {
         ? reply({ token: "session", expires: Date.now() + 7200000 })
         : reply({ error: "expired" }, 401),
   );
-  const client = new NaverClient(false);
+  const client = new NaverClient(false, false);
   await expect(
     client.publish({
       requestId: "request-123456789",
@@ -169,7 +169,59 @@ it("member authentication never adopts a stored guest token", async () => {
     }
     return reply(status);
   });
-  await new NaverClient(true).status();
+  await new NaverClient(true, false).status();
   expect(calls.find((c) => c.path === "/naver/status")?.token).toBe("Bearer member");
   expect(JSON.parse(sessionStorage.getItem("mj-naver-guest-session")!).token).toBe("guest");
+});
+
+it("server transport uses same-origin cookies and never contacts the PC connector", async () => {
+  const calls: { url: URL; init: RequestInit | undefined }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (raw: string, init?: RequestInit) => {
+      const url = new URL(raw, window.location.origin);
+      calls.push({ url, init });
+      if (url.searchParams.get("op") === "config") return reply({ enabled: true });
+      if (url.searchParams.get("op") === "connect")
+        return reply({ ok: true, expires: Date.now() + 7200000 });
+      return reply(status);
+    }),
+  );
+  const client = new NaverClient(false);
+  await client.status();
+  expect(client.isRemote).toBe(true);
+  expect(
+    calls.every(
+      (c) => c.url.pathname === "/api/sns/naver" && c.init?.credentials === "same-origin",
+    ),
+  ).toBe(true);
+  expect(calls.every((c) => !new Headers(c.init?.headers).has("Authorization"))).toBe(true);
+  expect(calls.at(-1)!.url.searchParams.get("path")).toBe("/naver/status");
+  expect(calls.every((c) => c.url.searchParams.get("mode") === "guest")).toBe(true);
+});
+
+it("server publish network failure is never replayed or switched to the PC", async () => {
+  let posts = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (raw: string) => {
+      const url = new URL(raw, window.location.origin);
+      expect(url.pathname).toBe("/api/sns/naver");
+      if (url.searchParams.get("op") === "config") return reply({ enabled: true });
+      if (url.searchParams.get("op") === "connect") return reply({ expires: Date.now() + 7200000 });
+      posts++;
+      throw new Error("connection lost");
+    }),
+  );
+  await expect(
+    new NaverClient(true).publish({
+      requestId: "request-123456789",
+      title: "title",
+      text: "text",
+      photos: [],
+      visibility: "public",
+      remember: true,
+    }),
+  ).rejects.toThrow("서버의 네이버");
+  expect(posts).toBe(1);
 });
