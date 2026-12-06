@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -6,6 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { DevelopmentSupervisor } from "./dev-supervisor.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { values } = parseArgs({ options: {
@@ -49,43 +49,14 @@ const env = {
   SNS_WORKER_ROOT: workerRoot,
   SNS_WORKER_SECRET: secret,
 };
-const children = new Set();
-let stopping = false;
-function stop(code) {
-  if (stopping) return;
-  stopping = true;
-  process.exitCode = code;
-  for (const child of children) child.kill("SIGTERM");
-  const forced = setTimeout(() => {
-    for (const child of children) {
-      if (process.platform === "win32") child.kill("SIGKILL");
-      else { try { process.kill(-child.pid, "SIGKILL"); } catch {} }
-    }
-  }, 12000);
-  forced.unref();
-}
-function start(args) {
-  const child = spawn(process.execPath, args, {
-    cwd: root, env, stdio: "inherit", detached: process.platform !== "win32",
-  });
-  children.add(child);
-  child.on("error", () => { console.error("Local development process could not start."); stop(1); });
-  child.on("exit", (code) => {
-    // A failed worker may leave Chrome descendants behind. They belong only to
-    // this launcher-created process group, never to the user's existing Chrome.
-    if (process.platform !== "win32") {
-      try { process.kill(-child.pid, "SIGKILL"); } catch {}
-    }
-    children.delete(child);
-    if (!stopping) stop(code || 1);
-  });
-  return child;
-}
-process.once("SIGINT", () => stop(0));
-process.once("SIGTERM", () => stop(0));
-start(["tools/sns-connector/remote-server.mjs"]);
+const supervisor = new DevelopmentSupervisor({
+  cwd: root, env, onStop: code => { process.exitCode = code; },
+});
+process.once("SIGINT", () => supervisor.stop(0));
+process.once("SIGTERM", () => supervisor.stop(0));
+supervisor.start("worker", ["tools/sns-connector/remote-server.mjs"]);
 let ready = false;
-for (let attempt = 0; attempt < 50 && !stopping; attempt++) {
+for (let attempt = 0; attempt < 50 && !supervisor.stopping; attempt++) {
   try {
     const response = await fetch(`${env.SNS_WORKER_URL}/health`, {
       headers: { Authorization: `Bearer ${secret}` }, signal: AbortSignal.timeout(1000),
@@ -96,9 +67,10 @@ for (let attempt = 0; attempt < 50 && !stopping; attempt++) {
 }
 if (!ready) {
   console.error("Local server worker is unavailable. Run npm --prefix tools/sns-connector ci first.");
-  stop(1);
-} else if (!stopping) {
+  supervisor.stop(1);
+} else if (!supervisor.stopping) {
+  supervisor.enableWorkerRecovery();
   console.log(`Server publishing development: http://localhost:${port}/?mode=guest`);
   console.log("Uses the same remote-server/RemoteBrowser path as EC2. No Naver post is started automatically.");
-  start(["node_modules/vite/bin/vite.js", "dev", "--host", host, "--port", String(port), "--strictPort"]);
+  supervisor.start("app", ["node_modules/vite/bin/vite.js", "dev", "--host", host, "--port", String(port), "--strictPort"]);
 }

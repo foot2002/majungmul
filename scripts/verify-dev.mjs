@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 
 const checks = [
-  [process.execPath, ["--test", "scripts/test/release-dev.test.mjs"]],
+  [process.execPath, ["--test", "scripts/test/release-dev.test.mjs", "scripts/test/dev-supervisor.test.mjs"]],
   ["npm", ["test"]],
   ["npx", ["tsc", "--noEmit"]],
   ["npm", ["run", "sns:test"]],
