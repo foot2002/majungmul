@@ -89,7 +89,9 @@ test("remote keyboard controls perform native editing and confirmation; scrollin
   assert.equal(await driver.executeScript("return document.getElementById('verification').value"), "manual-fixture-input", "Resending replaces the old entry instead of appending");
   await key("Enter");
   assert.equal(await driver.executeScript("return window.confirmations"), 0);
-  assert.equal((await send({ type: "confirm" })).confirmationClick, true);
+  const confirmed = await send({ type: "confirm" });
+  assert.equal(confirmed.confirmationClick, true);
+  assert.ok(confirmed.pointerEvents.some(event => event.type === "click" && event.target === "confirm" && event.trusted));
   assert.equal(await driver.executeScript("return window.confirmations"), 1);
   assert.equal(await driver.executeScript("return document.getElementById('verification').value"), "manual-fixture-input");
   await driver.executeScript("document.getElementById('verify').disabled=true");
@@ -102,4 +104,10 @@ test("remote keyboard controls perform native editing and confirmation; scrollin
   assert.equal(await driver.executeScript("return window.confirmations"), 1, "Never guess between confirmation buttons");
   await driver.executeScript("document.getElementById('verification').maxLength=2;document.getElementById('verification').focus()");
   await assert.rejects(send({ type: "text", text: "long-fixture-input" }), /그대로 반영되지/);
+  await driver.executeScript(`
+    document.body.innerHTML='<button type="button" id="disappear">확인</button>';
+    document.getElementById('disappear').onclick=event=>event.target.remove();
+  `);
+  assert.equal((await send({ type: "confirm" })).confirmationClick, true, "Observe the click even when the handler removes its button");
+  assert.equal(await driver.executeScript("return Object.keys(window).some(key=>key.startsWith('mj-click-'))"), false, "Remove observers after each action");
 });

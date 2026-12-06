@@ -22,7 +22,7 @@ afterEach(() => {
 async function setup() {
   const client = {
     screen: vi.fn().mockResolvedValue(frame),
-    input: vi.fn().mockResolvedValue({ ok: true }),
+    input: vi.fn().mockResolvedValue({ ok: true, confirmationClick: true }),
   };
   view = new NaverRemoteAuth(client as unknown as NaverClient, "job-1");
   document.body.append(view.element);
@@ -167,7 +167,7 @@ it("delivers typed text then clicks Naver confirmation once using a fresh frame"
   ]);
   expect(field.value).toBe("");
   expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain(
-    "확인 버튼을 눌렀어요",
+    "확인 클릭이 전달됐어요",
   );
 });
 
@@ -180,6 +180,32 @@ it("does not confirm or clear text when input delivery fails", async () => {
   expect(client.input).toHaveBeenCalledTimes(1);
   expect(field.value).toBe("manual-fixture-code");
   expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain("입력칸을 선택");
+});
+
+it.each([false, true])("reports an unobserved click without claiming success or retrying, with text=%s", async (withText) => {
+  const { client, field } = await setup();
+  if (withText) {
+    field.value = "manual-fixture-code";
+    client.input.mockResolvedValueOnce({ ok: true });
+  }
+  client.input.mockResolvedValueOnce({ ok: true, confirmationClick: false });
+  fireEvent.click(view.element.querySelector("[data-confirm]")!);
+  await vi.advanceTimersByTimeAsync(4000);
+  const result = view.element.querySelector("[data-auth-result]")!.textContent;
+  expect(result).toContain("클릭을 확인하지 못했어요");
+  expect(result).not.toContain("확인 클릭이 전달됐어요");
+  expect(result).not.toContain("인증 결과를 기다려");
+  expect(client.input).toHaveBeenCalledTimes(withText ? 2 : 1);
+  expect(field.value).toBe("");
+});
+
+it.each([null, undefined])("keeps an unavailable click observation distinct from a successful click (%s)", async (confirmationClick) => {
+  const { client } = await setup();
+  client.input.mockResolvedValueOnce({ ok: true, confirmationClick });
+  fireEvent.click(view.element.querySelector("[data-confirm]")!);
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain("클릭 결과를 확인하지 못했어요");
+  expect(client.input).toHaveBeenCalledTimes(1);
 });
 
 it("does not resend acknowledged text or retry an uncertain confirmation", async () => {

@@ -86,10 +86,14 @@ export function remoteHandler(connector, browser, secret, log = console.info) {
           trace("received");
           try {
             const result = await browser.input(job, body);
+            const pointerEvents = Array.isArray(result.pointerEvents) ? result.pointerEvents.slice(0, 12)
+              .filter(event => event && ['pointerdown','mousedown','focusout','focusin','pointerup','mouseup','click'].includes(event.type) && ['confirm','input','other'].includes(event.target))
+              .map(event => ({ type: event.type, target: event.target, trusted: event.trusted === true })) : undefined;
             trace("completed", {
               ...(inputType === "text" ? { inputApplied: true } : {}),
               ...(typeof result.confirmationClick === "boolean" ? { confirmationClick: result.confirmationClick } : {}),
               ...(["confirm", "input", "other"].includes(result.target) ? { target: result.target } : {}),
+              ...(pointerEvents ? { pointerEvents } : {}),
             });
             return reply(200, result);
           } catch (error) {
