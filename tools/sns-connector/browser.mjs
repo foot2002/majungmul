@@ -162,6 +162,15 @@ export function editorBlogId(raw) {
     return null;
   }
 }
+export function koreanLoginUrl(raw) {
+  const url = new URL(raw);
+  if (
+    url.protocol !== "https:" || url.hostname !== "nid.naver.com" ||
+    url.pathname !== "/nidlogin.login" || url.searchParams.get("locale") === "ko_KR"
+  ) return null;
+  url.searchParams.set("locale", "ko_KR");
+  return url.href;
+}
 export class SeleniumBrowser {
   constructor(root, { factory, authTimeout = 300000 } = {}) {
     this.root = root;
@@ -174,13 +183,19 @@ export class SeleniumBrowser {
       `--user-data-dir=${profile}`,
       "--lang=ko-KR",
       "--window-size=1280,900",
-    );
+    ).setUserPreferences({
+      // --lang alone does not set navigator.language or Accept-Language in
+      // headless Linux Chrome, including existing member profiles.
+      "intl.accept_languages": "ko-KR,ko,en-US,en",
+      "intl.selected_languages": "ko-KR,ko",
+    });
     if (headless) options.addArguments("--headless=new");
     const driver = this.factory
       ? await this.factory(profile, { headless })
       : await new Builder().forBrowser("chrome").setChromeOptions(options).build();
     try {
       await driver.manage().setTimeouts({ implicit: 0, pageLoad: 45000, script: 15000 });
+      await driver.sendDevToolsCommand("Emulation.setLocaleOverride", { locale: "ko_KR" });
       return driver;
     } catch (error) {
       await driver.quit().catch(() => {});
@@ -216,6 +231,10 @@ export class SeleniumBrowser {
     } catch (error) {
       if (error.name !== "TimeoutError") throw error;
     }
+    // Choose language before submitting credentials. Do not reload an in-progress
+    // CAPTCHA/OTP from the login polling loop.
+    const localized = koreanLoginUrl(await context.driver.getCurrentUrl());
+    if (localized) await context.driver.get(localized);
   }
   async background(context, check) {
     if (context.headless !== false) return;
