@@ -175,6 +175,11 @@ test(
       context = [...browser.drivers.values()][0];
     let frame = await browser.screen(internal);
     assert.match(frame.image, /^data:image\/jpeg;base64,/);
+    await context.driver.executeScript("document.activeElement.blur()");
+    await assert.rejects(
+      browser.input(internal, { frame: frame.id, type: "text", text: "fixture-code" }),
+      /입력칸을 눌러/,
+    );
     const rect = await context.driver.findElement(By.id("otp")).getRect();
     await browser.input(internal, { frame: frame.id, type: "click", x: rect.x + 5, y: rect.y + 5 });
     await browser.input(internal, { frame: frame.id, type: "text", text: "fixture-code" });

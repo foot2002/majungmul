@@ -32,13 +32,27 @@
   background: var(--surface, #fff);
   min-width: 0;
 }
-.naver-auth-screen {
-  width: 100%;
-  height: auto;
+.naver-auth-viewport {
+  overflow: auto;
+  max-height: min(55dvh, 540px);
   border: 1px solid #dce1e5;
   border-radius: 8px;
+  -webkit-overflow-scrolling: touch;
+}
+.naver-auth-screen {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  border: 0;
   cursor: pointer;
   touch-action: manipulation;
+}
+.naver-auth-enlarged .naver-auth-screen {
+  width: 160%;
+}
+.naver-auth-screen[hidden] {
+  display: none;
 }
 .naver-auth-entry {
   display: flex;
@@ -53,12 +67,13 @@
 .naver-auth-entry .inp {
   width: 100%;
   margin-top: 6px;
+  font-size: 16px;
 }
 .naver-auth-controls {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }
-.naver-auth-controls .btn {
+.naver-remote-auth .btn {
   min-height: 44px;
 }

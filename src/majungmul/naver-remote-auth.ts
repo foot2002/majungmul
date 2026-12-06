@@ -7,6 +7,8 @@ export class NaverRemoteAuth {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
   private busy = false;
+  private refreshing: Promise<void> | null = null;
+  private refreshError = "";
   private image: HTMLImageElement;
   private field: HTMLInputElement;
   private notice: HTMLElement;
@@ -17,29 +19,35 @@ export class NaverRemoteAuth {
     this.element.className = "naver-remote-auth stack";
     this.element.innerHTML = `
       <h3>네이버 로그인·추가 인증</h3>
-      <p class="small">아래 네이버 화면의 입력칸을 누른 뒤 내용을 전송하세요. 보안 확인은 직접 완료해 주세요. 네이버 앱 승인 요청은 앱에서 승인하면 돼요.</p>
+      <p class="small">① 아래 네이버 화면의 입력칸을 누르세요. ② 아래 입력란에 인증 내용을 적고 ‘입력 전송’을 누르세요. ③ 네이버 화면의 확인 버튼을 누르세요. 앱 승인 요청은 네이버 앱에서 직접 승인해 주세요.</p>
       <p class="xs muted">인증이 끝나면 서버가 자동으로 글을 발행해요. 화면은 이 작업을 요청한 사용자에게만 보여요.</p>
+      <p class="small" role="alert" data-auth-connection hidden></p>
       <p class="small" role="status" data-auth-notice>인증 화면을 불러오고 있어요…</p>
-      <img class="naver-auth-screen" alt="서버의 네이버 인증 화면. 입력칸이나 버튼을 눌러 조작하세요." draggable="false" hidden>
-      <form class="naver-auth-entry"><label class="small">선택한 네이버 입력칸에 보낼 내용<input class="inp" type="password" name="naver-auth-text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="256"></label><button class="btn primary" type="submit">입력 전송</button></form>
-      <div class="naver-auth-controls"><button class="btn sm" type="button" data-key="Enter">확인(Enter)</button><button class="btn sm" type="button" data-key="Backspace">한 글자 지우기</button><button class="btn sm" type="button" data-scroll="-400">위로</button><button class="btn sm" type="button" data-scroll="400">아래로</button><button class="btn sm" type="button" data-refresh>화면 새로고침</button></div>`;
+      <div class="naver-auth-viewport"><img class="naver-auth-screen" alt="서버의 네이버 인증 화면. 입력칸이나 버튼을 눌러 조작하세요." draggable="false" hidden></div>
+      <button class="btn sm" type="button" data-zoom aria-pressed="false">인증 화면 확대</button>
+      <form class="naver-auth-entry"><label class="small">선택한 네이버 입력칸에 보낼 내용<input class="inp" type="password" name="naver-auth-text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="256" placeholder="인증번호·보안 확인 내용을 직접 입력"></label><button class="btn primary" type="submit">입력 전송</button></form>
+      <button class="btn sm" type="button" data-reveal aria-pressed="false">입력 내용 보기</button>
+      <div class="naver-auth-controls"><button class="btn sm" type="button" data-key="Enter">확인(Enter)</button><button class="btn sm" type="button" data-key="Tab">다음 입력칸</button><button class="btn sm" type="button" data-key="Backspace">한 글자 지우기</button><button class="btn sm" type="button" data-scroll="-400">네이버 화면 위로</button><button class="btn sm" type="button" data-scroll="400">네이버 화면 아래로</button><button class="btn sm" type="button" data-refresh>화면 새로고침</button></div>`;
     this.image = this.element.querySelector("img")!;
     this.field = this.element.querySelector("input")!;
     this.notice = this.element.querySelector("[data-auth-notice]")!;
     this.image.onclick = (event) => {
       if (!this.frame) return;
       const rect = this.image.getBoundingClientRect();
-      void this.send({
-        type: "click",
-        x: ((event.clientX - rect.left) * this.frame.width) / rect.width,
-        y: ((event.clientY - rect.top) * this.frame.height) / rect.height,
-      });
+      if (!rect.width || !rect.height) return;
+      void this.send(
+        {
+          type: "click",
+          x: ((event.clientX - rect.left) * this.frame.width) / rect.width,
+          y: ((event.clientY - rect.top) * this.frame.height) / rect.height,
+        },
+        this.frame,
+      );
     };
     this.element.querySelector("form")!.onsubmit = (event) => {
       event.preventDefault();
       const text = this.field.value;
       if (this.busy || !text) return;
-      this.field.value = "";
       void this.send({ type: "text", text });
     };
     this.element.querySelectorAll<HTMLButtonElement>("[data-key]").forEach((button) => {
@@ -51,6 +59,19 @@ export class NaverRemoteAuth {
     });
     this.element.querySelector<HTMLButtonElement>("[data-refresh]")!.onclick = () =>
       void this.refresh();
+    const zoom = this.element.querySelector<HTMLButtonElement>("[data-zoom]")!;
+    zoom.onclick = () => {
+      const enlarged = this.element.classList.toggle("naver-auth-enlarged");
+      zoom.setAttribute("aria-pressed", String(enlarged));
+      zoom.textContent = enlarged ? "인증 화면 축소" : "인증 화면 확대";
+    };
+    const reveal = this.element.querySelector<HTMLButtonElement>("[data-reveal]")!;
+    reveal.onclick = () => {
+      const shown = this.field.type === "password";
+      this.field.type = shown ? "text" : "password";
+      reveal.setAttribute("aria-pressed", String(shown));
+      reveal.textContent = shown ? "입력 내용 숨기기" : "입력 내용 보기";
+    };
     void this.refresh();
   }
   stop() {
@@ -61,6 +82,11 @@ export class NaverRemoteAuth {
     this.frame = null;
     this.element.remove();
   }
+  showConnectionError(message: string) {
+    const notice = this.element.querySelector<HTMLElement>("[data-auth-connection]")!;
+    notice.textContent = message;
+    notice.hidden = !message;
+  }
   private schedule() {
     if (this.timer) clearTimeout(this.timer);
     if (!this.stopped) this.timer = setTimeout(() => void this.refresh(), 2000);
@@ -68,34 +94,78 @@ export class NaverRemoteAuth {
   private setBusy(busy: boolean) {
     this.busy = busy;
     this.element
-      .querySelectorAll<HTMLButtonElement>("button")
+      .querySelectorAll<HTMLButtonElement>("[type=submit], [data-key], [data-scroll]")
       .forEach((button) => (button.disabled = busy));
+    this.element.querySelector<HTMLButtonElement>("[data-refresh]")!.disabled =
+      busy || !!this.refreshing;
+    this.element.setAttribute("aria-busy", String(busy));
   }
   private async capture() {
     const frame = await this.client.screen(this.jobId);
     if (this.stopped) return;
+    // Do not associate a new frame ID with old pixels while the image is decoding.
+    if (frame.image !== this.frame?.image) {
+      const decoded = new Image();
+      decoded.src = frame.image;
+      if (decoded.decode) await decoded.decode();
+      if (this.stopped) return;
+    }
+    const initial = !this.frame;
     this.frame = frame;
     this.image.src = frame.image;
     this.image.hidden = false;
-    this.notice.textContent = "네이버 화면에서 필요한 인증을 완료해 주세요.";
+    if (initial) this.notice.textContent = "네이버 화면의 입력칸이나 버튼을 눌러 주세요.";
   }
   private async refresh() {
+    if (this.refreshing) return this.refreshing;
     if (this.stopped || this.busy) return;
-    this.setBusy(true);
-    try {
-      await this.capture();
-    } catch (error) {
-      if (!this.stopped) this.notice.textContent = (error as Error).message;
-    } finally {
-      this.setBusy(false);
-      this.schedule();
-    }
+    const previousError = this.refreshError;
+    this.refreshError = "";
+    this.refreshing = (async () => {
+      try {
+        await this.capture();
+        if (!this.stopped && previousError && this.notice.textContent === previousError)
+          this.notice.textContent = "네이버 화면의 입력칸이나 버튼을 눌러 주세요.";
+      } catch (error) {
+        this.refreshError = (error as Error).message;
+        if (!this.stopped) this.notice.textContent = this.refreshError;
+      } finally {
+        this.refreshing = null;
+        this.setBusy(this.busy);
+        this.schedule();
+      }
+    })();
+    this.setBusy(this.busy);
+    return this.refreshing;
   }
-  private async send(input: NaverAuthInput) {
+  private async send(input: NaverAuthInput, selectedFrame?: NaverAuthScreen) {
     if (this.stopped || this.busy || !this.frame) return;
     this.setBusy(true);
     try {
+      if (this.refreshing) {
+        this.notice.textContent = "화면을 확인한 뒤 입력을 전달하고 있어요…";
+        await this.refreshing;
+        if (this.refreshError) throw new Error(this.refreshError);
+      }
+      if (this.stopped || !this.frame) return;
+      if (
+        selectedFrame &&
+        (selectedFrame.image !== this.frame.image ||
+          selectedFrame.width !== this.frame.width ||
+          selectedFrame.height !== this.frame.height)
+      )
+        throw new Error(
+          "네이버 화면이 바뀌었어요. 새 화면에서 입력칸이나 버튼을 다시 눌러 주세요.",
+        );
       await this.client.input(this.jobId, this.frame.id, input);
+      if (this.stopped) return;
+      // Only clear text after the server acknowledges it. Failed or uncertain input
+      // stays in this field, never in storage, and is never sent again automatically.
+      if (input.type === "text" && this.field.value === input.text) this.field.value = "";
+      this.notice.textContent =
+        input.type === "text"
+          ? "입력 내용을 전달했어요. 네이버 화면에서 확인한 뒤 확인 버튼을 누르세요."
+          : "조작을 전달했어요. 입력칸을 선택했다면 아래에 내용을 적어 전송하세요.";
       await this.capture();
     } catch (error) {
       if (!this.stopped) this.notice.textContent = (error as Error).message;

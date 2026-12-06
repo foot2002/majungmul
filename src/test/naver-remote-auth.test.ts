@@ -1,0 +1,142 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { fireEvent } from "@testing-library/dom";
+import { NaverRemoteAuth } from "@/majungmul/naver-remote-auth";
+import type { NaverClient } from "@/lib/sns/naver-client";
+
+const frame = {
+  id: "frame-1",
+  image: "data:image/jpeg;base64,same-screen",
+  width: 560,
+  height: 900,
+};
+let view: NaverRemoteAuth;
+beforeEach(() => {
+  vi.useFakeTimers();
+  document.body.innerHTML = "";
+});
+afterEach(() => {
+  view?.stop();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+async function setup() {
+  const client = {
+    screen: vi.fn().mockResolvedValue(frame),
+    input: vi.fn().mockResolvedValue({ ok: true }),
+  };
+  view = new NaverRemoteAuth(client as unknown as NaverClient, "job-1");
+  document.body.append(view.element);
+  await vi.advanceTimersByTimeAsync(0);
+  const image = view.element.querySelector("img")!;
+  vi.spyOn(image, "getBoundingClientRect").mockReturnValue({
+    left: 10,
+    top: 20,
+    width: 280,
+    height: 450,
+  } as DOMRect);
+  return {
+    client,
+    image,
+    field: view.element.querySelector<HTMLInputElement>("input")!,
+    form: view.element.querySelector("form")!,
+  };
+}
+it("does not lose a mobile tap while a slow screenshot refresh is in flight", async () => {
+  const { client, image } = await setup();
+  let finish!: (value: typeof frame) => void;
+  client.screen.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await vi.advanceTimersByTimeAsync(2000);
+  fireEvent.click(image, { clientX: 150, clientY: 245 });
+  finish({ ...frame, id: "frame-2" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.input).toHaveBeenCalledExactlyOnceWith("job-1", "frame-2", {
+    type: "click",
+    x: 280,
+    y: 450,
+  });
+});
+it("keeps manually entered authentication text when the server rejects input", async () => {
+  const { client, field, form } = await setup();
+  client.input.mockRejectedValueOnce(new Error("먼저 네이버 입력칸을 선택해 주세요."));
+  field.value = "manual-fixture-code";
+  fireEvent.submit(form);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(field.value).toBe("manual-fixture-code");
+  expect(view.element.textContent).toContain("입력칸을 선택");
+});
+it("never replays a queued tap onto a changed screen", async () => {
+  const { client, image } = await setup();
+  let finish!: (value: typeof frame) => void;
+  client.screen.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await vi.advanceTimersByTimeAsync(2000);
+  fireEvent.click(image, { clientX: 150, clientY: 245 });
+  finish({ ...frame, id: "frame-2", image: "data:image/jpeg;base64,changed-screen" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.input).not.toHaveBeenCalled();
+  expect(view.element.textContent).toContain("다시 눌러");
+});
+it("sends text once after refresh and clears only the acknowledged value", async () => {
+  const { client, field, form } = await setup();
+  let finish!: (value: typeof frame) => void;
+  client.screen.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await vi.advanceTimersByTimeAsync(2000);
+  field.value = "manual-fixture-code";
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  expect(field.value).toBe("manual-fixture-code");
+  finish({ ...frame, id: "frame-2" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.input).toHaveBeenCalledExactlyOnceWith("job-1", "frame-2", {
+    type: "text",
+    text: "manual-fixture-code",
+  });
+  expect(field.value).toBe("");
+});
+it("does not deliver queued input after the authentication view is removed", async () => {
+  const { client, image } = await setup();
+  let finish!: (value: typeof frame) => void;
+  client.screen.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await vi.advanceTimersByTimeAsync(2000);
+  fireEvent.click(image, { clientX: 150, clientY: 245 });
+  view.stop();
+  finish(frame);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.input).not.toHaveBeenCalled();
+});
+it("keeps screenshot coordinates correct when the view is enlarged", async () => {
+  const { client, image, field } = await setup();
+  fireEvent.click(view.element.querySelector("[data-zoom]")!);
+  expect(view.element.classList.contains("naver-auth-enlarged")).toBe(true);
+  vi.mocked(image.getBoundingClientRect).mockReturnValue({
+    left: -100,
+    top: 20,
+    width: 560,
+    height: 900,
+  } as DOMRect);
+  fireEvent.click(image, { clientX: 180, clientY: 470 });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.input).toHaveBeenCalledWith("job-1", "frame-1", { type: "click", x: 280, y: 450 });
+  expect(field.type).toBe("password");
+  fireEvent.click(view.element.querySelector("[data-reveal]")!);
+  expect(field.type).toBe("text");
+});
