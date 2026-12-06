@@ -98,7 +98,7 @@ describe("Replicate image-to-video shorts", () => {
     });
     expect(await service.poll(ticket, env, fetcher)).toEqual({
       ok: true,
-      value: { state: "ready", url: "https://replicate.delivery/files/video.mp4" },
+      value: { state: "ready", url: `/api/shorts/video?ticket=${encodeURIComponent(ticket)}` },
     });
     for (let i = 0; i < 2; i++) {
       const failed = await service.poll(ticket, env, fetcher);
@@ -128,6 +128,8 @@ describe("Replicate image-to-video shorts", () => {
       "http://replicate.delivery/a",
       "https://x@replicate.delivery/a",
       "https://replicate.delivery:1234/a",
+      "https://bucket.0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com.evil.test/a",
+      "https://bucket.invalid-account.r2.cloudflarestorage.com/a",
     ])
       expect(isReplicateVideoUrl(url)).toBe(false);
     expect(isReplicateVideoUrl("https://tjzk.replicate.delivery/a.mp4")).toBe(true);
@@ -146,5 +148,110 @@ describe("Replicate image-to-video shorts", () => {
     const funded = vi.fn(async () => Response.json({ id }));
     expect((await service.submit(input, env, funded)).ok).toBe(true);
     expect(funded).toHaveBeenCalledOnce();
+  });
+  it("recovers completed R2 output without exposing its signed URL or resubmitting generation", async () => {
+    const service = createReplicateShortsService();
+    const ticket = makeReplicateTicket(id, env.REPLICATE_API_KEY);
+    const output =
+      "https://ai-gateway-outputs.0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/object?signature=private-storage-signature";
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ status: "succeeded", output }));
+    expect(await service.poll(ticket, env, fetcher)).toEqual({
+      ok: true,
+      value: { state: "ready", url: `/api/shorts/video?ticket=${encodeURIComponent(ticket)}` },
+    });
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(fetcher.mock.calls[0]?.[1]?.method).toBeUndefined();
+  });
+});
+
+describe("same-origin completed video delivery", () => {
+  const output =
+    "https://ai-gateway-outputs.0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/object?signature=private";
+  const bytes = Buffer.concat([
+    Buffer.from([0, 0, 0, 24]),
+    Buffer.from("ftypisom"),
+    Buffer.alloc(60),
+  ]);
+  function fixture() {
+    const ticket = makeReplicateTicket(id, env.REPLICATE_API_KEY);
+    const request = (headers?: HeadersInit) =>
+      new Request(`https://app.test/api/shorts/video?ticket=${ticket}`, headers ? { headers } : {});
+    const fetcher = vi.fn<typeof fetch>(async (url) =>
+      String(url) === output
+        ? new Response(bytes, { headers: { "Content-Type": "video/mp4" } })
+        : Response.json({ status: "succeeded", output }),
+    );
+    return { service: createReplicateShortsService(), request, fetcher };
+  }
+  it("delivers CORS-free MP4 bytes without forwarding API credentials to storage", async () => {
+    const { service, request, fetcher } = fixture();
+    const response = await service.download(request(), env, fetcher);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("video/mp4");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+    expect(fetcher.mock.calls[1]?.[1]).toMatchObject({ redirect: "error" });
+    expect(fetcher.mock.calls[1]?.[1]?.headers).toBeUndefined();
+  });
+  it.each([
+    ["bytes=0-1", 0, 1],
+    ["bytes=8-", 8, 71],
+    ["bytes=-12", 60, 71],
+    ["bytes=0-999", 0, 71],
+  ])("supports browser seeking with %s", async (range, start, end) => {
+    const { service, request, fetcher } = fixture();
+    const response = await service.download(request({ Range: range }), env, fetcher);
+    expect(response.status).toBe(206);
+    expect(response.headers.get("content-range")).toBe(`bytes ${start}-${end}/${bytes.length}`);
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes.subarray(start, end + 1));
+  });
+  it("rejects invalid tickets before fetching, and never fetches an arbitrary provider output", async () => {
+    const { service, request, fetcher } = fixture();
+    expect(
+      (
+        await service.download(
+          new Request("https://app.test/api/shorts/video?ticket=forged&url=http://127.0.0.1"),
+          env,
+          fetcher,
+        )
+      ).status,
+    ).toBe(401);
+    expect(fetcher).not.toHaveBeenCalled();
+    fetcher.mockResolvedValueOnce(
+      Response.json({ status: "succeeded", output: "http://169.254.169.254/metadata" }),
+    );
+    expect((await service.download(request(), env, fetcher)).status).toBe(502);
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+  it.each([
+    new Response("redirect", { status: 302, headers: { Location: "http://127.0.0.1" } }),
+    new Response("<html>invalid</html>", { headers: { "Content-Type": "text/html" } }),
+    new Response("not an mp4", { headers: { "Content-Type": "video/mp4" } }),
+    new Response(bytes, {
+      headers: { "Content-Type": "video/mp4", "Content-Length": String(25 * 1024 * 1024) },
+    }),
+  ])("rejects redirects, non-video and oversized storage responses", async (upstream) => {
+    const { service, request, fetcher } = fixture();
+    fetcher
+      .mockResolvedValueOnce(Response.json({ status: "succeeded", output }))
+      .mockResolvedValueOnce(upstream);
+    const response = await service.download(request(), env, fetcher);
+    expect(response.status).toBe(502);
+    expect(await response.text()).not.toContain("private");
+  });
+  it("rejects an oversized stream even without a content length", async () => {
+    const { service, request, fetcher } = fixture();
+    const cancel = vi.fn();
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(25 * 1024 * 1024));
+      },
+      cancel,
+    });
+    fetcher
+      .mockResolvedValueOnce(Response.json({ status: "succeeded", output }))
+      .mockResolvedValueOnce(new Response(body, { headers: { "Content-Type": "video/mp4" } }));
+    expect((await service.download(request(), env, fetcher)).status).toBe(502);
+    expect(cancel).toHaveBeenCalledOnce();
   });
 });

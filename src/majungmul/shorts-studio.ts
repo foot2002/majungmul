@@ -21,6 +21,7 @@ import {
 } from "../lib/ai/shorts-contracts";
 import { loadMediaImage, videoMimeType, type MediaBrief } from "./media";
 import { MUSIC_LABELS, type VideoMusic } from "./video-music";
+import { cacheShortsVideo, releaseShortsVideos } from "./shorts-video";
 import {
   paintShortsFrame,
   prepareShortsAudio,
@@ -120,8 +121,11 @@ export function clearShortsStudio() {
   job?.abort();
   job = null;
   clearResult();
-  for (const saved of Object.values(savedModes))
+  releaseShortsVideos(assets);
+  for (const saved of Object.values(savedModes)) {
+    releaseShortsVideos(saved?.assets || []);
     if (saved?.result) URL.revokeObjectURL(saved.result.url);
+  }
   delete savedModes.narration;
   delete savedModes.video;
   mode = "narration";
@@ -144,6 +148,7 @@ function ready() {
 function invalidateImage(i: number) {
   const old = assets[i];
   if (!old) return;
+  releaseShortsVideos([old]);
   delete old.video;
   delete old.videoTicket;
   delete old.videoRequestId;
@@ -429,6 +434,7 @@ export async function handleShortsAction(
     if (provider !== value && status?.providers.some((p) => p.id === value && p.configured)) {
       provider = value as AiProvider;
       script = null;
+      releaseShortsVideos(assets);
       assets = [];
       clearResult();
       error = "";
@@ -440,6 +446,7 @@ export async function handleShortsAction(
     if (scriptStyle !== value && Object.hasOwn(SHORTS_SCRIPT_STYLES, value)) {
       scriptStyle = value as ShortsScriptStyle;
       script = null;
+      releaseShortsVideos(assets);
       assets = [];
       clearResult();
       error = "";
@@ -588,7 +595,13 @@ export async function handleShortsAction(
             throw new Error(`${i + 1}번 영상: ${response.value.error}`);
           }
           if (response.value.state === "ready") {
-            asset.video = response.value.url;
+            update(`${i + 1}/${SHORTS_SCENES} 장면 · 완성된 영상을 가져오고 있어요…`);
+            const video = await cacheShortsVideo(response.value.url, controller.signal);
+            if (!current()) {
+              URL.revokeObjectURL(video);
+              return true;
+            }
+            asset.video = video;
             break;
           }
           update(

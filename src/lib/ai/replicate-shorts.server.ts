@@ -53,7 +53,9 @@ export function isReplicateVideoUrl(value: string) {
       !url.username &&
       !url.password &&
       !url.port &&
-      (url.hostname === "replicate.delivery" || url.hostname.endsWith(".replicate.delivery"))
+      (url.hostname === "replicate.delivery" ||
+        url.hostname.endsWith(".replicate.delivery") ||
+        /^[a-z0-9][a-z0-9-]*\.[a-f0-9]{32}\.r2\.cloudflarestorage\.com$/.test(url.hostname))
     );
   } catch {
     return false;
@@ -158,7 +160,7 @@ export function createReplicateShortsService() {
     });
     return result;
   }
-  async function poll(
+  async function providerStatus(
     ticket: string,
     env: Environment = process.env,
     fetcher: typeof fetch = fetch,
@@ -208,8 +210,110 @@ export function createReplicateShortsService() {
       return fail("영상 상태를 확인하지 못했어요. 이어서 생성하면 접수된 작업부터 다시 확인해요.");
     }
   }
-  return { submit, poll };
+  async function poll(
+    ticket: string,
+    env: Environment = process.env,
+    fetcher: typeof fetch = fetch,
+  ): Promise<ShortsResult<ShortsVideoStatus>> {
+    const result = await providerStatus(ticket, env, fetcher);
+    if (result.ok && result.value.state === "ready")
+      return {
+        ok: true,
+        value: { state: "ready", url: `/api/shorts/video?ticket=${encodeURIComponent(ticket)}` },
+      };
+    return result;
+  }
+
+  // Provider output may be a signed R2 URL without CORS. Relay only a verified
+  // prediction's output so canvas recording works on desktop and mobile browsers.
+  // No caller-supplied URL, redirects, API credentials or storage URL reach the client.
+  let downloads = 0;
+  async function download(
+    request: Request,
+    env: Environment = process.env,
+    fetcher: typeof fetch = fetch,
+  ): Promise<Response> {
+    const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
+    const error = (status: number, message: string) =>
+      Response.json({ error: message }, { status, headers });
+    const ticket = new URL(request.url).searchParams.get("ticket") || "";
+    const key = apiToken(env);
+    if (!key || !readReplicateTicket(ticket, key))
+      return error(401, "영상 작업 확인 시간이 만료됐어요. 이어서 생성을 눌러 확인해 주세요.");
+    if (downloads >= 3) return error(429, "영상을 가져오고 있어요. 잠시 후 다시 시도해 주세요.");
+    downloads++;
+    try {
+      const result = await providerStatus(ticket, env, fetcher);
+      if (!result.ok) return error(502, result.error);
+      if (result.value.state !== "ready") return error(409, "아직 영상이 준비되지 않았어요.");
+      const upstream = await fetcher(result.value.url, {
+        redirect: "error",
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(45_000)]),
+      });
+      const limit = 24 * 1024 * 1024;
+      const type = upstream.headers.get("content-type")?.split(";")[0]?.trim();
+      if (
+        !upstream.ok ||
+        !upstream.body ||
+        !["video/mp4", "application/octet-stream"].includes(type || "") ||
+        Number(upstream.headers.get("content-length")) > limit
+      ) {
+        await upstream.body?.cancel();
+        return error(502, "완성된 영상 파일을 가져오지 못했어요. 이어서 생성해 주세요.");
+      }
+      const reader = upstream.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > limit) return error(502, "영상 파일이 너무 커요. 480p로 다시 만들어 주세요.");
+          chunks.push(value);
+        }
+      } finally {
+        await reader.cancel().catch(() => {});
+        reader.releaseLock();
+      }
+      const bytes = Buffer.concat(chunks, size);
+      if (size < 12 || bytes.toString("ascii", 4, 8) !== "ftyp")
+        return error(502, "올바른 MP4 영상 파일이 아니에요.");
+      const mediaHeaders = { ...headers, "Content-Type": "video/mp4", "Accept-Ranges": "bytes" };
+      const range = request.headers.get("range");
+      if (range) {
+        const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+        let start = match?.[1] ? Number(match[1]) : 0;
+        let end = match?.[2] ? Number(match[2]) : size - 1;
+        if (match && !match[1] && match[2]) {
+          start = Math.max(0, size - Number(match[2]));
+          end = size - 1;
+        }
+        if (!match || (!match[1] && !match[2]) || start > end || start >= size)
+          return new Response(null, {
+            status: 416,
+            headers: { ...mediaHeaders, "Content-Range": `bytes */${size}` },
+          });
+        end = Math.min(end, size - 1);
+        return new Response(bytes.subarray(start, end + 1), {
+          status: 206,
+          headers: {
+            ...mediaHeaders,
+            "Content-Range": `bytes ${start}-${end}/${size}`,
+            "Content-Length": String(end - start + 1),
+          },
+        });
+      }
+      return new Response(bytes, { headers: { ...mediaHeaders, "Content-Length": String(size) } });
+    } catch {
+      return error(502, "영상 다운로드가 중단됐어요. 이어서 생성하면 기존 영상으로 다시 진행해요.");
+    } finally {
+      downloads--;
+    }
+  }
+  return { submit, poll, download };
 }
 const service = createReplicateShortsService();
 export const submitShortsVideo = service.submit;
 export const pollShortsVideo = service.poll;
+export const downloadShortsVideo = service.download;

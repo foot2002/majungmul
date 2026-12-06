@@ -11,6 +11,11 @@ const mocks = vi.hoisted(() => ({
   video: vi.fn(),
   poll: vi.fn(),
   provider: vi.fn(),
+  download: vi.fn(),
+}));
+vi.mock("../majungmul/shorts-video", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../majungmul/shorts-video")>()),
+  cacheShortsVideo: mocks.download,
 }));
 vi.mock("../lib/ai/client", () => ({
   getAiConfiguration: async () => ({
@@ -84,18 +89,15 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/jpeg;base64,AAAA");
   mocks.script.mockReset().mockImplementation(async () => structuredClone(script));
   mocks.provider.mockReset();
-  mocks.video
-    .mockReset()
-    .mockImplementation(async ({ data }) => ({
-      ok: true,
-      value: { ticket: `ticket-${data.requestId}` },
-    }));
-  mocks.poll
-    .mockReset()
-    .mockResolvedValue({
-      ok: true,
-      value: { state: "ready", url: "https://replicate.delivery/video.mp4" },
-    });
+  mocks.download.mockReset().mockResolvedValue("blob:completed-scene");
+  mocks.video.mockReset().mockImplementation(async ({ data }) => ({
+    ok: true,
+    value: { ticket: `ticket-${data.requestId}` },
+  }));
+  mocks.poll.mockReset().mockResolvedValue({
+    ok: true,
+    value: { state: "ready", url: "https://replicate.delivery/video.mp4" },
+  });
   mocks.speech.mockReset().mockResolvedValue({
     ok: true,
     value: { audio: "data:audio/wav;base64,AAAA", transcript: "테스트" },
@@ -193,6 +195,25 @@ describe("one-click shorts generation", () => {
     await act("shortsGenerate");
     expect(mocks.video).toHaveBeenCalledTimes(4);
     expect(mocks.speech).toHaveBeenCalledTimes(4);
+  });
+  it("retries only the download after a completed video cannot be fetched", async () => {
+    const { act, studio } = await setup();
+    await act("shortsMode", "video");
+    mocks.download.mockRejectedValueOnce(new Error("영상 다운로드 실패"));
+    await act("shortsGenerate");
+    expect(mocks.video).toHaveBeenCalledOnce();
+    expect(mocks.record).not.toHaveBeenCalled();
+    await act("shortsGenerate");
+    expect(mocks.video).toHaveBeenCalledTimes(3);
+    expect(mocks.download).toHaveBeenCalledTimes(4);
+    expect(
+      mocks.record.mock.calls[0]![0].assets.every((asset: { video: string }) =>
+        asset.video.startsWith("blob:"),
+      ),
+    ).toBe(true);
+    const revoke = vi.spyOn(URL, "revokeObjectURL");
+    studio.clearShortsStudio();
+    expect(revoke).toHaveBeenCalledWith("blob:completed-scene");
   });
   it("waits for explicit retry after a failed video and never exports a still-photo substitute", async () => {
     const { act } = await setup();
