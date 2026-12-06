@@ -5,9 +5,16 @@ import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const port = Number(process.env.MAJUNGMUL_DEV_PORT || 5181);
+const { values } = parseArgs({ options: {
+  port: { type: "string" }, host: { type: "string" }, strictPort: { type: "boolean" },
+} });
+const port = Number(values.port || process.env.MAJUNGMUL_DEV_PORT || 5180);
+const host = values.host || "127.0.0.1";
+if (!["127.0.0.1", "localhost"].includes(host))
+  throw new Error("Local server development binds to localhost or 127.0.0.1 only.");
 const workerPort = Number(process.env.MAJUNGMUL_DEV_WORKER_PORT || 43128);
 if (![port, workerPort].every(p => Number.isInteger(p) && p > 1023 && p < 65536) || port === workerPort)
   throw new Error("Use two distinct local ports between 1024 and 65535.");
@@ -18,7 +25,7 @@ for (const value of [port, workerPort]) {
   const probe = createServer();
   await new Promise((resolve, reject) => {
     probe.once("error", reject);
-    probe.listen(value, "127.0.0.1", resolve);
+    probe.listen(value, value === port ? host : "127.0.0.1", resolve);
   });
   await new Promise(resolve => probe.close(resolve));
 }
@@ -91,7 +98,7 @@ if (!ready) {
   console.error("Local server worker is unavailable. Run npm --prefix tools/sns-connector ci first.");
   stop(1);
 } else if (!stopping) {
-  console.log(`Server publishing development: http://127.0.0.1:${port}/?mode=guest`);
+  console.log(`Server publishing development: http://localhost:${port}/?mode=guest`);
   console.log("Uses the same remote-server/RemoteBrowser path as EC2. No Naver post is started automatically.");
-  start(["node_modules/vite/bin/vite.js", "dev", "--host", "127.0.0.1", "--port", String(port), "--strictPort"]);
+  start(["node_modules/vite/bin/vite.js", "dev", "--host", host, "--port", String(port), "--strictPort"]);
 }

@@ -78,18 +78,21 @@ npm ci
 npm --prefix tools/sns-connector ci
 
 # 현재 작업 브랜치: 서버와 같은 네이버 발행 경로로 로컬 개발
-npm run dev:server
-# http://127.0.0.1:5181/?mode=guest
+npm run dev
+# http://localhost:5180/?mode=guest
 ```
 
-`dev:server`는 Vite와 `remote-server.mjs`를 함께 실행하며, EC2와 같은
-`RemoteBrowser`·서버 API·인증 화면 전달 코드를 사용한다. 기존 `npm run dev`와
-PC용 `npm run sns:connector`도 유지한다. 두 실행 방식의 검증 결과를 구분한다.
+기본 `npm run dev`는 Vite와 `remote-server.mjs`를 함께 실행하며, EC2와 같은
+`RemoteBrowser`·서버 API·인증 화면 전달 코드를 사용한다. 추가 인증이 필요하면
+앱 안에 네이버 인증 화면이 표시된다. `npm run dev:server`도 같은 동작의 별칭이다.
+다른 SNS의 PC 연결에 사용하는 `npm run sns:connector`는 별도로 유지한다.
 같은 코드라도 로컬 macOS와 EC2 Linux의 운영체제·접속 IP·Chrome 로그인 세션은
 다르므로, 로컬 인증 성공이 실제 네이버의 서버 인증 성공을 보장하지 않는다.
 
-로컬 서버용 포트는 앱 `5181`, 작업자 `43128`이며, 필요하면
-`MAJUNGMUL_DEV_PORT` / `MAJUNGMUL_DEV_WORKER_PORT`로 변경한다. 사용 중인 포트이면
+로컬 기본 포트는 앱 `5180`, 작업자 `43128`이며, 필요하면
+`MAJUNGMUL_DEV_PORT` / `MAJUNGMUL_DEV_WORKER_PORT`로 변경한다.
+`npm run dev -- --port 5182 --strictPort`처럼 앱 포트를 지정할 수도 있다.
+사용 중인 포트이면
 다른 실행기에 연결하지 않고 종료한다. 작업자 비밀값은 최초 실행 시
 `~/.majungmul-sns-dev-server/worker-secret`에 권한 `0600`으로 생성하고 재사용한다.
 두 프로세스의 환경으로 전달하며 `.env_dev`를 수정하거나 비밀값을 출력하지 않는다.

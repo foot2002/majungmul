@@ -4,7 +4,7 @@
   "sideEffects": false,
   "type": "module",
   "scripts": {
-    "dev": "vite dev",
+    "dev": "node scripts/dev-server.mjs",
     "dev:server": "node scripts/dev-server.mjs",
     "verify:dev": "node scripts/verify-dev.mjs",
     "release:dev": "bash deploy/ec2/release-dev.sh",
