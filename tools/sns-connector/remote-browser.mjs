@@ -139,12 +139,12 @@ export class RemoteBrowser extends SeleniumBrowser {
       } else if (input.type === "text") {
         if (typeof input.text !== "string" || !input.text.length || input.text.length > 256)
           throw new UserError("입력할 내용을 확인해 주세요.");
-        const editable = await context.driver.executeScript(`
+        const field = await context.driver.executeScript(`
           const canEdit = element => !!element && !element.disabled && !element.readOnly && (
             element.isContentEditable || element.tagName === "TEXTAREA" ||
             (element.tagName === "INPUT" && ["text", "password", "tel", "number", "email", "search", "url"].includes(element.type))
           );
-          if (canEdit(document.activeElement)) return true;
+          if (canEdit(document.activeElement)) return document.activeElement;
           const visible = element => {
             const rect = element.getBoundingClientRect(), style = getComputedStyle(element);
             return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0 &&
@@ -155,13 +155,24 @@ export class RemoteBrowser extends SeleniumBrowser {
             .filter(element => canEdit(element) && visible(element));
           // Forward only the user's submitted text. A lone visible verification
           // field needs no extra screenshot tap; never guess between login fields.
-          if (fields.length !== 1 || fields[0].type === "password") return false;
+          if (fields.length !== 1 || fields[0].type === "password") return null;
           fields[0].focus({ preventScroll: true });
-          return document.activeElement === fields[0];
+          return document.activeElement === fields[0] ? fields[0] : null;
         `);
-        if (!editable)
+        if (!field)
           throw new UserError("먼저 네이버 화면의 입력칸을 눌러 선택한 뒤 내용을 전송해 주세요.", 409);
+        // The app sends a complete field value. Retrying/correcting must replace
+        // the previous entry, not append to an answer left in the remote field.
+        await field.clear();
+        await field.click();
         await cdp("Input.insertText", { text: input.text });
+        const applied = await context.driver.executeScript(`
+          const field = arguments[0];
+          return field.isConnected && document.activeElement === field &&
+            (field.isContentEditable ? field.textContent : field.value) === arguments[1];
+        `, field, input.text);
+        if (!applied)
+          throw new UserError("네이버 입력칸에 내용이 그대로 반영되지 않았어요. 화면을 확인한 뒤 다시 전송해 주세요.", 409);
       } else if (input.type === "confirm") {
         // This is an explicit user action, not a guessed Enter-key submission.
         // Only a single visible confirmation control can be activated. Never
@@ -179,6 +190,18 @@ export class RemoteBrowser extends SeleniumBrowser {
           throw new UserError("확인 버튼을 하나로 찾지 못했어요. 네이버 화면의 확인 버튼을 직접 눌러 주세요.", 409);
         if (!(await buttons[0].isEnabled()) || (await buttons[0].getAttribute("aria-disabled")) === "true")
           throw new UserError("네이버 확인 버튼이 아직 비활성화돼 있어요. 입력 내용을 확인해 주세요.", 409);
+        const empty = await context.driver.executeScript(`
+          const scope = arguments[0].closest('form') || document;
+          const fields = [...scope.querySelectorAll('input, textarea')].filter(field => {
+            const rect = field.getBoundingClientRect();
+            return !field.disabled && !field.readOnly && rect.width > 0 && rect.height > 0 &&
+              getComputedStyle(field).visibility !== 'hidden' &&
+              (field.tagName === 'TEXTAREA' || ['text','password','tel','number','email','search','url'].includes(field.type));
+          });
+          return fields.length === 1 && !fields[0].value;
+        `, buttons[0]);
+        if (empty)
+          throw new UserError("네이버 입력칸이 비어 있어요. 인증 내용을 입력 전송한 뒤 확인해 주세요.", 409);
         await buttons[0].click();
       } else if (input.type === "key") {
         const keys = { Enter: 13, Tab: 9, Backspace: 8, Escape: 27 };

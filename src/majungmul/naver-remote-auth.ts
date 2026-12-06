@@ -190,7 +190,7 @@ export class NaverRemoteAuth {
         input.type === "confirm" || confirmAfterText
           ? "네이버 확인 버튼을 눌렀어요. 인증 결과를 기다려 주세요."
           : input.type === "text"
-            ? "입력 내용을 전달했어요. 네이버 화면에서 확인한 뒤 확인 버튼을 누르세요."
+            ? "네이버 입력칸에 반영됐어요. 위 화면에서 확인한 뒤 ‘네이버 확인’을 누르세요."
             : "조작을 전달했어요. 입력칸을 선택했다면 아래에 내용을 적어 전송하세요.";
       await this.capture();
     } catch (error) {

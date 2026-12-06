@@ -83,7 +83,10 @@ test("remote keyboard controls perform native editing and confirmation; scrollin
     document.getElementById('verify').onclick=()=>window.confirmations++;
     document.getElementById('verification').focus();
   `);
+  await assert.rejects(send({ type: "confirm" }), /입력칸이 비어/);
+  await send({ type: "text", text: "previous-fixture-input" });
   await send({ type: "text", text: "manual-fixture-input" });
+  assert.equal(await driver.executeScript("return document.getElementById('verification').value"), "manual-fixture-input", "Resending replaces the old entry instead of appending");
   await key("Enter");
   assert.equal(await driver.executeScript("return window.confirmations"), 0);
   await send({ type: "confirm" });
@@ -97,4 +100,6 @@ test("remote keyboard controls perform native editing and confirmation; scrollin
   `);
   await assert.rejects(send({ type: "confirm" }), /하나로 찾지/);
   assert.equal(await driver.executeScript("return window.confirmations"), 1, "Never guess between confirmation buttons");
+  await driver.executeScript("document.getElementById('verification').maxLength=2;document.getElementById('verification').focus()");
+  await assert.rejects(send({ type: "text", text: "long-fixture-input" }), /그대로 반영되지/);
 });
