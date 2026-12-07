@@ -16,6 +16,7 @@ import { Route as ApiAuthLoginRouteImport } from './routes/api/auth.login'
 import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth.logout'
 import { Route as ApiAuthMeRouteImport } from './routes/api/auth.me'
 import { Route as ApiAuthSignupRouteImport } from './routes/api/auth.signup'
+import { Route as ApiChannelsCredentialsRouteImport } from './routes/api/channels.credentials'
 import { Route as ApiFreeQuotaRouteImport } from './routes/api/free.quota'
 import { Route as ApiHealthDbRouteImport } from './routes/api/health.db'
 import { Route as ApiPostQuotaRouteImport } from './routes/api/post.quota'
@@ -57,6 +58,11 @@ const ApiAuthSignupRoute = ApiAuthSignupRouteImport.update({
   path: '/api/auth/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiChannelsCredentialsRoute = ApiChannelsCredentialsRouteImport.update({
+  id: '/api/channels/credentials',
+  path: '/api/channels/credentials',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiFreeQuotaRoute = ApiFreeQuotaRouteImport.update({
   id: '/api/free/quota',
   path: '/api/free/quota',
@@ -91,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/post/quota': typeof ApiPostQuotaRoute
@@ -105,6 +112,7 @@ export interface FileRoutesByTo {
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/post/quota': typeof ApiPostQuotaRoute
@@ -120,6 +128,7 @@ export interface FileRoutesById {
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/post/quota': typeof ApiPostQuotaRoute
@@ -136,6 +145,7 @@ export interface FileRouteTypes {
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/signup'
+    | '/api/channels/credentials'
     | '/api/free/quota'
     | '/api/health/db'
     | '/api/post/quota'
@@ -150,6 +160,7 @@ export interface FileRouteTypes {
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/signup'
+    | '/api/channels/credentials'
     | '/api/free/quota'
     | '/api/health/db'
     | '/api/post/quota'
@@ -164,6 +175,7 @@ export interface FileRouteTypes {
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/signup'
+    | '/api/channels/credentials'
     | '/api/free/quota'
     | '/api/health/db'
     | '/api/post/quota'
@@ -179,6 +191,7 @@ export interface RootRouteChildren {
   ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
   ApiAuthMeRoute: typeof ApiAuthMeRoute
   ApiAuthSignupRoute: typeof ApiAuthSignupRoute
+  ApiChannelsCredentialsRoute: typeof ApiChannelsCredentialsRoute
   ApiFreeQuotaRoute: typeof ApiFreeQuotaRoute
   ApiHealthDbRoute: typeof ApiHealthDbRoute
   ApiPostQuotaRoute: typeof ApiPostQuotaRoute
@@ -237,6 +250,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSignupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/channels/credentials': {
+      id: '/api/channels/credentials'
+      path: '/api/channels/credentials'
+      fullPath: '/api/channels/credentials'
+      preLoaderRoute: typeof ApiChannelsCredentialsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/free/quota': {
       id: '/api/free/quota'
       path: '/api/free/quota'
@@ -283,6 +303,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthLogoutRoute: ApiAuthLogoutRoute,
   ApiAuthMeRoute: ApiAuthMeRoute,
   ApiAuthSignupRoute: ApiAuthSignupRoute,
+  ApiChannelsCredentialsRoute: ApiChannelsCredentialsRoute,
   ApiFreeQuotaRoute: ApiFreeQuotaRoute,
   ApiHealthDbRoute: ApiHealthDbRoute,
   ApiPostQuotaRoute: ApiPostQuotaRoute,

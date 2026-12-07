@@ -917,7 +917,7 @@ function applyMemberShopName(name, previous){
 }
 async function afterAuth(shopName){
   UI.authErr='';
-  if(USE_RDS){ await loadCloudData(); await loadQuota(); }
+  if(USE_RDS){ await loadCloudData(); await loadQuota(); await loadChannelCreds(); }
   else beginFreshShop();
   if(!shopBelongsToUser()) beginFreshShop();
   if(shopName) applyMemberShopName(shopName,'');
@@ -1348,18 +1348,53 @@ async function testAi(){
   catch(e){UI.aiError=e&&e.message||'AI 연결을 확인하지 못했어요.';}
   finally{UI.aiTesting=false;render();}
 }
+function channelCredOf(id){return (UI.channelCreds&&UI.channelCreds[id])||null;}
+function channelConnectLabel(id){return channelCredOf(id)?'설정':id==='place'?'설정':'연결';}
+function channelAccountLine(id,fallback){
+  const saved=channelCredOf(id);
+  if(saved) return `${saved.loginId} · 비밀번호 저장됨`;
+  return fallback;
+}
+function channelCredButton(id){
+  return `<button class="st-mini" type="button" data-act="openChannelCred" data-v="${id}">${channelConnectLabel(id)}</button>`;
+}
 function channelsCard(){
   const blog=CHMAP.blog;
-  const rest=CH.filter(c=>c.id!=='blog').map(c=>{const on=!!S.conn[c.id];let sub=c.how;if(c.id==='shorts')sub=S.shortsAudited?'공개 업로드 가능':'구글 감사 전 · 비공개 업로드만';if(c.id==='place')sub='블로그 새소식 연결 (1회)';
-    const btn=c.id==='daangn'?'<span class="st-tag">복사</span>':`<button class="st-mini" type="button" data-act="conn" data-v="${c.id}">${on?'해제':c.id==='place'?'설정':'연결'}</button>`;
-    return `<div class="st-ch"><i style="background:${c.color}">${c.mark}</i><div><b>${esc(c.name)}</b><span>${on&&c.id!=='daangn'?'연결됨 · ':''}${esc(sub)}</span></div>${btn}</div>`;}).join('');
-  return `<details class="st-card st-fold"><summary><span>채널 연결 <small>블로그·SNS 연결 관리 · 시연</small></span></summary>
+  const rest=CH.filter(c=>c.id!=='blog').map(c=>{let sub=c.how;if(c.id==='shorts')sub=S.shortsAudited?'공개 업로드 가능':'구글 감사 전 · 비공개 업로드만';if(c.id==='place')sub='블로그 새소식 연결 (1회)';
+    return `<div class="st-ch"><i style="background:${c.color}">${c.mark}</i><div><b>${esc(c.name)}</b><span>${esc(channelAccountLine(c.id,sub))}</span></div><div class="st-chacts">${channelCredButton(c.id)}</div></div>`;}).join('');
+  return `<details class="st-card st-fold"><summary><span>채널 연결 <small>블로그·SNS 계정</small></span></summary>
     <div class="st-body">
-      <div class="st-channels"><div class="st-ch"><i style="background:${blog.color}">${blog.mark}</i><div><b>네이버 블로그</b><span>매장 PC ${S.pcOn?'켜짐':'꺼짐'}</span></div><button class="st-mini" type="button" data-act="pc">${S.pcOn?'끄기':'켜기'}</button></div>${rest}</div>
-      <p class="st-help">휴대폰에서는 블로그 확장을 쓸 수 없어요. 매장 PC가 켜져 있으면 올리고, 꺼져 있으면 켜질 때 올리거나 복사해서 올려요.</p>
+      <div class="st-channels"><div class="st-ch"><i style="background:${blog.color}">${blog.mark}</i><div><b>네이버 블로그</b><span>${esc(channelAccountLine('blog',`매장 PC ${S.pcOn?'켜짐':'꺼짐'}`))}</span></div><div class="st-chacts"><button class="st-mini" type="button" data-act="pc">${S.pcOn?'끄기':'켜기'}</button>${channelCredButton('blog')}</div></div>${rest}</div>
+      <p class="st-help">연결 또는 설정을 누르면 채널 아이디와 비밀번호를 저장해요. 비밀번호는 암호화되고, 저장한 뒤에는 다시 보여주지 않아요. 휴대폰에서는 블로그 확장을 쓸 수 없어요. 매장 PC가 켜져 있으면 올리고, 꺼져 있으면 켜질 때 올리거나 복사해서 올려요.</p>
       <button class="st-mini" type="button" data-act="audit">${S.shortsAudited?'유튜브 감사 전으로':'유튜브 감사 통과로'}</button>
     </div>
   </details>`;
+}
+async function loadChannelCreds(){
+  if(guestMode||exampleMode||!AUTH.user||!USE_RDS){UI.channelCreds={};return;}
+  try{
+    const {res,data}=await apiFetch('/api/channels/credentials');
+    if(!res.ok||!data||!data.ok||!data.channels) return;
+    UI.channelCreds=data.channels;
+    let changed=false;
+    Object.keys(data.channels).forEach(id=>{if(CHMAP[id]&&!S.conn[id]){S.conn[id]=true;changed=true;}});
+    if(changed) persist();
+  }catch(_){}
+}
+function openChannelCred(id){
+  if(!CHMAP[id]) return;
+  if(exampleMode){toast('예시 가게에는 채널 계정을 저장하지 않아요');return;}
+  if(!AUTH.user){toast('로그인하면 채널 아이디를 저장할 수 있어요');UI.view='login';UI.modal=null;render();return;}
+  if(!USE_RDS){toast('서버 DB에 연결되면 채널 계정을 저장할 수 있어요');return;}
+  UI.channelCredId=id;UI.channelCredErr='';UI.channelCredResetAsk=false;UI.modal='channelCred';render();
+  setTimeout(()=>{const el=$('#chLogin');el&&el.focus();},0);
+}
+function channelCredModal(){
+  const id=UI.channelCredId,ch=CHMAP[id];if(!ch)return '';
+  const saved=channelCredOf(id);
+  const err=UI.channelCredErr?`<p class="small" role="alert">${esc(UI.channelCredErr)}</p>`:'';
+  const reset=saved?`<button class="btn" type="button" data-act="resetChannelCred">${UI.channelCredResetAsk?'정말 지울까요?':'초기화'}</button>`:'';
+  return `<div class="modal-bg" data-act="closeModal"><div class="modal prep-modal" role="dialog" aria-modal="true" aria-labelledby="cch" data-stop="1"><div class="row between"><h2 id="cch">${esc(ch.name)} ${saved?'설정':'연결'}</h2><button class="btn sm ghost" type="button" data-act="closeModal" aria-label="닫기">${ic('x',18)}</button></div><p class="small muted">이 아이디와 비밀번호는 나중에 채널에 로그인해서 글을 올릴 때 써요. 비밀번호는 암호화해서 저장하고, 저장한 뒤에는 다시 보여주지 않아요.</p>${err}<div class="stack" style="gap:6px"><label class="lbl" for="chLogin">아이디</label><input id="chLogin" class="inp" name="channel-login" autocomplete="off" value="${esc(saved?saved.loginId:'')}" placeholder="채널 아이디"></div><div class="stack" style="gap:6px"><label class="lbl" for="chPass">비밀번호</label><input id="chPass" class="inp" type="password" name="channel-password" autocomplete="new-password" placeholder="${saved?'바꾸지 않으면 기존 비밀번호를 유지해요':'채널 비밀번호'}"></div><div class="row" style="justify-content:flex-end">${reset}<button class="btn" type="button" data-act="closeModal">취소</button><button class="btn primary" type="button" data-act="saveChannelCred">저장</button></div></div></div>`;
 }
 
 /* =========================================================
@@ -2016,7 +2051,7 @@ function viewLanding(){
   <section id="ld-faq"><div class="in" style="max-width:860px">
     <div class="stack rv" style="gap:14px"><span class="eb">FAQ</span><h2 class="sec">자주 묻는 질문</h2></div>
     <div class="stack" style="gap:12px">
-      ${[['글이 마음대로 올라가나요?','아니요. 사장님이 ‘올리기’를 누른 글만 올라가요. 그 전엔 언제든 고치거나 지울 수 있어요.'],['네이버 블로그는 어떻게 올라가나요?','네이버가 블로그 글쓰기 API를 열어두지 않아서, 매장 PC 크롬에 설치한 마중물 확장이 사장님 대신 글쓰기 화면에 입력해요. 휴대폰만 쓰시면 ‘복사해서 붙여넣기’로 안내해요.'],['비밀번호를 맡겨야 하나요?','아니요. 마중물은 비밀번호를 저장하지 않아요. 인스타·스레드·유튜브는 각 회사의 공식 연결 화면에서 직접 허락해 주시면 돼요.'],['자료를 많이 올리면 비용이 늘어나나요?','올릴 때 한 번만 짧게 정리해 두고, 글을 쓸 땐 관련 자료 몇 개만 골라 쓰기 때문에 매번 다 읽지 않아요.'],['플레이스 통계도 볼 수 있나요?','네이버가 외부에 통계를 열어주지 않아 자동으로는 못 가져와요. 일주일에 한 번 숫자만 적어두시면 변화를 보여드려요.']].map(q=>`<details class="rv"><summary>${q[0]}</summary><p class="small muted" style="line-height:1.8;margin:14px 0 0">${q[1]}</p></details>`).join('')}
+      ${[['글이 마음대로 올라가나요?','아니요. 사장님이 ‘올리기’를 누른 글만 올라가요. 그 전엔 언제든 고치거나 지울 수 있어요.'],['네이버 블로그는 어떻게 올라가나요?','네이버가 블로그 글쓰기 API를 열어두지 않아서, 매장 PC 크롬에 설치한 마중물 확장이 사장님 대신 글쓰기 화면에 입력해요. 휴대폰만 쓰시면 ‘복사해서 붙여넣기’로 안내해요.'],['비밀번호를 맡겨야 하나요?','채널 연결에 적은 아이디와 비밀번호는 암호화해서 저장해요. 비밀번호는 저장한 뒤 화면에 다시 보여주지 않고, 나중에 그 채널에 글을 올릴 때만 써요.'],['자료를 많이 올리면 비용이 늘어나나요?','올릴 때 한 번만 짧게 정리해 두고, 글을 쓸 땐 관련 자료 몇 개만 골라 쓰기 때문에 매번 다 읽지 않아요.'],['플레이스 통계도 볼 수 있나요?','네이버가 외부에 통계를 열어주지 않아 자동으로는 못 가져와요. 일주일에 한 번 숫자만 적어두시면 변화를 보여드려요.']].map(q=>`<details class="rv"><summary>${q[0]}</summary><p class="small muted" style="line-height:1.8;margin:14px 0 0">${q[1]}</p></details>`).join('')}
     </div>
   </div></section>
 
@@ -2077,7 +2112,7 @@ function render(){
   $('#main').innerHTML=v==='landing'?viewLanding():v==='login'?viewLogin():v==='signup'?viewSignup():v==='account'?viewAccount():v==='setup'?viewSetup():v==='home'?viewHome():v==='library'?viewLibrary():v==='create'?viewCreate():v==='status'?viewStatus():viewStore();
   if(v==='landing') initLanding(); else stopLanding();
   if(v==='login'||v==='signup'||v==='account') setTimeout(()=>{const el=$('#authEmail')||$('#acctEmail');el&&el.focus();},0);
-  $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='photoSrc'?photoSourceModal():UI.modal==='libAdd'?libAddModal():UI.modal==='delMat'?delMatModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():'';
+  $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='photoSrc'?photoSourceModal():UI.modal==='libAdd'?libAddModal():UI.modal==='delMat'?delMatModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():UI.modal==='channelCred'?channelCredModal():'';
   if(v==='create'&&UI.flow?.stage==='review')mountMediaCards(render);
   if(v==='create'&&UI.flow?.stage==='input')mountCover();
 }
@@ -2253,7 +2288,7 @@ document.addEventListener('click',async e=>{
     }
     case 'logout': {
       authGen++;
-      USE_RDS=false; QUOTA=null;
+      USE_RDS=false; QUOTA=null; UI.channelCreds={};
       saveSession(null); UI.view='landing'; UI.landingByUser=true;
       toast('로그아웃했어요'); render(); window.scrollTo(0,0);
       try{await apiFetch('/api/auth/logout',{method:'POST',body:'{}'});}catch(_){}
@@ -2428,7 +2463,35 @@ document.addEventListener('click',async e=>{
     case 'markDone': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'사장님이 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'완료로 표시했어요. RDS에도 반영돼요':'완료로 표시했어요');} break; }
     case 'savePs': { const dir=Number(($('#psDir').value||'').replace(/[^\d]/g,'')),call=Number(($('#psCall').value||'').replace(/[^\d]/g,'')); if(!$('#psDir').value&&!$('#psCall').value){toast('숫자를 적어주세요');break;} const d=new Date(); S.placeStats.push({week:(d.getMonth()+1)+'월 '+Math.ceil(d.getDate()/7)+'주',dir,call,posts:weekPosts().length,at:Date.now()}); await persist(true); render(); toast(USE_RDS&&AUTH.user?'플레이스 기록을 저장했어요. RDS에도 반영돼요':'기록했어요'); break; }
     case 'pc': { S.pcOn=!S.pcOn; let n=0; if(S.pcOn){S.posts.forEach(p=>{if(p.status.blog&&p.status.blog.state==='wait'){p.status.blog={state:'done',text:'PC가 켜져 올렸어요'};n++;}});} await persist(true); render(); if(n)toast(USE_RDS&&AUTH.user?`기다리던 블로그 글 ${n}개를 올렸어요. RDS에도 반영돼요`:`기다리던 블로그 글 ${n}개를 올렸어요 (시연)`); else toast(USE_RDS&&AUTH.user?(S.pcOn?'PC 켜짐 · RDS에 저장돼요':'PC 꺼짐 · RDS에 저장돼요'):(S.pcOn?'시연: PC 켜짐':'시연: PC 꺼짐')); break; }
-    case 'conn': S.conn[v]=!S.conn[v]; persist(); render(); break;
+    case 'openChannelCred': openChannelCred(v); break;
+    case 'saveChannelCred': {
+      const id=UI.channelCredId; if(!CHMAP[id])break;
+      const login=((($('#chLogin')||{}).value)||'').trim();
+      const password=((($('#chPass')||{}).value)||'');
+      const saved=channelCredOf(id);
+      if(!login){UI.channelCredErr='아이디를 입력해 주세요';render();break;}
+      if(!saved&&!password){UI.channelCredErr='비밀번호를 입력해 주세요';render();break;}
+      b.disabled=true;
+      try{
+        const {res,data}=await apiFetch('/api/channels/credentials',{method:'PUT',body:JSON.stringify({channel:id,loginId:login,password})});
+        if(!res.ok||!data||!data.ok){UI.channelCredErr=(data&&data.error)||'채널 계정을 저장하지 못했어요';b.disabled=false;render();break;}
+        UI.channelCreds=UI.channelCreds||{}; UI.channelCreds[id]=data.channel; S.conn[id]=true; UI.modal=null; UI.channelCredErr='';
+        await persist(true); render(); toast('채널 계정을 암호화해서 저장했어요');
+      }catch(_){UI.channelCredErr='서버에 연결하지 못했어요';b.disabled=false;render();}
+      break;
+    }
+    case 'resetChannelCred': {
+      const id=UI.channelCredId; if(!CHMAP[id]||!channelCredOf(id))break;
+      if(!UI.channelCredResetAsk){UI.channelCredResetAsk=true;render();break;}
+      b.disabled=true;
+      try{
+        const {res,data}=await apiFetch('/api/channels/credentials',{method:'DELETE',body:JSON.stringify({channel:id})});
+        if(!res.ok||!data||!data.ok){UI.channelCredErr=(data&&data.error)||'채널 계정을 지우지 못했어요';UI.channelCredResetAsk=false;b.disabled=false;render();break;}
+        if(UI.channelCreds) delete UI.channelCreds[id]; S.conn[id]=false; UI.modal=null; UI.channelCredResetAsk=false;
+        await persist(true); render(); toast('채널 아이디와 비밀번호를 지웠어요');
+      }catch(_){UI.channelCredErr='서버에 연결하지 못했어요';UI.channelCredResetAsk=false;b.disabled=false;render();}
+      break;
+    }
     case 'audit': S.shortsAudited=!S.shortsAudited; persist(); render(); break;
   }
 });
@@ -2760,7 +2823,7 @@ if(freeMode){
     await refreshAi();
     if(USE_RDS&&AUTH.user){
       S=baseState(); S.seenLanding=true; S.accountEmail=AUTH.user.email; M={};
-      await loadCloudData(); await loadQuota();
+      await loadCloudData(); await loadQuota(); await loadChannelCreds();
     }
     else applyDraftFlowFromState();
     if(!UI.userNav){

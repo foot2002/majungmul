@@ -39,6 +39,16 @@ CREATE TABLE IF NOT EXISTS materials (
 
 CREATE INDEX IF NOT EXISTS materials_user_id_idx ON materials(user_id);
 
+-- Channel login secrets. Ciphertext only (AES-256-GCM). The app never stores the password in clear text.
+CREATE TABLE IF NOT EXISTS channel_credentials (
+  user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  channel         TEXT NOT NULL,
+  login_cipher    TEXT NOT NULL,
+  password_cipher TEXT NOT NULL,
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, channel)
+);
+
 -- Per-member new-post permission. Defaults: 1 create / day, 3 edits / post.
 -- status: active | inactive. period: day | week | month | year.
 CREATE TABLE IF NOT EXISTS member_post_grants (
@@ -101,5 +111,6 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'majungmul_dev') THEN
     GRANT SELECT, UPDATE ON free_use_policy TO majungmul_dev;
     GRANT SELECT, INSERT, UPDATE ON free_use_ledger TO majungmul_dev;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON channel_credentials TO majungmul_dev;
   END IF;
 END $$;

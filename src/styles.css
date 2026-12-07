@@ -528,10 +528,14 @@ body.landing main{max-width:none;padding:0;gap:0}
 .st-body{border-top:1px solid var(--line);padding:20px 23px}
 .st-channels{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .st-ch{border:1px solid var(--line);border-radius:11px;padding:13px;display:flex;align-items:center;gap:10px}
+.st-ch > div:nth-child(2){min-width:0;flex:1}
+.st-ch span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .st-ch i{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;font-style:normal;color:#fff;font-weight:800;font-size:12px;flex:none}
 .st-ch b{font-size:13px}
 .st-ch span{display:block;font-size:11px;color:var(--muted);margin-top:3px}
 .st-ch .st-mini{margin-left:auto}
+.st-chacts{margin-left:auto;display:flex;gap:6px;flex:none}
+.st-chacts .st-mini{margin-left:0}
 .st-tag{margin-left:auto;font-size:11px;font-weight:800;color:var(--accent-text);background:var(--accent-soft);border-radius:8px;padding:7px 9px}
 .st-story{display:grid;grid-template-columns:1fr auto;gap:4px 8px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
 .st-story b{color:var(--muted);font-weight:600}

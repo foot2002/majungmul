@@ -17,6 +17,8 @@ export function developmentEnvironment(directory: string): Record<string, string
           "FAL_KEY",
           "DATABASE_URL",
           "SESSION_COOKIE_NAME",
+          "SESSION_SECRET",
+          "CHANNEL_CREDENTIAL_KEY",
           "APP_ENV",
         ].includes(key),
     ),
