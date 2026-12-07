@@ -165,7 +165,7 @@ test("member account is encrypted and reusable only by that authenticated owner"
   assert.equal(status.username, "naver_test");
   const file = join(root, "accounts", `${member.owner}.json`);
   assert.ok(!(await readFile(file, "utf8")).includes("secret-test-password"));
-  assert.equal((await stat(file)).mode & 0o777, 0o600);
+  if (process.platform !== "win32") assert.equal((await stat(file)).mode & 0o777, 0o600);
   assert.equal((await c.status(owner("member2", true))).saved, false);
   await c.create(member, input({ requestId: "request-1234567891", credentials: undefined }));
   await finish(c);

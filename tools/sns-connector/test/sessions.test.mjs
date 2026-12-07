@@ -21,7 +21,8 @@ test("connector restart preserves the guest owner and stores only token hashes",
   const owner = first.get(auth.token, origin).owner;
   const contents = await readFile(join(root, "sessions.json"), "utf8");
   assert.ok(!contents.includes(auth.token));
-  assert.equal((await stat(join(root, "sessions.json"))).mode & 0o777, 0o600);
+  if (process.platform !== "win32")
+    assert.equal((await stat(join(root, "sessions.json"))).mode & 0o777, 0o600);
   const second = new ConnectorSessions(root);
   await second.init();
   const resumed = await second.connect(origin, false, null, auth.token);

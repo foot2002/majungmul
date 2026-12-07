@@ -135,7 +135,7 @@ test("publishing timeout remains uncertain after late success and restart, witho
     }),
   );
   const job = await s.c.create(session, post);
-  await waitFor(() => s.c.get(session, job.id).status === "publishing");
+  await waitFor(() => s.c.get(session, job.id).status === "publishing" && clicks === 1);
   s.advance(91000);
   await s.watchdog.tick();
   assert.equal(s.c.get(session, job.id).status, "uncertain");
