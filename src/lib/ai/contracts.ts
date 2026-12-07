@@ -9,7 +9,16 @@ export const PROVIDER_LABELS: Record<AiProvider, string> = {
 };
 
 const text = z.string().max(12_000);
-const draft = z.object({ title: text.optional(), body: text.min(1) });
+// Models sometimes return caption lines or paragraphs as a string array. Preserve
+// their text while normalizing the transport shape before the UI calls trim().
+const draftBody = z.preprocess(
+  (value) =>
+    Array.isArray(value) && value.length <= 100 && value.every((line) => typeof line === "string")
+      ? value.join("\n")
+      : value,
+  text.min(1).refine((value) => value.trim().length > 0),
+);
+const draft = z.object({ title: text.optional(), body: draftBody });
 export const MAX_PROMOTION_PHOTOS = 3;
 const channelDrafts = z.object({
   blog: draft,

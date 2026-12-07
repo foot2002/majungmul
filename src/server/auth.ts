@@ -19,7 +19,7 @@ export function hashPassword(password: string) {
 export function verifyPassword(password: string, stored: string) {
   if (stored.startsWith("scrypt:")) {
     const [, salt, hash] = stored.split(":");
-    if (!salt || !hash) return false;
+    if (!salt || !hash || !/^[a-f0-9]{64}$/i.test(hash)) return false;
     const next = scryptSync(password, salt, 32);
     const prev = Buffer.from(hash, "hex");
     return prev.length === next.length && timingSafeEqual(prev, next);

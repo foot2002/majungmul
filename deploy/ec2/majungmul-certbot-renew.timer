@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Majungmul TLS certificate renewal every six hours
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:00:00
+RandomizedDelaySec=30min
+Persistent=true
+Unit=majungmul-certbot-renew.service
+
+[Install]
+WantedBy=timers.target

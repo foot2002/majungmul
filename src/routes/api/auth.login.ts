@@ -1,10 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  createSession,
-  json,
-  sessionCookieValue,
-  verifyPassword,
-} from "@/server/auth";
+import { createSession, json, sessionCookieValue, verifyPassword } from "@/server/auth";
 import { getDb, hasDatabaseUrl } from "@/server/db";
 
 function validEmail(email: string) {
@@ -49,7 +44,10 @@ export const Route = createFileRoute("/api/auth/login")({
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           console.error("[auth.login]", message);
-          return json({ ok: false, error: "DB 조회에 실패했어요. 잠시 후 다시 시도해 주세요" }, { status: 500 });
+          return json(
+            { ok: false, error: "DB 조회에 실패했어요. 잠시 후 다시 시도해 주세요" },
+            { status: 500 },
+          );
         }
       },
     },

@@ -1,10 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  getUserFromRequest,
-  hashPassword,
-  json,
-  verifyPassword,
-} from "@/server/auth";
+import { getUserFromRequest, hashPassword, json, verifyPassword } from "@/server/auth";
 import { getDb, hasDatabaseUrl } from "@/server/db";
 
 function validEmail(email: string) {
@@ -27,7 +22,9 @@ export const Route = createFileRoute("/api/auth/account")({
             currentPassword?: string;
             newPassword?: string;
           };
-          const name = String(body.name || "").trim().slice(0, 80);
+          const name = String(body.name || "")
+            .trim()
+            .slice(0, 80);
           const email = String(body.email || "")
             .trim()
             .toLowerCase();

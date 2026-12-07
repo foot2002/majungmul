@@ -1,3 +1,4 @@
+import type { TransactionSql } from "postgres";
 import type { getDb } from "./db";
 
 export const PERIODS = ["day", "week", "month", "year"] as const;
@@ -36,7 +37,8 @@ export type WritePlan = {
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
-type Sql = ReturnType<typeof getDb>;
+// Both a connection and a transaction expose the tagged query API used below.
+type Sql = ReturnType<typeof getDb> | TransactionSql;
 
 export function isQuotaAdmin(email: string) {
   const raw = process.env["ADMIN_EMAILS"] || "";
@@ -217,7 +219,12 @@ async function readLedger(db: Sql, userId: string): Promise<LedgerRow[]> {
   }));
 }
 
-export async function enforcePostQuota(db: Sql, userId: string, oldState: unknown, newState: unknown) {
+export async function enforcePostQuota(
+  db: Sql,
+  userId: string,
+  oldState: unknown,
+  newState: unknown,
+) {
   const grant = await lockGrant(db, userId);
   const ledger = await readLedger(db, userId);
   const plan = planPostWrites({
@@ -274,8 +281,10 @@ export function parseGrantInput(body: {
   const period = String(body.period || "");
   const createLimit = Number(body.createLimit);
   const editLimit = Number(body.editLimit);
-  if (!GRANT_STATUSES.includes(status as GrantStatus)) return { error: "상태는 사용 또는 중지예요" };
-  if (!PERIODS.includes(period as Period)) return { error: "기간은 1일, 1주일, 1달, 1년 중 하나예요" };
+  if (!GRANT_STATUSES.includes(status as GrantStatus))
+    return { error: "상태는 사용 또는 중지예요" };
+  if (!PERIODS.includes(period as Period))
+    return { error: "기간은 1일, 1주일, 1달, 1년 중 하나예요" };
   if (!Number.isInteger(createLimit) || createLimit < 0 || createLimit > 1000) {
     return { error: "생성 횟수는 0부터 1000까지 숫자예요" };
   }

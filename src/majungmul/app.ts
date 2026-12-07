@@ -2,6 +2,8 @@
 /* reference/majungmul-app.html 의 <script> 로직을 옮긴 모듈.
    원본 함수·상태(S, M, UI, IND …)·data-act 동작을 그대로 유지한다. */
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { mountNaverPublish } from './naver-publish';
+import { mountSocialPublish } from './social-publish';
 import { createAiSample, getAiConfiguration, resolveAiProvider, saveAiPreference } from '@/lib/ai/client';
 import { PROVIDER_LABELS } from '@/lib/ai/contracts';
 import { buildPhotoPromotionPrompt, buildPhotoRevisionPrompt, photoDraftQuality, formatPhotoDrafts, createGenerationGate } from '@/lib/ai/photo-promotion';
@@ -164,6 +166,7 @@ let FREE_QUOTA=null; // 무료사용 {limit,used,remaining}
 let cap={db:null,uid:null,sample:null,dict:null};
 let dictTarget=null;
 let queueRunning=false;
+let aiRefreshPromise=null;
 const generationGate=createGenerationGate();
 const menuGenerationGate=createGenerationGate();
 let uploadVersion=0;
@@ -829,7 +832,7 @@ ${RULES}
 채널 형식:
 - blog: title 40자 이내(동네+업종 키워드), body 600~900자, 문단 4~6개, 마지막 문단에 위치·영업시간(매장 정보에 있을 때만)
 - insta: body 250자 이내, 마지막 줄 해시태그 4~6개
-- shorts: title 40자 이내, body는 30초 영상 가운데 세 장면의 자막 3줄(각 18자 이내, 줄바꿈). 도입(주제)과 마지막 방문 안내는 앱에서 별도로 넣는다.
+- shorts: title 40자 이내, body는 15초 영상 가운데 세 장면의 자막 3줄(각 18자 이내, 줄바꿈). 도입(주제)과 마지막 방문 안내는 앱에서 별도로 넣는다.
 - threads: body 180자 이내, 말하듯
 - facebook: body 300자 이내
 - daangn: title 30자 이내, body 300자 이내, 이웃에게 말하듯
@@ -1336,11 +1339,15 @@ function applyAiProvider(provider){
   cap.sample=configured?createAiSample(provider):null;
   UI.sampleOff=!cap.sample;UI.sampleKnown=true;
 }
-async function refreshAi(){
+function refreshAi(){
+  if(aiRefreshPromise)return aiRefreshPromise;
   UI.aiLoading=true;render();
-  try{UI.aiStatus=await getAiConfiguration();applyAiProvider(resolveAiProvider(UI.aiStatus));}
-  catch(_){UI.aiError='AI 설정을 불러오지 못했어요. 잠시 후 새로고침해 주세요.';cap.sample=null;UI.sampleOff=true;UI.sampleKnown=true;}
-  finally{UI.aiLoading=false;render();runQueue();}
+  aiRefreshPromise=(async()=>{
+    try{UI.aiStatus=await getAiConfiguration();applyAiProvider(resolveAiProvider(UI.aiStatus));}
+    catch(_){UI.aiError='AI 설정을 불러오지 못했어요. 잠시 후 새로고침해 주세요.';cap.sample=null;UI.sampleOff=true;UI.sampleKnown=true;}
+    finally{UI.aiLoading=false;aiRefreshPromise=null;render();runQueue();}
+  })();
+  return aiRefreshPromise;
 }
 async function testAi(){
   if(!cap.sample)return;UI.aiTesting=true;UI.aiError='';UI.aiTestMessage='';render();
@@ -1535,7 +1542,7 @@ function fieldText(value){return String(value||'').trim();}
 function promotionBasicsReady(){return !!(fieldText(S.profile&&S.profile.name)&&fieldText(S.profile&&S.profile.area));}
 function canGenerate(f){return !!fieldText(f.topic)||selectedPhotoMats(f).length>0;}
 function generateLabel(f){return exampleMode?(fieldText(f.topic)||selectedPhotoMats(f).length?'예시 글로 보여주기':'사진을 올리거나 주제를 적어주세요'):selectedPhotoMats(f).length?(guestMode?'사진으로 SNS 만들기':'사진·기본 정보로 SNS 만들기'):fieldText(f.topic)?'AI로 채널별 글 만들기':'사진을 올리거나 주제를 적어주세요';}
-function updateGenerateButton(){const f=UI.flow,b=$('[data-act="generate"]');if(!f||!b)return;b.textContent=generateLabel(f);}
+function updateGenerateButton(){const f=UI.flow,b=$('[data-act="generate"]');if(!f||!b)return;b.disabled=!!UI.photoBusy||!canGenerate(f);b.textContent=generateLabel(f);}
 function generateNotices(f){
   const faces=selectedPhotoMats(f).filter(m=>m.faces&&!m.faceApproved);
   return `${f.generateError?`<div class="banner warn" role="alert"><span>${esc(f.generateError)} 사진과 입력 내용은 그대로 있어요.</span>${!cap.sample?'<button class="btn sm" data-act="refreshAi">연결 다시 확인</button>':''}</div>`:''}
@@ -1765,12 +1772,12 @@ function createReview(f){
   ${aiConnected()&&td.length?todoCard(td):''}
   ${(f.paceDropped||[]).length?`<div class="banner info"><span>${f.paceDropped.map(x=>CHMAP[x].name).join('·')}은 오늘 이미 올려서 이번 글에선 뺐어요. 몰아서 올리면 노출이 떨어질 수 있어요.</span><button class="btn sm" data-act="when" data-v="tom">하루 뒤로 미루고 넣기</button></div>`:''}
   <div class="card stack" style="padding:14px"><div class="row between"><span class="lbl">이번 글에 쓴 자료</span><button class="btn sm" data-act="openPicker">자료 바꾸고 다시 쓰기</button></div>${usedStrip(f,false)}</div>
-  <div class="tabs" role="tablist">${DRAFT_CH.map(x=>`<button class="tab" role="tab" aria-selected="${f.tab===x}" data-act="tab" data-v="${x}">${CHMAP[x].name}${f.selected.includes(x)?'':' <span class="muted xs">(안 올림)</span>'}</button>`).join('')}</div>
+  <div class="tabs" role="tablist">${DRAFT_CH.map(x=>`<button class="tab" role="tab" aria-selected="${f.tab===x}" data-act="tab" data-v="${x}">${CHMAP[x].name}${exampleMode&&!f.selected.includes(x)?' <span class="muted xs">(안 올림)</span>':''}</button>`).join('')}</div>
   <div class="review">
     <section class="card stack">
-      <div class="row">${chMark(ch)}<b style="flex:1">${ch.name}</b><label class="row small" style="gap:6px"><input type="checkbox" data-sel="${c}" ${f.selected.includes(c)?'checked':''} ${S.conn[c]||c==='daangn'?'':'disabled'}> 올리기</label></div>
+      <div class="row">${chMark(ch)}<b style="flex:1">${ch.name}</b>${exampleMode?`<label class="row small" style="gap:6px"><input type="checkbox" data-sel="${c}" ${f.selected.includes(c)?'checked':''} ${S.conn[c]||c==='daangn'?'':'disabled'}> 올리기</label>`:''}</div>
       ${ch.title?`<label class="lbl" for="dTitle">제목</label><input id="dTitle" class="inp" data-draft="title" value="${esc(d.title||'')}">`:''}
-      <label class="lbl" for="dBody">${c==='shorts'?'30초 영상 자막 (가운데 세 장면 · 줄마다 6초)':'본문 · 바로 고쳐도 돼요'}</label>
+      <label class="lbl" for="dBody">${c==='shorts'?'15초 영상 자막 (가운데 세 장면 · 줄마다 3초)':'본문 · 바로 고쳐도 돼요'}</label>
       <textarea id="dBody" class="inp" data-draft="body" rows="${c==='blog'?14:7}">${esc(d.body||'')}</textarea>
       <div class="row">
         <button class="btn sm primary" data-act="copyDraft">${ic('copy',14)}${c==='shorts'?'자막':'홍보 글'} 복사</button>
@@ -1796,10 +1803,16 @@ function snippet(text,token){const i=String(text).indexOf(token);if(i<0)return t
 function previewHtml(c,d,f){
   const ch=CHMAP[c];
   const photos=promotionBrief(f,M,S.profile).photos;
-  if(c==='shorts'){const lines=[f.topic,...(d.body||'').split('\n').filter(Boolean).slice(0,3),S.profile.name?S.profile.name+'에서 만나요':'편하게 문의해 주세요'];return `<div class="preview"><div class="pv-head">${chMark(ch,22)}30초 쇼츠 · 5개 장면</div><div class="pv-short-story"><div class="shorts-frame">${photos[0]?`<img src="${esc(photos[0].src)}" alt="영상 첫 장면">`:''}<div class="shorts-cap"><span>${esc(f.topic)}</span></div></div><ol>${lines.map((l,i)=>`<li class="small"><span class="muted xs">${i*6}–${(i+1)*6}초</span> ${esc(l)}</li>`).join('')}</ol><span class="xs muted">위의 ‘30초 영상 만들기’를 누르면 재생하고 파일로 저장할 수 있어요.</span></div></div>`;}
+  if(c==='shorts'){const lines=[f.topic,...(d.body||'').split('\n').filter(Boolean).slice(0,3),S.profile.name?S.profile.name+'에서 만나요':'편하게 문의해 주세요'];return `<div class="preview"><div class="pv-head">${chMark(ch,22)}15초 쇼츠 · 5개 장면</div><div class="pv-short-story"><div class="shorts-frame">${photos[0]?`<img src="${esc(photos[0].src)}" alt="영상 첫 장면">`:''}<div class="shorts-cap"><span>${esc(f.topic)}</span></div></div><ol>${lines.map((l,i)=>`<li class="small"><span class="muted xs">${i*3}–${(i+1)*3}초</span> ${esc(l)}</li>`).join('')}</ol><span class="xs muted">위의 ‘15초 영상 만들기’를 누르면 재생하고 파일로 저장할 수 있어요.</span></div></div>`;}
   return `<div class="preview"><div class="pv-head">${chMark(ch,22)}이렇게 보여요${photos.length?` · 사진 ${photos.length}장`:''}</div>${photos.length?`<div class="pv-gallery">${photos.map(p=>`<img src="${esc(p.src)}" alt="${esc(p.caption)}" loading="lazy">`).join('')}</div>`:''}<div class="pv-body">${d.title?`<b style="font-size:16px">${esc(d.title)}</b>\n\n`:''}${esc(d.body||'')}</div></div>`;
 }
 function publishPanel(f,td){
+  if(exampleMode)return examplePublishPanel(f,td);
+  if(['insta','threads','facebook','shorts'].includes(f.tab))return '<section id="social-publish-panel" class="card stack" aria-label="SNS 공개 게시"></section>';
+  if(f.tab!=='blog')return '<section class="card stack"><h2>글 복사해서 올리기</h2><button class="btn primary" data-act="copyDraft">글 복사</button></section>';
+  return '<section id="naver-publish-panel" class="card stack" aria-label="네이버 블로그 공개 발행"></section>';
+}
+function examplePublishPanel(f,td){
   const rows=CH.map(c=>{const on=f.selected.includes(c.id);const avail=c.id==='daangn'||c.id==='place'||S.conn[c.id];
     let sub=c.how;if(c.id==='blog'&&!S.pcOn)sub='매장 PC가 꺼져 있어요 · 켜지면 자동으로 올라가요';if(c.id==='place')sub=S.conn.place?'블로그 글이 소식 탭에 하루 안에 떠요':'스마트플레이스에서 ‘블로그 새소식 연결’을 한 번 해주세요';if(c.id==='shorts'&&!S.shortsAudited)sub='지금은 비공개로만 올라가요 (구글 심사 전)';if(c.id==='daangn')sub='글이 복사돼요 · 당근 앱에 붙여넣으면 끝';
     return `<button class="list-row" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left" role="switch" aria-checked="${on}" data-act="toggleSel" data-v="${c.id}" ${avail?'':'disabled'}>${chMark(c)}<span class="stack" style="gap:0;flex:1"><b>${c.name}</b><span class="xs muted">${avail?sub:'연결 안 됨 · 우리 가게 › 채널 연결에서 켜요'}</span></span><span class="switch"></span></button>`;}).join('');
@@ -2114,6 +2127,15 @@ function render(){
   if(v==='login'||v==='signup'||v==='account') setTimeout(()=>{const el=$('#authEmail')||$('#acctEmail');el&&el.focus();},0);
   $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='photoSrc'?photoSourceModal():UI.modal==='libAdd'?libAddModal():UI.modal==='delMat'?delMatModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():UI.modal==='channelCred'?channelCredModal():'';
   if(v==='create'&&UI.flow?.stage==='review')mountMediaCards(render);
+  mountNaverPublish(!exampleMode&&v==='create'&&UI.flow?.stage==='review'&&UI.flow.tab==='blog'?{
+    account:!guestMode&&AUTH.user?AUTH.user.email:'guest',flow:UI.flow,
+    getDraft:()=>{syncInputs();const f=UI.flow;return {title:f.drafts.blog.title||'',text:f.drafts.blog.body||'',photos:selectedPhotoMats(f).filter(m=>!m.excluded&&!m.archived&&(!m.faces||m.faceApproved)).map(m=>m.thumb)};}
+  }:null);
+  mountSocialPublish(!exampleMode&&v==='create'&&UI.flow?.stage==='review'&&['insta','threads','facebook','shorts'].includes(UI.flow.tab)?{
+    platform:({insta:'instagram',threads:'threads',facebook:'facebook',shorts:'youtube'})[UI.flow.tab],
+    account:!guestMode&&AUTH.user?AUTH.user.email:'guest',flow:UI.flow,
+    getDraft:()=>{syncInputs();const f=UI.flow,d=f.drafts[f.tab]||{};return {title:d.title||f.topic||'',text:d.body||'',photos:selectedPhotoMats(f).filter(m=>!m.excluded&&!m.archived&&(!m.faces||m.faceApproved)).map(m=>m.thumb)};}
+  }:null);
   if(v==='create'&&UI.flow?.stage==='input')mountCover();
 }
 function textModal(){return `<div class="modal-bg" data-act="closeModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="tmh" data-stop="1"><div class="row between"><h2 id="tmh">글·후기 붙여넣기</h2><button class="btn sm ghost" data-act="closeModal" aria-label="닫기">${ic('x',18)}</button></div><p class="small muted">예전에 쓴 블로그 글, 손님 후기, 공지 문구를 붙여넣으면 사실과 말투를 정리해 자료로 써요. 손님 실명·연락처는 지워주세요.</p><label class="sr" for="tmText">붙여넣을 글</label><textarea id="tmText" class="inp" rows="8"></textarea><div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="saveText">자료함에 넣기</button></div></div></div>`;}
@@ -2584,25 +2606,28 @@ async function doGenerate(exampleOnly=false){
   f.generateError='';
   if(!exampleOnly&&!guestMode&&!shopHasIndustry()){stopGenerate(f,'업종을 먼저 골라주세요.');return;}
   if(!exampleOnly&&!guestMode&&!promotionBasicsReady()){stopGenerate(f,'가게 이름과 동네를 먼저 적어주세요.');return;}
-  f.stage='gen';f.genMsg='진행 중';render();await paintSoon();
-  if(!exampleOnly&&!devWithoutAi()&&!cap.sample&&UI.aiLoading){f.genMsg='AI 연결을 확인하고 있어요';render();try{await refreshAi();}catch(_){}}
-  if(!exampleOnly&&!devWithoutAi()&&UI.aiProvider==='off'&&UI.aiStatus)applyAiProvider(resolveAiProvider(UI.aiStatus,null));
-  const aiUnavailable=!exampleOnly&&(devWithoutAi()||!cap.sample);
-  const photos=selectedPhotoMats(f),blockedPhoto=photos.find(m=>m.archived||m.excluded||(m.faces&&!m.faceApproved)||(m.storePhoto===false&&!(f.photoAck&&m.id===f.photoMat)));
-  if(!exampleOnly&&!aiUnavailable&&blockedPhoto){stopGenerate(f,blockedPhoto.faces&&!blockedPhoto.faceApproved?'사진 속 사람의 동의를 확인하거나 해당 사진을 빼주세요.':'선택한 사진 중 홍보에 사용할 수 없는 자료가 있어요. 가게 사진으로 바꿔주세요.');return;}
-  let freeHeld=false, freeKept=false;
-  if(freeMode&&!exampleOnly&&!aiUnavailable){
-    const hold=await apiFetch('/api/free/quota',{method:'POST',body:JSON.stringify({action:'reserve'})});
-    if(hold.data&&hold.data.quota) FREE_QUOTA=hold.data.quota;
-    if(!hold.res.ok||!hold.data||!hold.data.ok){f.stage='input';toast((hold.data&&hold.data.error)||'무료 사용 횟수를 확인하지 못했어요.');render();return;}
-    freeHeld=true;
-  }
-  const pm=M[f.photoMat],qs=photoQuestions(pm);f.qa=[];Object.entries(f.answers||{}).forEach(([i,a])=>{if(a&&a.trim()&&qs[i]){f.qa.push({q:qs[i],a:a.trim()});if(!S.stories.some(x=>x.a===a.trim()))S.stories.push({q:qs[i],a:a.trim(),at:Date.now()});}});if(f.qa.length)persist();
   const job=generationGate.start();f.job=job;
-  const sample=cap.sample,provider=UI.aiProvider;
   const current=()=>generationGate.isCurrent(job)&&UI.flow===f&&UI.view==='create';
-  f.stage='gen';f.genMsg=exampleOnly||aiUnavailable?'테스트 글을 준비하고 있어요':photos.length?(guestMode?'사진을 읽어 SNS를 만들고 있어요':'사진과 기본 정보를 함께 읽어 SNS를 만들고 있어요'):'채널별로 글을 쓰고 있어요';render();window.scrollTo(0,0);
+  let freeHeld=false, freeKept=false;
   try{
+    f.stage='gen';f.genMsg='진행 중';render();await paintSoon();
+    if(!current())return;
+    if(!exampleOnly&&UI.aiLoading){f.genMsg='AI 연결을 확인하고 있어요';render();try{await refreshAi();}catch(_){}}
+    if(!current())return;
+    if(!exampleOnly&&!devWithoutAi()&&UI.aiProvider==='off'&&UI.aiStatus)applyAiProvider(resolveAiProvider(UI.aiStatus,null));
+    const aiUnavailable=!exampleOnly&&(devWithoutAi()||!cap.sample);
+    const photos=selectedPhotoMats(f),blockedPhoto=photos.find(m=>m.archived||m.excluded||(m.faces&&!m.faceApproved)||(m.storePhoto===false&&!(f.photoAck&&m.id===f.photoMat)));
+    if(!exampleOnly&&!aiUnavailable&&blockedPhoto){stopGenerate(f,blockedPhoto.faces&&!blockedPhoto.faceApproved?'사진 속 사람의 동의를 확인하거나 해당 사진을 빼주세요.':'선택한 사진 중 홍보에 사용할 수 없는 자료가 있어요. 가게 사진으로 바꿔주세요.');return;}
+    if(freeMode&&!exampleOnly&&!aiUnavailable){
+      const hold=await apiFetch('/api/free/quota',{method:'POST',body:JSON.stringify({action:'reserve'})});
+      if(hold.data&&hold.data.quota) FREE_QUOTA=hold.data.quota;
+      if(!hold.res.ok||!hold.data||!hold.data.ok){f.stage='input';toast((hold.data&&hold.data.error)||'무료 사용 횟수를 확인하지 못했어요.');render();return;}
+      freeHeld=true;
+      if(!current())return;
+    }
+    const pm=M[f.photoMat],qs=photoQuestions(pm);f.qa=[];Object.entries(f.answers||{}).forEach(([i,a])=>{if(a&&a.trim()&&qs[i]){f.qa.push({q:qs[i],a:a.trim()});if(!S.stories.some(x=>x.a===a.trim()))S.stories.push({q:qs[i],a:a.trim(),at:Date.now()});}});if(f.qa.length)persist();
+    const sample=cap.sample,provider=UI.aiProvider;
+    f.stage='gen';f.genMsg=exampleOnly||aiUnavailable?'테스트 글을 준비하고 있어요':photos.length?(guestMode?'사진을 읽어 SNS를 만들고 있어요':'사진과 기본 정보를 함께 읽어 SNS를 만들고 있어요'):'채널별로 글을 쓰고 있어요';render();window.scrollTo(0,0);
     let r;
     if(exampleOnly||aiUnavailable){f.topic=f.topic||'우리 가게 소개';r=fallbackDrafts(f);}
     else if(photos.length){
@@ -2619,14 +2644,14 @@ async function doGenerate(exampleOnly=false){
     const drafts={};DRAFT_CH.forEach(c=>{const x=r[c]||{};drafts[c]={title:x.title||'',body:String(x.body||'')};});
     f.drafts=drafts;f.fellBack=exampleOnly||aiUnavailable;f.generatedBy=exampleOnly||aiUnavailable?'':PROVIDER_LABELS[provider];f.genMsg='가격·영업시간·금지 표현을 확인하고 있어요';render();
     await autoFixAll(f,false);if(!current())return;
-    f.orig=JSON.parse(JSON.stringify(f.drafts));f.stage='review';f.tab='insta';f.startedAt=Date.now();f.generateError='';UI.aiError='';freeKept=!aiUnavailable;await persistFlow(true);render();window.scrollTo(0,0);if(USE_RDS&&AUTH.user&&!freeMode&&!exampleMode&&!aiUnavailable)toast('초안을 만들었어요. RDS에도 임시 저장돼요');
+    f.orig=JSON.parse(JSON.stringify(f.drafts));f.stage='review';f.tab=exampleMode?'insta':'blog';f.startedAt=Date.now();f.generateError='';UI.aiError='';freeKept=!aiUnavailable;await persistFlow(true);render();window.scrollTo(0,0);if(USE_RDS&&AUTH.user&&!freeMode&&!exampleMode&&!aiUnavailable)toast('초안을 만들었어요. RDS에도 임시 저장돼요');
   }catch(e){
     if(!current())return;
     if(e&&['not_configured','not_granted','no_sample'].includes(e.code)){
       f.topic=f.topic||'우리 가게 소개';
       const sampleDrafts=fallbackDrafts(f),drafts={};
       DRAFT_CH.forEach(c=>{const x=sampleDrafts[c]||{};drafts[c]={title:x.title||'',body:String(x.body||'')};});
-      f.drafts=drafts;f.fellBack=true;f.generatedBy='';f.generateError='';UI.aiError='';f.stage='review';f.tab='insta';f.startedAt=Date.now();
+      f.drafts=drafts;f.fellBack=true;f.generatedBy='';f.generateError='';UI.aiError='';f.stage='review';f.tab=exampleMode?'insta':'blog';f.startedAt=Date.now();
       await persistFlow(true);render();window.scrollTo(0,0);return;
     }
     f.stage='input';f.generateError=e?.message||'AI 홍보물을 만들지 못했어요. 다시 시도해 주세요.';UI.aiError=f.generateError;render();window.scrollTo(0,0);

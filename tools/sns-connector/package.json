@@ -1,0 +1,9 @@
+{
+  "name": "majungmul-sns-connector",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server.mjs", "test": "node --test test/*.test.mjs" },
+  "dependencies": { "selenium-webdriver": "4.40.0" }
+}

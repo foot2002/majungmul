@@ -49,12 +49,7 @@ export const Route = createFileRoute("/api/shop/materials")({
             data?: unknown;
           };
           const id = String(body.id || "").trim();
-          if (
-            !id ||
-            !body.data ||
-            typeof body.data !== "object" ||
-            Array.isArray(body.data)
-          ) {
+          if (!id || !body.data || typeof body.data !== "object" || Array.isArray(body.data)) {
             return json({ ok: false, error: "id and data required" }, { status: 400 });
           }
           const db = getDb();

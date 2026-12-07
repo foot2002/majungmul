@@ -147,7 +147,7 @@ export function aiScenesHtml(next: MediaBrief) {
     <p class="xs muted">음식이 없으면 선택한 메뉴를, 빈 매장이면 가상의 성인 손님을 추가해요. 손님 연출에는 매장 내부 사진을 선택해 주세요. 매장 구조와 메뉴 모양을 확인한 뒤 사용해 주세요. 다운로드 결과에는 ‘AI 연출’이 표시돼요.</p>
     <div class="row"><button class="btn primary" data-act="sceneImage" ${disabled || !config?.image || !valid || items.length >= 3 ? "disabled" : ""}>${busy === "image" ? "연출 사진 생성 중…" : "1. AI 연출 사진 만들기"}</button><button class="btn sm ghost" data-act="sceneConfig" ${configLoading || busy ? "disabled" : ""}>연결 상태 확인</button></div>
     <p class="xs muted">${!config && !configError ? "AI 연결을 확인하고 있어요." : configError ? "연결 정보를 불러오지 못했어요. 연결 상태 확인을 눌러주세요." : !config?.image ? "이미지 AI 연결이 필요해요." : !config.video ? "AI 사진을 만들 수 있어요. 실제로 움직이는 영상은 영상 서비스 연결 후 사용할 수 있어요." : "AI 사진·영상 연결 설정이 있어요. 생성할 때마다 서비스 이용료가 발생하며, 완성까지 수 분 걸릴 수 있어요."}${config?.image && !config.video ? " 사진 생성 시 서비스 이용료가 발생해요." : ""}${items.length >= 3 ? " 이 글에는 AI 장면을 최대 3개까지 추가할 수 있어요." : ""}</p>
-    ${items.length ? `<div class="ai-scene-results">${items.map((s) => `<article class="ai-scene-result stack"><div class="ai-scene-preview">${s.videoUrl ? `<video controls playsinline preload="metadata" poster="${s.image}" src="${esc(s.videoUrl)}" aria-label="${esc(SCENE_STYLES[s.facts.style])} AI 영상"></video>` : `<img src="${s.image}" alt="${esc(SCENE_STYLES[s.facts.style])} AI 연출 사진">`}<span class="ai-scene-badge">AI 연출</span></div><b class="small">${esc(s.facts.style === "guests" ? SCENE_STYLES.guests : s.facts.menu + " · " + SCENE_STYLES[s.facts.style])}</b><div class="row"><button class="btn sm" data-act="sceneSaveImage" data-v="${s.id}">블로그 사진 PNG ↓</button><button class="btn sm ghost" data-act="sceneRemove" data-v="${s.id}" ${disabled}>삭제</button></div>${s.videoUrl ? '<p class="xs">✓ 아래 30초 영상에 이 장면이 포함돼요.</p>' : s.ticket ? `<button class="btn sm" data-act="scenePoll" data-v="${s.id}" ${disabled}>${busy === s.id ? esc(message || "영상 생성 중…") : "영상 상태 다시 확인"}</button><p class="xs muted">작업이 접수됐어요. 새로고침해도 이 사진에서 상태를 확인할 수 있어요.</p>` : `<button class="btn sm primary" data-act="sceneVideo" data-v="${s.id}" ${disabled || !config?.video ? "disabled" : ""}>2. 이 사진을 6초 AI 영상으로</button>`}</article>`).join("")}</div>` : ""}
+    ${items.length ? `<div class="ai-scene-results">${items.map((s) => `<article class="ai-scene-result stack"><div class="ai-scene-preview">${s.videoUrl ? `<video controls playsinline preload="metadata" poster="${s.image}" src="${esc(s.videoUrl)}" aria-label="${esc(SCENE_STYLES[s.facts.style])} AI 영상"></video>` : `<img src="${s.image}" alt="${esc(SCENE_STYLES[s.facts.style])} AI 연출 사진">`}<span class="ai-scene-badge">AI 연출</span></div><b class="small">${esc(s.facts.style === "guests" ? SCENE_STYLES.guests : s.facts.menu + " · " + SCENE_STYLES[s.facts.style])}</b><div class="row"><button class="btn sm" data-act="sceneSaveImage" data-v="${s.id}">블로그 사진 PNG ↓</button><button class="btn sm ghost" data-act="sceneRemove" data-v="${s.id}" ${disabled}>삭제</button></div>${s.videoUrl ? '<p class="xs">✓ 아래 15초 영상에 이 장면이 포함돼요.</p>' : s.ticket ? `<button class="btn sm" data-act="scenePoll" data-v="${s.id}" ${disabled}>${busy === s.id ? esc(message || "영상 생성 중…") : "영상 상태 다시 확인"}</button><p class="xs muted">작업이 접수됐어요. 새로고침해도 이 사진에서 상태를 확인할 수 있어요.</p>` : `<button class="btn sm primary" data-act="sceneVideo" data-v="${s.id}" ${disabled || !config?.video ? "disabled" : ""}>2. 이 사진을 6초 AI 영상으로</button>`}</article>`).join("")}</div>` : ""}
     ${error ? `<p class="small" role="alert">${esc(error)}</p>` : ""}${message && !busy ? `<p class="small" role="status">${esc(message)}</p>` : ""}
     <details class="ai-scene-prompts"><summary class="small">생성 프롬프트 확인</summary><p class="xs muted">선택한 메뉴·연출로 아래 지시를 보냅니다. 저장된 장면은 만들 때의 선택을 사용해요.</p><b class="small">사진</b><pre>${esc(prompts.image)}</pre><b class="small">영상</b><pre>${esc(prompts.video)}</pre></details>
   </section>`;
@@ -167,7 +167,8 @@ async function refreshConfig(render: () => void) {
   }
 }
 export function mountAiScenes(render: () => void) {
-  if (!document.querySelector(".ai-scenes")) return;
+  // 추가 기능을 숨겨도 기존 영상 합성 영역의 연결 상태는 확인합니다.
+  if (!document.querySelector(".ai-scenes, .media-composition")) return;
   if (!config && !configError && !configLoading) void refreshConfig(render);
   for (const id of ["scenePhoto", "sceneStyle", "sceneMenu"]) {
     document.getElementById(id)?.addEventListener("change", (event) => {
@@ -228,7 +229,7 @@ async function poll(scene: SavedScene, render: () => void, token: number, attemp
       scene.videoUrl = result.value.url;
       persistScenes();
       busy = "";
-      message = "AI 장면이 완성됐어요. 아래에서 음악과 함께 30초 영상으로 저장하세요.";
+      message = "AI 장면이 완성됐어요. 아래에서 음악과 함께 15초 영상으로 저장하세요.";
       render();
       return;
     }

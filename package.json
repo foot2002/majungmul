@@ -4,7 +4,13 @@
   "sideEffects": false,
   "type": "module",
   "scripts": {
-    "dev": "vite dev",
+    "dev": "node scripts/dev-server.mjs",
+    "dev:server": "node scripts/dev-server.mjs",
+    "dev:auth-compare": "node scripts/dev-server.mjs --auth-compare",
+    "dev:auth-trace": "node scripts/dev-server.mjs --auth-trace",
+    "verify:dev": "node scripts/verify-dev.mjs",
+    "release:dev": "bash deploy/ec2/release-dev.sh",
+    "deploy:dev": "bash deploy/ec2/deploy.sh dev",
     "build": "vite build",
     "build:ec2": "node scripts/build-ec2.mjs",
     "build:dev": "vite build --mode development",
@@ -13,7 +19,10 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "ai:models": "node --env-file=.env_dev scripts/list-ai-models.mjs"
+    "ai:models": "node --env-file=.env_dev scripts/list-ai-models.mjs",
+    "sns:connector": "npm --prefix tools/sns-connector start",
+    "sns:connector:dev": "SNS_APP_ORIGINS=https://16.208.56.91:8443 npm run sns:connector",
+    "sns:test": "npm --prefix tools/sns-connector test"
   },
   "overrides": {
     "rolldown": "1.2.1"

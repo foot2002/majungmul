@@ -1,5 +1,11 @@
 # Majungmul
 
+로컬 작업 브랜치에서 개발하고 `dev`로 통합한 뒤 개발서버에 배포한다.
+`npm run dev`로 앱과 서버용 SNS 실행기를 함께 실행한다. 기본 주소는
+`http://localhost:5180`이며, 네이버 인증은 개발서버와 같은 앱 내부 인증 화면을 사용한다.
+작업을 커밋한 후 `npm run release:dev`로 검증·머지·푸시·개발 배포를 진행한다.
+자세한 명령과 검증 범위는 [개발·배포 절차](deploy/ec2/README.md#개발과-배포-순서)를 참고한다.
+
 ## AI API 연결
 
 Claude·ChatGPT 연동 구조와 설정은 [AI 연결 안내](docs/ai-integration.md)를 참고한다.

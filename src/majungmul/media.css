@@ -240,6 +240,9 @@
 .media-video-column {
   min-width: 0;
 }
+.media-layout:not(:has(.media-video-column)) {
+  grid-template-columns: minmax(0, 1fr);
+}
 .media-composition {
   padding: 12px;
   border: 1px solid var(--line);
@@ -508,4 +511,19 @@
   .media-cards {
     gap: 8px;
   }
+}
+.shorts-mode-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.shorts-mode-toggle .btn {
+  min-width: 0;
+  min-height: 48px;
+  white-space: normal;
+}
+.shorts-scene-list video {
+  width: 100%;
+  max-height: 240px;
+  border-radius: 12px;
 }

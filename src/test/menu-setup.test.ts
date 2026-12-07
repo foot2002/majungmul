@@ -25,6 +25,7 @@ it("completes setup menu upload, connection retry, correction and persistence; c
     JSON.stringify({
       example: false,
       seenLanding: true,
+      setupDone: true,
       profile: {
         industry: "cafe",
         name: "",
@@ -40,6 +41,11 @@ it("completes setup menu upload, connection retry, correction and persistence; c
     }),
   );
   localStorage.setItem("majungmul-ai-provider", "off");
+  // Exercise the existing local setup wizard without a member session redirect.
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(
+    JSON.stringify({ ok: false }),
+    { status: 503, headers: { "Content-Type": "application/json" } },
+  )));
   vi.mocked(getAiConfiguration).mockResolvedValue({
     defaultProvider: "openai",
     providers: [
@@ -57,6 +63,8 @@ it("completes setup menu upload, connection retry, correction and persistence; c
       }
     },
   );
+  vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+  vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(1200);
   const revoke = vi.fn();
   Object.defineProperty(URL, "createObjectURL", {
     configurable: true,
@@ -77,6 +85,7 @@ it("completes setup menu upload, connection retry, correction and persistence; c
     await Promise.resolve();
   };
   await waitFor(() => expect(getAiConfiguration).toHaveBeenCalled());
+  await waitFor(() => expect(el("[data-act=openSetup]")).toBeInTheDocument());
   await click("[data-act=openSetup]");
   expect(el<HTMLButtonElement>("#setupNext").disabled).toBe(true);
   for (const [id, value] of Object.entries({
@@ -100,6 +109,7 @@ it("completes setup menu upload, connection retry, correction and persistence; c
     ok: false,
     error: { code: "quota_exceeded", message: "잔액을 확인해 주세요" },
   });
+  await waitFor(() => expect(el<HTMLButtonElement>("[data-act=menuRetry]").disabled).toBe(false));
   await click("[data-act=menuRetry]");
   await waitFor(() => expect(el("[role=alert]")).toHaveTextContent("잔액"));
   expect(requestAiJson).toHaveBeenCalledWith(
@@ -124,6 +134,7 @@ it("completes setup menu upload, connection retry, correction and persistence; c
       ],
     }),
   });
+  await waitFor(() => expect(el<HTMLButtonElement>("[data-act=menuRetry]").disabled).toBe(false));
   await click("[data-act=menuRetry]");
   await waitFor(() => expect(document.querySelectorAll("[data-mr]")).toHaveLength(3));
   expect(el<HTMLInputElement>('[data-mr="1"]').checked).toBe(false);

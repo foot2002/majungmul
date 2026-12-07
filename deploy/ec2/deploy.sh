@@ -15,9 +15,36 @@ fi
 if [[ -n $(git status --porcelain) ]]; then
   echo 'Commit working changes before deployment.' >&2; exit 1
 fi
-npm test
-npx tsc --noEmit
+commit=$(git rev-parse HEAD)
+tree=$(git rev-parse 'HEAD^{tree}')
+git fetch origin "$branch"
+if [[ $(git rev-parse "origin/$branch") != "$commit" ]]; then
+  echo "Deploy the exact commit pushed to origin/$branch. Merge and push first." >&2; exit 1
+fi
+if [[ "$target" == dev ]]; then
+  if [[ ${MAJUNGMUL_VERIFIED_TREE:-} != "$tree" ]]; then
+    npm run verify:dev
+  else
+    echo "Using local validation for tree $tree."
+  fi
+else
+  npm test
+  npx tsc --noEmit
+fi
 npm run build:ec2
+if [[ "$target" == dev ]]; then
+  mkdir -p .output/sns-worker
+  cp tools/sns-connector/*.mjs tools/sns-connector/package.json tools/sns-connector/package-lock.json .output/sns-worker/
+  cp deploy/ec2/majungmul-sns-dev.service .output/sns-worker/
+fi
+[[ -z $(git status --porcelain) ]] || { echo 'Build changed source files; inspect and commit before deployment.' >&2; exit 1; }
+remote_commit=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+[[ "$remote_commit" == "$commit" ]] || { echo "origin/$branch changed during validation; deploy the newer integrated commit." >&2; exit 1; }
+node --input-type=module - "$target" "$branch" "$commit" "$tree" <<'NODE'
+import { writeFileSync } from 'node:fs';
+const [environment, branch, commit, tree] = process.argv.slice(2);
+writeFileSync('.output/release.json', JSON.stringify({ environment, branch, commit, tree, builtAt: new Date().toISOString() }, null, 2) + '\n');
+NODE
 release="$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)"
 archive="$(mktemp -d)/majungmul.tar.gz"
 trap 'rm -f "$archive"; rmdir "$(dirname "$archive")"' EXIT
@@ -38,14 +65,60 @@ mkdir -p "$base/releases/$release"
 tar --no-same-owner -xzf "$archive" -C "$base/releases/$release"
 rm -f "$archive"
 test -f "$base/releases/$release/server/index.mjs"
+worker="majungmul-sns-$target"
+has_worker=false
+if [[ "$target" == dev && -f "/etc/systemd/system/$worker.service" ]]; then
+  has_worker=true
+  # Never interrupt a public posting operation during a deployment.
+  if systemctl is-active --quiet "$worker"; then
+    python3 - <<'PY'
+import json, urllib.request
+env = dict(line.strip().split('=', 1) for line in open('/etc/majungmul/sns-dev.env') if '=' in line and not line.startswith('#'))
+req = urllib.request.Request('http://127.0.0.1:43128/health', headers={'Authorization': 'Bearer ' + env['SNS_WORKER_SECRET']})
+with urllib.request.urlopen(req, timeout=10) as response:
+    if json.load(response)['active']:
+        raise SystemExit('SNS publishing is active. Deploy after it completes.')
+PY
+  fi
+  npm --prefix "$base/releases/$release/sns-worker" ci --omit=dev --no-audit --no-fund
+  cp "/etc/systemd/system/$worker.service" "$base/releases/$release/sns-worker/previous-worker.service"
+  install -m 644 "$base/releases/$release/sns-worker/majungmul-sns-dev.service" "/etc/systemd/system/$worker.service"
+  systemctl daemon-reload
+fi
 ln -s "$base/releases/$release" "$base/current.next"
 mv -Tf "$base/current.next" "$base/current"
-if systemctl restart "$unit" && curl --fail --silent --retry 15 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/" -o /dev/null; then
+worker_ok=true
+if "$has_worker"; then
+  systemctl restart "$worker" || worker_ok=false
+  if ! python3 - <<'PY'
+import json, time, urllib.request
+env = dict(line.strip().split('=', 1) for line in open('/etc/majungmul/sns-dev.env') if '=' in line and not line.startswith('#'))
+for attempt in range(15):
+    try:
+        req = urllib.request.Request('http://127.0.0.1:43128/health', headers={'Authorization': 'Bearer ' + env['SNS_WORKER_SECRET']})
+        with urllib.request.urlopen(req, timeout=2) as response:
+            if json.load(response).get('ready'):
+                break
+    except Exception:
+        if attempt == 14:
+            raise SystemExit('SNS worker health check failed.')
+        time.sleep(1)
+else:
+    raise SystemExit('SNS worker is not ready.')
+PY
+  then worker_ok=false; fi
+fi
+if "$worker_ok" && systemctl restart "$unit" && curl --fail --silent --retry 15 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/" -o /dev/null; then
   printf 'Deployed %s: %s\n' "$target" "$release"
 else
   ln -s "$previous" "$base/current.rollback"
   mv -Tf "$base/current.rollback" "$base/current"
   systemctl restart "$unit"
+  if "$has_worker"; then
+    install -m 644 "$base/releases/$release/sns-worker/previous-worker.service" "/etc/systemd/system/$worker.service"
+    systemctl daemon-reload
+    systemctl restart "$worker" || true
+  fi
   echo 'Deployment failed; restored previous release.' >&2
   exit 1
 fi
