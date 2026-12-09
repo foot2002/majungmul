@@ -79,12 +79,12 @@ export class RemoteWatchdog {
       job.updatedAt = now;
       job.phaseStartedAt = now;
       job.message = uncertain
-        ? "발행 결과를 확인하지 못했어요. 블로그에서 발행 여부를 확인해 주세요. 중복 게시를 막기 위해 자동으로 다시 발행하지 않아요."
+        ? "발행 결과를 확인하지 못했어요. 해당 SNS에서 발행 여부를 확인해 주세요. 중복 게시를 막기 위해 자동으로 다시 발행하지 않아요."
         : cancelled
           ? "발행을 취소했어요. 서버 작업을 정리하고 있어요."
           : reason === "auth_timeout"
             ? "로그인·추가 인증 대기 시간 5분이 지나 작업을 종료했어요. 새 발행을 시작해 주세요."
-            : "네이버 화면이 오래 응답하지 않아 작업을 종료하고 서버를 복구했어요. 새 발행을 시작해 주세요.";
+            : "SNS 화면이 오래 응답하지 않아 작업을 종료하고 서버를 복구했어요. 새 발행을 시작해 주세요.";
     }
     await this.recover(reason);
   }

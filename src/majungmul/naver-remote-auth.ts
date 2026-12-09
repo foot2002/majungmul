@@ -15,19 +15,20 @@ export class NaverRemoteAuth {
   constructor(
     private client: NaverClient,
     readonly jobId: string,
+    private label = "네이버",
   ) {
     this.element.className = "naver-remote-auth stack";
     this.element.innerHTML = `
-      <h3>네이버 로그인·추가 인증</h3>
-      <p class="small">인증 내용을 아래에 적고 ‘네이버 확인’을 누르면 입력하고 확인해요. 입력만 하려면 ‘입력 전송’을 누르세요. 네이버 입력칸이 여러 개면 먼저 화면에서 원하는 칸을 선택하세요.</p>
-      <p class="xs muted">앱 승인 요청은 네이버 앱에서 직접 승인해 주세요. 인증이 끝나면 서버가 자동으로 글을 발행해요. 화면은 이 작업을 요청한 사용자에게만 보여요.</p>
+      <h3>${this.label} 로그인·추가 인증</h3>
+      <p class="small">인증 내용을 아래에 적고 ‘${this.label} 확인’을 누르면 입력하고 확인해요. 입력만 하려면 ‘입력 전송’을 누르세요. ${this.label} 입력칸이 여러 개면 먼저 화면에서 원하는 칸을 선택하세요.</p>
+      <p class="xs muted">앱 승인 요청은 ${this.label} 앱에서 직접 승인해 주세요. 인증이 끝나면 서버가 자동으로 글을 발행해요. 화면은 이 작업을 요청한 사용자에게만 보여요.</p>
       <p class="small" role="alert" data-auth-connection hidden></p>
       <p class="small" role="status" data-auth-notice>인증 화면을 불러오고 있어요…</p>
-      <div class="naver-auth-viewport"><img class="naver-auth-screen" alt="서버의 네이버 인증 화면. 입력칸이나 버튼을 눌러 조작하세요." draggable="false" hidden></div>
+      <div class="naver-auth-viewport"><img class="naver-auth-screen" alt="서버의 ${this.label} 인증 화면. 입력칸이나 버튼을 눌러 조작하세요." draggable="false" hidden></div>
       <button class="btn sm" type="button" data-zoom aria-pressed="false">인증 화면 확대</button>
-      <form class="naver-auth-entry"><label class="small">네이버에 입력할 내용<input class="inp" type="text" inputmode="text" lang="ko" name="naver-auth-text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="256" placeholder="한글·영문·숫자로 인증 내용 입력"></label><button class="btn primary" type="submit">입력 전송</button></form>
+      <form class="naver-auth-entry"><label class="small">${this.label}에 입력할 내용<input class="inp" type="text" inputmode="text" lang="ko" name="naver-auth-text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="256" placeholder="한글·영문·숫자로 인증 내용 입력"></label><button class="btn primary" type="submit">입력 전송</button></form>
       <button class="btn sm" type="button" data-reveal aria-pressed="true">입력 내용 숨기기</button>
-      <div class="naver-auth-controls"><button class="btn sm primary" type="button" data-confirm>네이버 확인</button><button class="btn sm" type="button" data-key="Tab">다음 입력칸</button><button class="btn sm" type="button" data-key="Backspace">한 글자 지우기</button><button class="btn sm" type="button" data-scroll="-400">네이버 화면 위로</button><button class="btn sm" type="button" data-scroll="400">네이버 화면 아래로</button><button class="btn sm" type="button" data-refresh>화면 새로고침</button></div>
+      <div class="naver-auth-controls"><button class="btn sm primary" type="button" data-confirm>${this.label} 확인</button><button class="btn sm" type="button" data-key="Tab">다음 입력칸</button><button class="btn sm" type="button" data-key="Backspace">한 글자 지우기</button><button class="btn sm" type="button" data-scroll="-400">${this.label} 화면 위로</button><button class="btn sm" type="button" data-scroll="400">${this.label} 화면 아래로</button><button class="btn sm" type="button" data-refresh>화면 새로고침</button></div>
       <p class="small" data-auth-result hidden></p>`;
     this.image = this.element.querySelector("img")!;
     this.field = this.element.querySelector("input")!;
@@ -77,6 +78,17 @@ export class NaverRemoteAuth {
       reveal.setAttribute("aria-pressed", String(shown));
       reveal.textContent = shown ? "입력 내용 숨기기" : "입력 내용 보기";
     };
+    if (this.label !== "네이버") {
+      const paragraphs = this.element.querySelectorAll("p");
+      paragraphs[0]!.textContent =
+        "아래 SNS 화면에서 입력할 칸을 누른 뒤 내용을 입력 전송하세요. 아이디와 비밀번호를 각각 입력한 다음, 화면 안의 로그인·다음·확인 버튼을 직접 눌러 주세요.";
+      paragraphs[1]!.textContent =
+        "추가 인증이나 앱 승인은 직접 완료해 주세요. 지정한 계정이 확인되면 서버가 자동으로 게시해요. 입력 내용은 저장하지 않아요.";
+      this.field.type = "password";
+      reveal.setAttribute("aria-pressed", "false");
+      reveal.textContent = "입력 내용 보기";
+      this.element.querySelector<HTMLButtonElement>("[data-confirm]")!.hidden = true;
+    }
     void this.refresh();
   }
   stop() {
@@ -121,7 +133,7 @@ export class NaverRemoteAuth {
     this.frame = frame;
     this.image.src = frame.image;
     this.image.hidden = false;
-    if (initial) this.notice.textContent = "네이버 화면의 입력칸이나 버튼을 눌러 주세요.";
+    if (initial) this.notice.textContent = `${this.label} 화면의 입력칸이나 버튼을 눌러 주세요.`;
   }
   private async refresh() {
     if (this.refreshing) return this.refreshing;
@@ -132,7 +144,7 @@ export class NaverRemoteAuth {
       try {
         await this.capture();
         if (!this.stopped && previousError && this.notice.textContent === previousError)
-          this.notice.textContent = "네이버 화면의 입력칸이나 버튼을 눌러 주세요.";
+          this.notice.textContent = `${this.label} 화면의 입력칸이나 버튼을 눌러 주세요.`;
       } catch (error) {
         this.refreshError = (error as Error).message;
         if (!this.stopped) this.notice.textContent = this.refreshError;
@@ -154,7 +166,7 @@ export class NaverRemoteAuth {
     this.setBusy(true);
     const result = this.element.querySelector<HTMLElement>("[data-auth-result]")!;
     result.hidden = false;
-    result.textContent = "네이버 화면에 전달하고 있어요…";
+    result.textContent = `${this.label} 화면에 전달하고 있어요…`;
     let textDelivered = false;
     try {
       if (this.refreshing) {
@@ -170,7 +182,7 @@ export class NaverRemoteAuth {
           selectedFrame.height !== this.frame.height)
       )
         throw new Error(
-          "네이버 화면이 바뀌었어요. 새 화면에서 입력칸이나 버튼을 다시 눌러 주세요.",
+          `${this.label} 화면이 바뀌었어요. 새 화면에서 입력칸이나 버튼을 다시 눌러 주세요.`,
         );
       let outcome = await this.client.input(this.jobId, this.frame.id, input);
       if (this.stopped) return;
@@ -189,12 +201,14 @@ export class NaverRemoteAuth {
       this.notice.textContent =
         input.type === "confirm" || confirmAfterText
           ? outcome?.confirmationClick === true
-            ? "확인 클릭이 전달됐어요. 네이버 로그인 상태를 확인하고 있어요."
+            ? `확인 클릭이 전달됐어요. ${this.label} 로그인 상태를 확인하고 있어요.`
             : outcome?.confirmationClick === false
-              ? "네이버 확인 버튼의 클릭을 확인하지 못했어요. 인증 완료도 아직 확인되지 않았어요."
-              : "확인 요청은 전달했지만 클릭 결과를 확인하지 못했어요. 네이버 로그인 상태를 확인하고 있어요."
+              ? `${this.label} 확인 버튼의 클릭을 확인하지 못했어요. 인증 완료도 아직 확인되지 않았어요.`
+              : `확인 요청은 전달했지만 클릭 결과를 확인하지 못했어요. ${this.label} 로그인 상태를 확인하고 있어요.`
           : input.type === "text"
-            ? "네이버 입력칸에 반영됐어요. 위 화면에서 확인한 뒤 ‘네이버 확인’을 누르세요."
+            ? this.label === "네이버"
+              ? "네이버 입력칸에 반영됐어요. 위 화면에서 확인한 뒤 ‘네이버 확인’을 누르세요."
+              : `${this.label} 입력칸에 반영됐어요. 화면 안의 로그인·다음·확인 버튼을 눌러 진행하세요.`
             : "조작을 전달했어요. 입력칸을 선택했다면 아래에 내용을 적어 전송하세요.";
       await this.capture();
     } catch (error) {

@@ -265,7 +265,7 @@ psql "$DATABASE_URL" -f deploy/rds/schema.sql
 
 ## 네이버 서버 발행 (개발)
 
-네이버는 휴대폰에서도 PC 없이 발행하도록 `majungmul-sns-dev.service`를 별도 실행합니다. 운영 서비스에는 적용하지 않습니다. Chrome과 한국어 글꼴, 전용 OS 계정이 필요합니다.
+네이버·인스타그램·스레드·페이스북 페이지·유튜브 쇼츠는 휴대폰에서도 PC 없이 발행하도록 `majungmul-sns-dev.service`를 별도 실행합니다. 운영 서비스에는 적용하지 않습니다. Chrome과 한국어 글꼴, 전용 OS 계정이 필요합니다.
 
 초기 설치는 `setup-sns-worker-dev.sh`와 `majungmul-sns-dev.service`를 서버로 복사한 뒤 실행합니다.
 
@@ -275,7 +275,7 @@ sudo bash /tmp/setup-sns-worker-dev.sh /tmp/majungmul-sns-dev.service
 
 설치 스크립트가 `/etc/majungmul/.env_dev`에 `SNS_WORKER_URL=http://127.0.0.1:43128`과 임의의 `SNS_WORKER_SECRET`을 추가하고, 같은 비밀값을 `/etc/majungmul/sns-dev.env`에 0600으로 저장합니다. 기존 키는 재실행해도 유지합니다. 비밀값은 저장소나 프런트엔드에 넣지 않습니다. 새 외부 포트나 보안그룹 변경은 필요하지 않습니다.
 
-그다음 `dev` 브랜치에서 기존 `deploy.sh dev`를 실행합니다. 앱과 `tools/sns-connector`의 작업자 코드를 같은 릴리스에 넣고 서버에서 고정된 lockfile로 의존성을 설치합니다. 작업 중인 공개 발행이 있으면 배포를 중단합니다. 작업자 준비 상태와 앱 응답을 확인하며 실패 시 이전 릴리스로 돌아갑니다.
+그다음 `dev` 브랜치에서 기존 `deploy.sh dev`를 실행합니다. 앱과 `tools/sns-connector`의 작업자 코드를 같은 릴리스에 넣고 서버에서 고정된 lockfile로 의존성을 설치합니다. 네 채널의 영상 검사 도구도 worker의 고정 의존성으로 설치합니다. 개발 Nginx 설정을 함께 배포하여 `/api/sns/social`에만 100MB 스트리밍 업로드를 허용합니다. 기존 Nginx 설정은 릴리스의 `deploy/previous-*`에 보관하고 설정 검사나 앱 상태 확인이 실패하면 복구합니다. 작업 중인 공개 발행이나 영상 전송이 있으면 배포를 중단합니다. 작업자 준비 상태와 앱 응답을 확인하며 실패 시 이전 릴리스로 돌아갑니다.
 
 ```sh
 sudo systemctl status majungmul-sns-dev majungmul-dev

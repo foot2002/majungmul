@@ -139,6 +139,8 @@ export class SocialBrowser extends SeleniumBrowser {
       const switchNeeded = await labelled(d, ["지금 전환", "Switch now", "전환", "Switch"]);
       return Boolean(dashboard && !switchNeeded);
     }
+    const hosts = platform === "instagram" ? ["www.instagram.com", "instagram.com"] : ["www.threads.com", "threads.com", "www.threads.net", "threads.net"];
+    if (url.protocol !== "https:" || !hosts.includes(url.hostname)) return false;
     // Only the account navigation/profile control proves identity; arbitrary feed links do not.
     return d.executeScript(
       (platform, target) => {
@@ -204,7 +206,7 @@ export class SocialBrowser extends SeleniumBrowser {
     }
     if (!authenticated) {
       await this.changeMode(context, false);
-      await context.driver.get(start);
+      if (!this.remote) await context.driver.get(start);
       await needsAuth({
         message:
           this.platform === "facebook"
@@ -212,7 +214,7 @@ export class SocialBrowser extends SeleniumBrowser {
             : `열린 Chrome에서 ${this.config.label}에 로그인해 주세요. 추가 인증·보안 확인은 직접 완료해 주세요. 지정한 계정이 확인되면 자동으로 이어서 게시해요.`,
       });
       try {
-        await this.wait(context, () => this.identity(context), check, this.authTimeout);
+        await this.wait(context, () => context.remoteInputBusy ? false : this.identity(context), check, this.authTimeout);
       } catch (e) {
         if (e.name === "TimeoutError")
           throw new UserError(

@@ -6,7 +6,7 @@ import { RemoteAuthTrace } from "./remote-auth-trace.mjs";
 // Server defaults to headless. Opt-in local comparison keeps a visible Chrome
 // for the whole job, using exactly the same remote input/login path. Logical mode
 // changes never restart Chrome or replace a live CAPTCHA/OTP challenge.
-export class RemoteBrowser extends SeleniumBrowser {
+export const withRemoteControls = (Base) => class extends Base {
   constructor(root, { visibleAuthComparison = false, authTraceLog, ...options } = {}) {
     super(root, options);
     this.visibleAuthComparison = visibleAuthComparison;
@@ -25,27 +25,6 @@ export class RemoteBrowser extends SeleniumBrowser {
     } finally {
       this.commands.delete(id);
     }
-  }
-  async login(job, login, remember, needsAuth, check) {
-    const context = await super.login(
-      job,
-      login,
-      remember,
-      (progress) => {
-        const current = [...this.drivers.values()].find(c => c.remoteJobId === job.id);
-        if (Object.hasOwn(LOGIN_STEPS, progress.step))
-          current?.authTrace?.record({ phase: "login_step", step: progress.step });
-        return needsAuth({
-          ...progress,
-          // Unknown Naver security checks must also be visible to the user; do not
-          // require a particular CAPTCHA selector before exposing their login screen.
-          waiting: progress.waiting || progress.step === "login_pending",
-        });
-      },
-      check,
-    );
-    context.authTrace?.record({ phase: "editor_ready" });
-    return context;
   }
   async buildDriver(profile) {
     const driver = await this.track(() => super.buildDriver(profile, !this.visibleAuthComparison));
@@ -320,5 +299,29 @@ export class RemoteBrowser extends SeleniumBrowser {
   async shutdown() {
     for (const context of this.drivers.values()) context.authTrace?.stop();
     return super.shutdown();
+  }
+};
+
+export class RemoteBrowser extends withRemoteControls(SeleniumBrowser) {
+  async login(job, login, remember, needsAuth, check) {
+    const context = await super.login(
+      job,
+      login,
+      remember,
+      (progress) => {
+        const current = [...this.drivers.values()].find(c => c.remoteJobId === job.id);
+        if (Object.hasOwn(LOGIN_STEPS, progress.step))
+          current?.authTrace?.record({ phase: "login_step", step: progress.step });
+        return needsAuth({
+          ...progress,
+          // Unknown Naver security checks must also be visible to the user; do not
+          // require a particular CAPTCHA selector before exposing their login screen.
+          waiting: progress.waiting || progress.step === "login_pending",
+        });
+      },
+      check,
+    );
+    context.authTrace?.record({ phase: "editor_ready" });
+    return context;
   }
 }

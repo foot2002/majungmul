@@ -3,6 +3,10 @@ import { resolve } from "node:path";
 import { Connector } from "./service.mjs";
 import { RemoteBrowser } from "./remote-browser.mjs";
 import { remoteHandler } from "./remote-http.mjs";
+import { MediaStore } from "./media-store.mjs";
+import { SocialConnector } from "./social-service.mjs";
+import { RemoteSocialBrowser } from "./remote-social-browser.mjs";
+import { PLATFORMS } from "./social-protocol.mjs";
 import { RemoteWatchdog } from "./remote-watchdog.mjs";
 import { execFile } from "node:child_process";
 import { appendFileSync, closeSync, openSync } from "node:fs";
@@ -26,8 +30,15 @@ const browser = new RemoteBrowser(root, {
   } } : {}),
 });
 const connector = new Connector(root, browser, { maxConcurrent: 1 });
+const media = new MediaStore(root);
+const social = Object.fromEntries(Object.keys(PLATFORMS).map(platform => {
+  const directory = join(root, "channels", platform);
+  return [platform, new SocialConnector(directory, platform,
+    new RemoteSocialBrowser(directory, platform), media, { maxConcurrent: 1 })];
+}));
+const services = [connector, ...Object.values(social)];
 let ready = false;
-const handler = remoteHandler(connector, browser, secret);
+const handler = remoteHandler(connector, browser, secret, console.info, { social, media });
 const server = createServer((req, res) => {
   if (!ready) {
     res.writeHead(503);
@@ -36,7 +47,7 @@ const server = createServer((req, res) => {
   }
   void handler(req, res);
 });
-server.requestTimeout = 25000;
+server.requestTimeout = 150000; // Stream up to 100 MB videos; browser commands remain bounded.
 server.headersTimeout = 10000;
 await new Promise((resolve, reject) => {
   server.once("error", reject);
@@ -45,7 +56,8 @@ await new Promise((resolve, reject) => {
 // Bind before cleaning up interrupted guest profiles: a second worker must not
 // remove files being used by the already-running process.
 try {
-  await connector.init();
+  for (const service of services) await service.init();
+  await media.init();
   if (diagnostics) {
     const file = join(root, `auth-comparison-${Date.now()}.jsonl`);
     diagnosticFile = openSync(file, "wx", 0o600);
@@ -56,27 +68,27 @@ try {
   server.close();
   throw error;
 }
-console.log("Naver server worker ready (loopback only, concurrency 1)");
+console.log("SNS server worker ready: naver, instagram, threads, facebook, youtube (loopback only, shared concurrency 1)");
 let stopping = false;
 async function recover(reason) {
   if (stopping) return;
   stopping = true;
   ready = false;
-  connector.stopping = true;
-  console.warn(`Naver worker recovery: ${reason}`); // Static reason only; no account/input/page data.
+  for (const service of services) service.stopping = true;
+  console.warn(`SNS worker recovery: ${reason}`); // Static reason only; no account/input/page data.
   // Do not await Chrome quit: the stuck WebDriver is the reason for recovery.
   // systemd kills every child in this cgroup before starting a new worker.
   const forced = setTimeout(() => process.exit(1), 2000);
   try {
-    await connector.persist();
+    await Promise.all(services.map(service => service.persist()));
   } finally {
     clearTimeout(forced);
     process.exit(1);
   }
 }
-const watchdog = new RemoteWatchdog(connector, browser, recover);
+const watchdogs = services.map(service => new RemoteWatchdog(service, service.browser, recover));
 const monitor = setInterval(() => {
-  void watchdog.tick().catch(() => recover("watchdog_error"));
+  for (const watchdog of watchdogs) void watchdog.tick().catch(() => recover("watchdog_error"));
 }, 1000);
 monitor.unref();
 let heartbeatBusy = false;
@@ -96,13 +108,13 @@ for (const signal of ["SIGTERM", "SIGINT"])
     if (stopping) return;
     stopping = true;
     ready = false;
-    connector.stopping = true;
+    for (const service of services) service.stopping = true;
     clearInterval(monitor);
     clearInterval(heartbeatTimer);
     server.close();
     setTimeout(() => process.exit(0), 10000).unref();
-    await browser.shutdown();
+    await Promise.allSettled(services.map(service => service.browser.shutdown()));
     if (diagnosticFile !== undefined) closeSync(diagnosticFile);
-    await connector.writes.catch(() => {});
+    await Promise.allSettled(services.map(service => service.writes));
     process.exit(0);
   });

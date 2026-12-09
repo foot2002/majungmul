@@ -56,11 +56,13 @@ export class NaverClient {
   isRemote = false;
   private transportSelected = false;
   constructor(
-    private member: boolean,
+    protected member: boolean,
     private allowServer = true,
+    protected remoteEndpoint = "/api/sns/naver",
+    private serverOnly = false,
   ) {
     // This capability identifies only the guest's connector session; no password is stored in the page.
-    if (!member)
+    if (!member && !serverOnly)
       try {
         const saved = JSON.parse(sessionStorage.getItem("mj-naver-guest-session") || "null");
         if (typeof saved?.token === "string" && saved?.expires > Date.now())
@@ -99,7 +101,7 @@ export class NaverClient {
       );
     return result as T;
   }
-  private async remoteRequest<T>(
+  protected async remoteRequest<T>(
     query: Record<string, string>,
     method = "GET",
     data?: unknown,
@@ -107,7 +109,7 @@ export class NaverClient {
     let response: Response;
     try {
       const params = new URLSearchParams({ ...query, mode: this.member ? "member" : "guest" });
-      response = await fetch(`/api/sns/naver?${params}`, {
+      response = await fetch(`${this.remoteEndpoint}?${params}`, {
         method,
         credentials: "same-origin",
         signal: AbortSignal.timeout(20000),
@@ -116,7 +118,9 @@ export class NaverClient {
       });
     } catch {
       throw new ConnectorError(
-        "서버의 네이버 발행에 연결하지 못했어요. 인터넷 연결을 확인한 뒤 상태를 다시 확인해 주세요.",
+        this.serverOnly
+          ? "서버의 SNS 발행에 연결하지 못했어요. 인터넷 연결을 확인한 뒤 상태를 다시 확인해 주세요."
+          : "서버의 네이버 발행에 연결하지 못했어요. 인터넷 연결을 확인한 뒤 상태를 다시 확인해 주세요.",
       );
     }
     const value = await response.json().catch(() => ({}));
@@ -135,6 +139,10 @@ export class NaverClient {
         const config = await this.remoteRequest<{ enabled: boolean }>({ op: "config" });
         if (typeof config.enabled !== "boolean")
           throw new ConnectorError("서버 발행 설정을 확인하지 못했어요. 화면을 새로고침해 주세요.");
+        if (this.serverOnly && !config.enabled)
+          throw new ConnectorError(
+            "서버 SNS 발행이 아직 설정되지 않았어요. 관리자에게 연결 상태 확인을 요청해 주세요.",
+          );
         this.isRemote = config.enabled;
         this.transportSelected = true;
       }
@@ -263,6 +271,10 @@ export class NaverClient {
   async input(id: string, frame: string, input: NaverAuthInput) {
     await this.connect();
     if (!this.isRemote) throw new ConnectorError("서버 발행에서만 인증 입력을 보낼 수 있어요.");
-    return this.request<NaverAuthInputResult>(`/naver/jobs/${encodeURIComponent(id)}/input`, "POST", { ...input, frame });
+    return this.request<NaverAuthInputResult>(
+      `/naver/jobs/${encodeURIComponent(id)}/input`,
+      "POST",
+      { ...input, frame },
+    );
   }
 }

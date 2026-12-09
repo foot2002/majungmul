@@ -70,7 +70,7 @@ export function promotionBrief(
         (m.status === "ready" || (m.id === flow.photoMat && m.status !== "error")) &&
         (m.storePhoto !== false || (m.id === flow.photoMat && !!flow.photoAck)),
     )
-    .slice(0, 5)
+    .slice(0, 3)
     .map((m) => ({
       id: m.id,
       src: m.thumb!,

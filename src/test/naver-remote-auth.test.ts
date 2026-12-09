@@ -182,31 +182,39 @@ it("does not confirm or clear text when input delivery fails", async () => {
   expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain("입력칸을 선택");
 });
 
-it.each([false, true])("reports an unobserved click without claiming success or retrying, with text=%s", async (withText) => {
-  const { client, field } = await setup();
-  if (withText) {
-    field.value = "manual-fixture-code";
-    client.input.mockResolvedValueOnce({ ok: true });
-  }
-  client.input.mockResolvedValueOnce({ ok: true, confirmationClick: false });
-  fireEvent.click(view.element.querySelector("[data-confirm]")!);
-  await vi.advanceTimersByTimeAsync(4000);
-  const result = view.element.querySelector("[data-auth-result]")!.textContent;
-  expect(result).toContain("클릭을 확인하지 못했어요");
-  expect(result).not.toContain("확인 클릭이 전달됐어요");
-  expect(result).not.toContain("인증 결과를 기다려");
-  expect(client.input).toHaveBeenCalledTimes(withText ? 2 : 1);
-  expect(field.value).toBe("");
-});
+it.each([false, true])(
+  "reports an unobserved click without claiming success or retrying, with text=%s",
+  async (withText) => {
+    const { client, field } = await setup();
+    if (withText) {
+      field.value = "manual-fixture-code";
+      client.input.mockResolvedValueOnce({ ok: true });
+    }
+    client.input.mockResolvedValueOnce({ ok: true, confirmationClick: false });
+    fireEvent.click(view.element.querySelector("[data-confirm]")!);
+    await vi.advanceTimersByTimeAsync(4000);
+    const result = view.element.querySelector("[data-auth-result]")!.textContent;
+    expect(result).toContain("클릭을 확인하지 못했어요");
+    expect(result).not.toContain("확인 클릭이 전달됐어요");
+    expect(result).not.toContain("인증 결과를 기다려");
+    expect(client.input).toHaveBeenCalledTimes(withText ? 2 : 1);
+    expect(field.value).toBe("");
+  },
+);
 
-it.each([null, undefined])("keeps an unavailable click observation distinct from a successful click (%s)", async (confirmationClick) => {
-  const { client } = await setup();
-  client.input.mockResolvedValueOnce({ ok: true, confirmationClick });
-  fireEvent.click(view.element.querySelector("[data-confirm]")!);
-  await vi.advanceTimersByTimeAsync(4000);
-  expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain("클릭 결과를 확인하지 못했어요");
-  expect(client.input).toHaveBeenCalledTimes(1);
-});
+it.each([null, undefined])(
+  "keeps an unavailable click observation distinct from a successful click (%s)",
+  async (confirmationClick) => {
+    const { client } = await setup();
+    client.input.mockResolvedValueOnce({ ok: true, confirmationClick });
+    fireEvent.click(view.element.querySelector("[data-confirm]")!);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain(
+      "클릭 결과를 확인하지 못했어요",
+    );
+    expect(client.input).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("does not resend acknowledged text or retry an uncertain confirmation", async () => {
   const { client, field } = await setup();
@@ -261,4 +269,28 @@ it("confirms without sending empty text and cancels pending confirmation when th
   acknowledge();
   await vi.advanceTimersByTimeAsync(0);
   expect(client.input).toHaveBeenCalledTimes(1);
+});
+
+it("social login masks temporary input and sends each field without an automatic login click", async () => {
+  const client = {
+    screen: vi.fn().mockResolvedValue(frame),
+    input: vi.fn().mockResolvedValue({ ok: true }),
+  };
+  view = new NaverRemoteAuth(client as unknown as NaverClient, "instagram-job", "인스타그램");
+  document.body.append(view.element);
+  await vi.advanceTimersByTimeAsync(0);
+  const field = view.element.querySelector<HTMLInputElement>("input")!;
+  expect(field.type).toBe("password");
+  expect(view.element.querySelector<HTMLButtonElement>("[data-confirm]")!.hidden).toBe(true);
+  field.value = "private-fixture-password";
+  fireEvent.submit(view.element.querySelector("form")!);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.input).toHaveBeenCalledExactlyOnceWith("instagram-job", "frame-1", {
+    type: "text",
+    text: "private-fixture-password",
+  });
+  expect(field.value).toBe("");
+  expect(view.element.textContent).toContain("인스타그램 입력칸에 반영");
+  view.stop();
+  expect(view.element.querySelector("img")!.hasAttribute("src")).toBe(false);
 });

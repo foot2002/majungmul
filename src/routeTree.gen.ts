@@ -24,6 +24,7 @@ import { Route as ApiShopStateRouteImport } from './routes/api/shop.state'
 import { Route as ApiShortsVideoRouteImport } from './routes/api/shorts.video'
 import { Route as ApiSnsMemberTicketRouteImport } from './routes/api/sns.member-ticket'
 import { Route as ApiSnsNaverRouteImport } from './routes/api/sns.naver'
+import { Route as ApiSnsSocialRouteImport } from './routes/api/sns.social'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -100,6 +101,11 @@ const ApiSnsNaverRoute = ApiSnsNaverRouteImport.update({
   path: '/api/sns/naver',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSnsSocialRoute = ApiSnsSocialRouteImport.update({
+  id: '/api/sns/social',
+  path: '/api/sns/social',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -117,6 +123,7 @@ export interface FileRoutesByFullPath {
   '/api/shorts/video': typeof ApiShortsVideoRoute
   '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
   '/api/sns/naver': typeof ApiSnsNaverRoute
+  '/api/sns/social': typeof ApiSnsSocialRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -134,6 +141,7 @@ export interface FileRoutesByTo {
   '/api/shorts/video': typeof ApiShortsVideoRoute
   '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
   '/api/sns/naver': typeof ApiSnsNaverRoute
+  '/api/sns/social': typeof ApiSnsSocialRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -152,6 +160,7 @@ export interface FileRoutesById {
   '/api/shorts/video': typeof ApiShortsVideoRoute
   '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
   '/api/sns/naver': typeof ApiSnsNaverRoute
+  '/api/sns/social': typeof ApiSnsSocialRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -171,6 +180,7 @@ export interface FileRouteTypes {
     | '/api/shorts/video'
     | '/api/sns/member-ticket'
     | '/api/sns/naver'
+    | '/api/sns/social'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -188,6 +198,7 @@ export interface FileRouteTypes {
     | '/api/shorts/video'
     | '/api/sns/member-ticket'
     | '/api/sns/naver'
+    | '/api/sns/social'
   id:
     | '__root__'
     | '/'
@@ -205,6 +216,7 @@ export interface FileRouteTypes {
     | '/api/shorts/video'
     | '/api/sns/member-ticket'
     | '/api/sns/naver'
+    | '/api/sns/social'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -223,6 +235,7 @@ export interface RootRouteChildren {
   ApiShortsVideoRoute: typeof ApiShortsVideoRoute
   ApiSnsMemberTicketRoute: typeof ApiSnsMemberTicketRoute
   ApiSnsNaverRoute: typeof ApiSnsNaverRoute
+  ApiSnsSocialRoute: typeof ApiSnsSocialRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -332,6 +345,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSnsNaverRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/sns/social': {
+      id: '/api/sns/social'
+      path: '/api/sns/social'
+      fullPath: '/api/sns/social'
+      preLoaderRoute: typeof ApiSnsSocialRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -351,6 +371,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiShortsVideoRoute: ApiShortsVideoRoute,
   ApiSnsMemberTicketRoute: ApiSnsMemberTicketRoute,
   ApiSnsNaverRoute: ApiSnsNaverRoute,
+  ApiSnsSocialRoute: ApiSnsSocialRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

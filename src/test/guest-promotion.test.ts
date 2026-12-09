@@ -152,7 +152,7 @@ async function expectReview() {
   expect(document.body.textContent).not.toContain("어디에, 언제 올릴까요?");
 }
 
-it("restores the reviewed guest draft after reload without restoring member store data", async () => {
+it("restores a guest draft with the hidden Daangn tab to blog without restoring member data", async () => {
   localStorage.setItem("mj_free_key", "8ed744ce-f84f-4ec6-b09d-83ed8d4ca00c");
   localStorage.setItem("gk2-state", JSON.stringify({ profile: { name: "PRIVATE_MEMBER_STORE" } }));
   localStorage.setItem(
@@ -161,12 +161,12 @@ it("restores the reviewed guest draft after reload without restoring member stor
       profile: { industry: "", name: "", area: "", hours: "", menu: [], strengths: [], tone: "warm", banned: [], extra: {}, fields: {} },
       draftFlow: {
         stage: "review",
-        tab: "blog",
+        tab: "daangn",
         topic: "보관한 홍보 글",
         drafts,
         orig: drafts,
         mats: [],
-        selected: ["blog"],
+        selected: ["blog", "daangn"],
         generatedBy: "ChatGPT",
       },
     }),
@@ -176,6 +176,8 @@ it("restores the reviewed guest draft after reload without restoring member stor
   expect(el<HTMLInputElement>("#dTitle").value).toBe("사진 속 음료");
   expect(document.querySelector("#naver-publish-panel")).toBeInTheDocument();
   expect(document.body.textContent).not.toContain("PRIVATE_MEMBER_STORE");
+  expect(document.querySelector('[data-act=tab][data-v=daangn]')).toBeNull();
+  expect(document.body.textContent).not.toContain("당근");
   expect(requestAiJson).not.toHaveBeenCalled();
 });
 

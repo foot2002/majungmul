@@ -117,22 +117,23 @@ const KINDS=['메뉴','공간','사람','과정','이벤트','후기','글'];
 const CLICHES=['오감을 만족','인생 맛집','특별한 경험','놓치지 마세요','힐링 그 자체','강력 추천','남녀노소','입소문','정성 가득','완벽한','최상의','잊지 못할','행복한 시간','소중한 분들과','눈과 입이 즐거운','맛과 멋','퀄리티 높은','가성비 갑'];
 const CTA_WORDS=['오세요','들러','방문','예약','주문','포장','상담','문의','전화','찾아','놀러','만나요','기다릴게요','기다리고'];
 const CH=[
-  {id:'blog',name:'네이버 블로그',mark:'N',color:'#2B8A00',method:'pc',how:'매장 PC 크롬 확장',title:true,photo:true,perDay:1,len:[500,1100]},
-  {id:'insta',name:'인스타그램',mark:'IG',color:'#C13584',method:'api',how:'공식 API · 비즈니스 계정',title:false,photo:true,perDay:1,len:[60,320]},
-  {id:'shorts',name:'유튜브 쇼츠',mark:'YT',color:'#C4302B',method:'api',how:'공식 API · 구글 감사 후 공개',title:true,photo:true,perDay:1,len:[10,80]},
-  {id:'threads',name:'스레드',mark:'@',color:'#16181D',method:'api',how:'공식 API',title:false,photo:false,perDay:2,len:[40,220]},
-  {id:'facebook',name:'페이스북 페이지',mark:'f',color:'#1877F2',method:'api',how:'공식 API',title:false,photo:false,perDay:1,len:[60,350]},
-  {id:'daangn',name:'당근 비즈프로필',mark:'당',color:'#E8680C',method:'copy',how:'공식 연결 없음 · 복사해서 붙여넣기',title:true,photo:false,perDay:1,len:[60,350]},
+  {id:'blog',name:'네이버 블로그',mark:'N',color:'#2B8A00',method:'pc',how:'서버에서 로그인 후 발행',title:true,photo:true,perDay:1,len:[500,1100]},
+  {id:'insta',name:'인스타그램',mark:'IG',color:'#C13584',method:'api',how:'서버에서 로그인 후 게시',title:false,photo:true,perDay:1,len:[60,320]},
+  {id:'shorts',name:'유튜브 쇼츠',mark:'YT',color:'#C4302B',method:'api',how:'서버에서 로그인 후 쇼츠 게시',title:true,photo:true,perDay:1,len:[10,80]},
+  {id:'threads',name:'스레드',mark:'@',color:'#16181D',method:'api',how:'서버에서 로그인 후 게시',title:false,photo:false,perDay:2,len:[40,220]},
+  {id:'facebook',name:'페이스북 페이지',mark:'f',color:'#1877F2',method:'api',how:'서버에서 로그인 후 게시',title:false,photo:false,perDay:1,len:[60,350]},
+  // 당근 채널 임시 숨김
+  // {id:'daangn',name:'당근 비즈프로필',mark:'당',color:'#E8680C',method:'copy',how:'공식 연결 없음 · 복사해서 붙여넣기',title:true,photo:false,perDay:1,len:[60,350]},
   {id:'place',name:'플레이스 소식',mark:'P',color:'#1E7A4C',method:'linked',how:'블로그 새소식 연결로 자동 노출',title:false,photo:false,perDay:1}
 ];
 const CHMAP=Object.fromEntries(CH.map(c=>[c.id,c]));
-const DRAFT_CH=['blog','insta','shorts','threads','facebook','daangn'];
+const DRAFT_CH=['blog','insta','shorts','threads','facebook'/*,'daangn'*/];
 const SNS_FIELDS=[
   {k:'insta',label:'인스타그램',ph:'예) https://instagram.com/store 또는 @store'},
   {k:'youtube',label:'유튜브',ph:'예) https://youtube.com/@store'},
   {k:'threads',label:'스레드',ph:'예) https://www.threads.net/@store'},
   {k:'facebook',label:'페이스북',ph:'예) https://facebook.com/store'},
-  {k:'daangn',label:'당근',ph:'예) 비즈프로필 주소 또는 가게명'},
+  // {k:'daangn',label:'당근',ph:'예) 비즈프로필 주소 또는 가게명'},
   {k:'blog',label:'네이버 블로그',ph:'예) https://blog.naver.com/store'}
 ];
 const emptySns=()=>Object.fromEntries(SNS_FIELDS.map(x=>[x.k,'']));
@@ -1378,7 +1379,7 @@ function newFlow(topic,matIds,kind){
   const lastAud=spec?(S.lastAud||[]).filter(a=>(spec.aud||[]).includes(a)):[];
   const h=spec?spec.postHour:[14,0];const rec=new Date();rec.setHours(h[0],h[1],0,0);if(rec.getTime()<Date.now()+10*60e3)rec.setDate(rec.getDate()+1);
   return {stage:'input',topic:topic||'',industry:chosen,kind:kind||null,note:'',mats:matIds||[],photo:null,photoMat:null,drafts:null,orig:null,tab:'blog',
-    selected:['blog','insta','shorts','threads','daangn'].filter(c=>S.conn[c]||c==='daangn').concat(S.conn.place?['place']:[]),whenMode:'rec',recAt:rec.getTime(),when:rec.getTime(),startedAt:null,busy:null,fellBack:false,aud:lastAud,why:[],whyDetail:''};
+    selected:DRAFT_CH.filter(c=>S.conn[c]).concat(S.conn.place?['place']:[]),whenMode:'rec',recAt:rec.getTime(),when:rec.getTime(),startedAt:null,busy:null,fellBack:false,aud:lastAud,why:[],whyDetail:''};
 }
 function coverMaterial(){
   if(exampleMode||S.coverOff) return null;
@@ -1824,11 +1825,11 @@ function simulateStatus(c,mode,when){
 }
 function statusList(p){
   const cls=s=>({done:'good',sched:'info',wait:'warn',manual:'accent'})[s.state]||'';
-  return `<section class="card">${p.channels.map(c=>{const st=p.status[c],ch=CHMAP[c];return `<div class="list-row">${chMark(ch)}<b style="flex:1">${ch.name}</b><span class="chip ${cls(st)}">${esc(st.text)}</span>${(c==='daangn'&&st.state==='manual')||st.state==='wait'?`<button class="btn sm" data-act="copy" data-p="${p.id}" data-c="${c}">${ic('copy',14)}복사</button>`:''}${st.state==='wait'&&S.pcOn?`<button class="btn sm dark" data-act="retry" data-p="${p.id}" data-c="${c}">다시 보내기</button>`:''}${c==='daangn'&&st.state==='manual'?`<button class="btn sm ghost" data-act="markDone" data-p="${p.id}" data-c="${c}">붙여넣었어요</button>`:''}</div>`;}).join('')}</section>`;
+  return `<section class="card">${p.channels.filter(c=>CHMAP[c]).map(c=>{const st=p.status[c],ch=CHMAP[c];return `<div class="list-row">${chMark(ch)}<b style="flex:1">${ch.name}</b><span class="chip ${cls(st)}">${esc(st.text)}</span>${(c==='daangn'&&st.state==='manual')||st.state==='wait'?`<button class="btn sm" data-act="copy" data-p="${p.id}" data-c="${c}">${ic('copy',14)}복사</button>`:''}${st.state==='wait'&&S.pcOn?`<button class="btn sm dark" data-act="retry" data-p="${p.id}" data-c="${c}">다시 보내기</button>`:''}${c==='daangn'&&st.state==='manual'?`<button class="btn sm ghost" data-act="markDone" data-p="${p.id}" data-c="${c}">붙여넣었어요</button>`:''}</div>`;}).join('')}</section>`;
 }
 function pendingActions(){
   const out=[];
-  S.posts.slice().reverse().forEach(p=>p.channels.forEach(c=>{const st=p.status[c];if(!st)return;
+  S.posts.slice().reverse().forEach(p=>p.channels.filter(c=>CHMAP[c]).forEach(c=>{const st=p.status[c];if(!st)return;
     if(st.state==='wait')out.push({p,c,text:`‘${p.topic}’ 블로그 글이 매장 PC를 기다리고 있어요`,acts:S.pcOn?[['retry','지금 보내기','dark'],['copy','복사해서 직접 올리기','']]:[['nav:store','PC 상태 보기','dark'],['copy','복사해서 직접 올리기','']]});
     else if(st.state==='manual'&&c==='daangn')out.push({p,c,text:`‘${p.topic}’ 당근 글을 붙여넣어 주세요`,acts:[['copy','글 복사','dark'],['markDone','붙여넣었어요','']]});
     else if(st.state==='manual'&&c==='place')out.push({p,c,text:`플레이스 소식에 뜨려면 블로그 새소식 연결을 한 번 해주세요`,acts:[['nav:store','방법 보기','dark'],['markDone','했어요','']]});
@@ -1880,7 +1881,7 @@ function viewStatus(){
     <section class="stt-card">
       <div class="stt-top"><div><h2>${sel?fmtDay(new Date(sel).getTime())+' 글':'최근 올린 글'}</h2><p>어디에 올렸는지와 현재 상태를 확인하세요.</p></div><button class="stt-link" type="button" data-act="statusDay" data-v="">전체 보기 →</button></div>
       ${list.length?list.map(p=>{const m=M[p.photoMat]||M[(p.mats||[])[0]];
-        return `<button class="stt-post" type="button" data-act="openPost" data-v="${p.id}"><span class="stt-thumb">${m&&m.thumb?`<img src="${m.thumb}" alt="">`:ic('text',22)}</span><span class="stt-postmain"><b>${esc(p.topic)}</b><span>${fmtTime(p.when)}${p.when>Date.now()?' 예정':''}${p.edited?' · 고침':''}</span><span class="stt-chs">${p.channels.map(c=>`<i style="background:${CHMAP[c].color}">${CHMAP[c].mark}</i>`).join('')}</span></span><span class="stt-go">›</span></button>`;}).join('')
+        return `<button class="stt-post" type="button" data-act="openPost" data-v="${p.id}"><span class="stt-thumb">${m&&m.thumb?`<img src="${m.thumb}" alt="">`:ic('text',22)}</span><span class="stt-postmain"><b>${esc(p.topic)}</b><span>${fmtTime(p.when)}${p.when>Date.now()?' 예정':''}${p.edited?' · 고침':''}</span><span class="stt-chs">${p.channels.filter(c=>CHMAP[c]).map(c=>`<i style="background:${CHMAP[c].color}">${CHMAP[c].mark}</i>`).join('')}</span></span><span class="stt-go">›</span></button>`;}).join('')
         :`<p class="stt-empty">${sel?'이날은 올린 글이 없어요.':'아직 올린 글이 없어요.'}</p><button class="stt-btn dark" type="button" data-act="nav" data-v="home">오늘로 가기</button>`}
     </section>
     <section class="stt-card">
@@ -1909,7 +1910,7 @@ function viewStatus(){
 }
 function postModal(){
   const p=S.posts.find(x=>x.id===UI.postId);if(!p)return '';
-  const chs=p.channels.filter(c=>c!=='place'&&p.drafts[c]&&p.drafts[c].body);const t=chs.includes(UI.postTab)?UI.postTab:chs[0];const d=t?p.drafts[t]:null;const m=M[p.photoMat];
+  const chs=p.channels.filter(c=>DRAFT_CH.includes(c)&&c!=='place'&&p.drafts[c]&&p.drafts[c].body);const t=chs.includes(UI.postTab)?UI.postTab:chs[0];const d=t?p.drafts[t]:null;const m=M[p.photoMat];
   return `<div class="modal-bg" data-act="closeModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="pmh" data-stop="1">
     <div class="row between"><div class="stack" style="gap:2px"><h2 id="pmh">${esc(p.topic)}</h2><span class="small muted">${fmtTime(p.when)}${p.when>Date.now()?' 예정':''}${p.example?' · 예시':''}</span></div><button class="btn sm ghost" data-act="closeModal" aria-label="닫기">${ic('x',18)}</button></div>
     ${statusList(p)}
@@ -1926,7 +1927,7 @@ function viewLanding(){
   // 로그인 연동 전에는 저장된 가게 정보와 관계없이 같은 진입 문구를 사용한다.
   const startTxt='무료로 사용하기';
   const arr='<span class="arr" aria-hidden="true">→</span>';
-  const CH=[['네이버 블로그','N','#03C75A','매장 PC의 크롬 확장이 대신 올려요'],['인스타그램','IG','linear-gradient(135deg,#F58529,#DD2A7B,#8134AF)','비즈니스 계정 공식 연결'],['유튜브 쇼츠','▶','#FF0033','사진으로 15초 영상을 자동 편집'],['스레드','@','#111','공식 연결로 바로 게시'],['플레이스 소식','P','#03C75A','블로그 글이 소식에 자동으로 떠요'],['당근','당','#FF6F0F','복사해서 붙여넣기만 하면 끝']];
+  const CH=[['네이버 블로그','N','#03C75A','로그인 후 서버에서 글과 사진 게시'],['인스타그램','IG','linear-gradient(135deg,#F58529,#DD2A7B,#8134AF)','글과 사진·영상을 서버에서 게시'],['유튜브 쇼츠','▶','#FF0033','사진으로 15초 영상을 자동 편집'],['스레드','@','#111','로그인 후 서버에서 게시'],['플레이스 소식','P','#03C75A','블로그 글이 소식에 자동으로 떠요'],/* 당근 임시 숨김: ['당근','당','#FF6F0F','복사해서 붙여넣기만 하면 끝'] */];
   const mk=(c)=>`<span class="mk" style="background:${c[2]}">${c[1]}</span>`;
   const INDS=[['음식점','오늘의 메뉴·재료·단골 이야기'],['카페','신메뉴·디저트·공간 분위기'],['학원·교습소','수업 방식·성적 변화·상담 안내'],['미용·뷰티','시술 전후·스타일 제안'],['동네 가게','입고 소식·추천 상품']];
   const icons={cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/>',ok:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',spark:'<path d="M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3"/>',shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',book:'<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'};
@@ -1978,7 +1979,7 @@ function viewLanding(){
       <div class="tram" aria-hidden="true">${[['쇼츠',CH[2],'#F2643A'],['인스타',CH[1],'#8134AF'],['블로그',CH[0],'#0B6E8A']].map(c=>`<div class="car" style="--hc:${c[2]}"><div class="wins"><i></i><i style="--hc:#E0A33B"></i><i></i></div><div class="lab">${mk(c[1])}<span>${c[0]}</span></div><span class="wh a"></span><span class="wh b"></span></div>`).join('')}</div>
       <div class="walkway"></div>
       <div class="shop" aria-hidden="true"><div class="sign">우리 가게</div><div class="awn"></div><span class="open">OPEN</span><div class="door"></div><div class="win"></div></div>
-      ${[['#F2643A','블로그 보고 왔어요',0,'#3B2A20'],['#0B6E8A','',1.5,'#111'],['#6D5BD0','플레이스 소식 봤어요',3,'#7A4B2A'],['#16A34A','',4.5,'#3B2A20'],['#E0A33B','당근에서 봤어요',6,'#111'],['#DB2777','',7.5,'#5B3A1E']].map((c,i)=>`<div class="pp walker" style="--c:${c[0]};--hair:${c[3]};--sx:${8+i*12}%;animation-delay:-${c[2]}s" aria-hidden="true"><div class="bd"><i class="ar b"></i><i class="lg b"></i><i class="lg f"></i><i class="bo"></i><i class="hd"></i><i class="ar f"></i></div>${c[1]?`<span class="say">${c[1]}</span>`:''}</div>`).join('')}
+      ${[['#F2643A','블로그 보고 왔어요',0,'#3B2A20'],['#0B6E8A','',1.5,'#111'],['#6D5BD0','플레이스 소식 봤어요',3,'#7A4B2A'],['#16A34A','',4.5,'#3B2A20'],['#E0A33B','SNS에서 봤어요',6,'#111'],['#DB2777','',7.5,'#5B3A1E']].map((c,i)=>`<div class="pp walker" style="--c:${c[0]};--hair:${c[3]};--sx:${8+i*12}%;animation-delay:-${c[2]}s" aria-hidden="true"><div class="bd"><i class="ar b"></i><i class="lg b"></i><i class="lg f"></i><i class="bo"></i><i class="hd"></i><i class="ar f"></i></div>${c[1]?`<span class="say">${c[1]}</span>`:''}</div>`).join('')}
       ${[['#8134AF','인스타 보고!',0,40],['#FF0033','',0.35,110],['#0B6E8A','쇼츠 봤어요',0.7,180],['#F2643A','',1.05,250]].map(c=>`<div class="pp hop walker" style="--c:${c[0]};--hx:calc(var(--stop) + ${c[3]}px * var(--k,1) + 20px);animation-delay:${c[2]}s" aria-hidden="true"><div class="bd"><i class="ar b"></i><i class="lg b"></i><i class="lg f"></i><i class="bo"></i><i class="hd"></i><i class="ar f"></i></div>${c[1]?`<span class="say">${c[1]}</span>`:''}</div>`).join('')}
     </div>
   </div></section>
@@ -2078,6 +2079,8 @@ function initLanding(){
   rvs.forEach(e=>LD_OBS.observe(e));
 }
 function render(){
+  // Restored drafts may still point to a temporarily hidden channel. Keep saved data.
+  if(UI.flow){if(!DRAFT_CH.includes(UI.flow.tab))UI.flow.tab='blog';UI.flow.selected=(UI.flow.selected||[]).filter(c=>CHMAP[c]);UI.flow.paceDropped=(UI.flow.paceDropped||[]).filter(c=>CHMAP[c]);}
   if(UI.view==='setup'&&AUTH.user&&!guestMode&&!exampleMode) openMemberCreate();
   renderNav();
   const v=UI.view;
@@ -2094,12 +2097,12 @@ function render(){
   if(v==='create'&&UI.flow?.stage==='review')mountMediaCards(render);
   mountNaverPublish(!exampleMode&&v==='create'&&UI.flow?.stage==='review'&&UI.flow.tab==='blog'?{
     account:!guestMode&&AUTH.user?AUTH.user.email:'guest',flow:UI.flow,
-    getDraft:()=>{syncInputs();const f=UI.flow;return {title:f.drafts.blog.title||'',text:f.drafts.blog.body||'',photos:selectedPhotoMats(f).filter(m=>!m.excluded&&!m.archived&&(!m.faces||m.faceApproved)).map(m=>m.thumb)};}
+    getDraft:()=>{syncInputs();const f=UI.flow;return {title:f.drafts.blog.title||'',text:f.drafts.blog.body||'',photos:promotionBrief(f,M,S.profile).photos.map(photo=>photo.src)};}
   }:null);
   mountSocialPublish(!exampleMode&&v==='create'&&UI.flow?.stage==='review'&&['insta','threads','facebook','shorts'].includes(UI.flow.tab)?{
     platform:({insta:'instagram',threads:'threads',facebook:'facebook',shorts:'youtube'})[UI.flow.tab],
     account:!guestMode&&AUTH.user?AUTH.user.email:'guest',flow:UI.flow,
-    getDraft:()=>{syncInputs();const f=UI.flow,d=f.drafts[f.tab]||{};return {title:d.title||f.topic||'',text:d.body||'',photos:selectedPhotoMats(f).filter(m=>!m.excluded&&!m.archived&&(!m.faces||m.faceApproved)).map(m=>m.thumb)};}
+    getDraft:()=>{syncInputs();const f=UI.flow,d=f.drafts[f.tab]||{};return {title:d.title||f.topic||'',text:d.body||'',photos:promotionBrief(f,M,S.profile).photos.map(photo=>photo.src)};}
   }:null);
   if(v==='create'&&UI.flow?.stage==='input')mountCover();
 }
@@ -2481,7 +2484,7 @@ function postEditBox(p,t,d){
 function syncPostEdit(){
   if(!UI.postEditing||!UI.postDraft) return;
   const p=S.posts.find(x=>x.id===UI.postId); if(!p) return;
-  const chs=(p.channels||[]).filter(c=>c!=='place'&&p.drafts&&p.drafts[c]&&p.drafts[c].body);
+  const chs=(p.channels||[]).filter(c=>DRAFT_CH.includes(c)&&c!=='place'&&p.drafts&&p.drafts[c]&&p.drafts[c].body);
   const tab=chs.includes(UI.postTab)?UI.postTab:chs[0];
   if(!tab) return;
   const cur=UI.postDraft[tab]||{title:'',body:''};
