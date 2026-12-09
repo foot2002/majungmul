@@ -113,7 +113,11 @@ export function remoteHandler(connector, browser, secret, log = console.info, { 
             trace("completed", {
               ...(inputType === "text" ? { inputApplied: true } : {}),
               ...(typeof result.confirmationClick === "boolean" ? { confirmationClick: result.confirmationClick } : {}),
-              ...(["confirm", "input", "other"].includes(result.target) ? { target: result.target } : {}),
+              ...(["confirm", "button", "input", "other"].includes(result.target) ? { target: result.target } : {}),
+              ...(inputType === "click" ? {
+                clickObserved: typeof result.clickObserved === "boolean" ? result.clickObserved : null,
+                ...(typeof result.targetDisabled === "boolean" ? { targetDisabled: result.targetDisabled } : {}),
+              } : {}),
               ...(pointerEvents ? { pointerEvents } : {}),
             });
             return reply(200, result);

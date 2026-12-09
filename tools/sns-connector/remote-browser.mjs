@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { SeleniumBrowser, LOGIN_STEPS } from "./browser.mjs";
 import { UserError } from "./protocol.mjs";
 import { RemoteAuthTrace } from "./remote-auth-trace.mjs";
+import { closeClickObserver, observeRemoteClick } from "./remote-click-observer.mjs";
 
 // Server defaults to headless. Opt-in local comparison keeps a visible Chrome
 // for the whole job, using exactly the same remote input/login path. Logical mode
@@ -144,26 +145,25 @@ export const withRemoteControls = (Base) => class extends Base {
           y >= frame.height
         )
           throw new UserError("화면 안을 눌러 주세요.");
-        interaction.target = await context.driver.executeScript(`
-          const hit = document.elementFromPoint(arguments[0], arguments[1]);
-          const button = hit?.closest('button,[role="button"],input[type="submit"],input[type="button"]');
-          const label = (button?.getAttribute('aria-label') || (button?.tagName === 'INPUT' ? button.value : button?.innerText) || '').trim();
-          return ['확인','Confirm','Verify'].includes(label) ? 'confirm' : hit?.closest('input,textarea,[contenteditable]') ? 'input' : 'other';
-        `, x, y);
-        await cdp("Input.dispatchMouseEvent", {
-          type: "mousePressed",
-          x,
-          y,
-          button: "left",
-          clickCount: 1,
-        });
-        await cdp("Input.dispatchMouseEvent", {
-          type: "mouseReleased",
-          x,
-          y,
-          button: "left",
-          clickCount: 1,
-        });
+        const observation = await this.track(() => observeRemoteClick(context, x, y));
+        try {
+          await cdp("Input.dispatchMouseEvent", {
+            type: "mousePressed",
+            x,
+            y,
+            button: "left",
+            clickCount: 1,
+          });
+          await cdp("Input.dispatchMouseEvent", {
+            type: "mouseReleased",
+            x,
+            y,
+            button: "left",
+            clickCount: 1,
+          });
+        } finally {
+          Object.assign(interaction, await this.track(() => observation.finish()));
+        }
       } else if (input.type === "text") {
         if (typeof input.text !== "string" || !input.text.length || input.text.length > 256)
           throw new UserError("입력할 내용을 확인해 주세요.");
@@ -298,6 +298,7 @@ export const withRemoteControls = (Base) => class extends Base {
     if (["done", "failed", "cancelled", "uncertain"].includes(job.status))
       current?.authTrace?.record({ phase: "job_finished", status: job.status });
     current?.authTrace?.stop();
+    closeClickObserver(current);
     if (!remember) return super.close(job);
     const context = this.drivers.get(job.owner);
     if (context) {
@@ -306,7 +307,10 @@ export const withRemoteControls = (Base) => class extends Base {
     }
   }
   async shutdown() {
-    for (const context of this.drivers.values()) context.authTrace?.stop();
+    for (const context of this.drivers.values()) {
+      context.authTrace?.stop();
+      closeClickObserver(context);
+    }
     return super.shutdown();
   }
 };

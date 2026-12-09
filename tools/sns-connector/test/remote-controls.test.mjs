@@ -5,6 +5,77 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RemoteBrowser } from "../remote-browser.mjs";
+import { closeClickObserver } from "../remote-click-observer.mjs";
+
+test("manual click observations distinguish enabled, disabled and removed buttons in a cross-process frame", {
+  skip: process.env.SNS_BROWSER_TEST !== "1", timeout: 60000,
+}, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "mj-click-observation-"));
+  const browser = new RemoteBrowser(root);
+  const server = createServer((request, response) => {
+    response.setHeader("Content-Type", "text/html; charset=utf-8");
+    response.end(request.url === "/child"
+      ? `<!doctype html><button id="action" style="position:absolute;left:100px;top:100px;width:200px;height:80px">일반 테스트 버튼</button>
+        <script>window.clicks=0;document.getElementById('action').onclick=()=>window.clicks++;</script>`
+      : `<!doctype html><body style="margin:0;min-height:1500px"><iframe style="position:absolute;left:30px;top:120px;width:600px;height:400px;border:3px solid" src="http://localhost:${server.address().port}/child"></iframe></body>`);
+  });
+  await new Promise(resolve => server.listen(0, resolve));
+  t.after(async () => {
+    await browser.shutdown(); server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+    await rm(root, { recursive: true, force: true });
+  });
+  const job = { id: "cross-process-observation", status: "needs_auth" };
+  const context = await browser.open(job, false), driver = context.driver;
+  await browser.changeMode(context, false);
+  await driver.get(`http://127.0.0.1:${server.address().port}`);
+  driver.getCurrentUrl = async () => "https://nid.naver.com/fixture";
+  const targets = await driver.sendAndGetDevToolsCommand("Target.getTargets", {});
+  assert.ok(targets.targetInfos.some(target => target.type === "iframe"), "Fixture must use a separate iframe process");
+  const click = async (y = 250) => {
+    const frame = await browser.screen(job);
+    return browser.input(job, { frame: frame.id, type: "click", x: 210, y });
+  };
+  const first = await click();
+  assert.equal(first.target, "button");
+  assert.equal(first.targetDisabled, false);
+  assert.equal(first.clickObserved, true);
+  // The observer must not switch the frame used by concurrent login polling.
+  assert.equal(await driver.executeScript("return window===top"), true);
+  await driver.switchTo().frame(0);
+  assert.equal(await driver.executeScript("return window.clicks"), 1);
+  await driver.executeScript("document.getElementById('action').disabled=true");
+  await driver.switchTo().defaultContent();
+  const disabled = await click();
+  assert.equal(disabled.targetDisabled, true);
+  assert.equal(disabled.clickObserved, false);
+  await driver.switchTo().frame(0);
+  assert.equal(await driver.executeScript("return window.clicks"), 1, "A disabled button is never forced or retried");
+  await driver.executeScript("document.getElementById('action').disabled=false;document.getElementById('action').onclick=event=>{window.clicks++;event.target.remove();}");
+  await driver.switchTo().defaultContent();
+  await driver.executeScript("scrollTo(0,100)");
+  const removed = await click(150);
+  assert.equal(removed.clickObserved, true, "Retain the native click observation if its handler removes the button");
+  await driver.switchTo().frame(0);
+  assert.equal(await driver.executeScript("return window.clicks"), 2);
+  await driver.executeScript(`
+    const button = document.createElement('button');
+    button.style = 'position:absolute;left:100px;top:100px;width:200px;height:80px';
+    button.textContent = '일반 테스트 버튼';
+    button.onclick = () => window.clicks++;
+    document.body.append(button);
+  `);
+  await driver.switchTo().defaultContent();
+  closeClickObserver(context);
+  const originalCapabilities = driver.getCapabilities;
+  driver.getCapabilities = async () => { throw new Error("fixture observer unavailable"); };
+  try {
+    const unavailable = await click(150);
+    assert.equal(unavailable.clickObserved, null, "Missing observation is unknown, not failure or success");
+    await driver.switchTo().frame(0);
+    assert.equal(await driver.executeScript("return window.clicks"), 3, "Observation failure neither blocks nor repeats the user's click");
+  } finally { driver.getCapabilities = originalCapabilities; }
+});
 
 test("embedded manual controls preserve screenshot coordinates and native clicks before and after scrolling", {
   skip: process.env.SNS_BROWSER_TEST !== "1", timeout: 60000,
