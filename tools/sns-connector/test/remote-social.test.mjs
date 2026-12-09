@@ -156,9 +156,12 @@ test("social remote input permits only the channel login hosts and live owner jo
     await assert.rejects(browser.screen(job), /대기 중/);
   }
 });
-for (const platform of platforms)
+for (const { platform, visibleAuthComparison } of [
+  ...platforms.map(platform => ({ platform, visibleAuthComparison: false })),
+  { platform: "instagram", visibleAuthComparison: true },
+])
   test(
-    `remote ${platform}: fixture login and OTP via HTTP, one mocked publication, guest browser cleanup`,
+    `remote ${platform} ${visibleAuthComparison ? "headed comparison" : "headless"}: fixture login and OTP via HTTP, one mocked publication, guest browser cleanup`,
     { skip: process.env.SNS_BROWSER_TEST !== "1", timeout: 90000 },
     async (t) => {
       const root = await setup(t);
@@ -210,7 +213,7 @@ for (const platform of platforms)
           return url;
         }
       }
-      const browser = new FixtureBrowser(root, platform);
+      const browser = new FixtureBrowser(root, platform, { visibleAuthComparison });
       t.after(() => browser.shutdown());
       const media = new MediaStore(root, {
         probe: async () => ({ width: 720, height: 1280, duration: 15 }),
@@ -259,6 +262,9 @@ for (const platform of platforms)
       const job = await created.json();
       await until(() => social.jobs.get(job.id).status === "needs_auth");
       const context = [...browser.drivers.values()][0];
+      if (visibleAuthComparison)
+        assert.match(social.jobs.get(job.id).message, /Chrome 창에서 직접/);
+      const initialSession = (await context.driver.getSession()).getId();
       async function send(action) {
         const frame = await (await fetch(`${endpoint}/jobs/${job.id}/screen`, { headers })).json();
         assert.match(frame.image, /^data:image\/jpeg/);
@@ -279,7 +285,12 @@ for (const platform of platforms)
       await send({ type: "text", text: "fixture-password" });
       await tap("login");
       await send({ type: "text", text: "fixture-user-provided-code" });
-      await tap("approve");
+      assert.equal((await context.driver.getSession()).getId(), initialSession);
+      if (visibleAuthComparison) {
+        // An ordinary fixture button outside the app forwarding path stands in
+        // for the user's physical click. Never interact with a real challenge.
+        await context.driver.findElement(By.id("approve")).click();
+      } else await tap("approve");
       await Promise.all(social.operations.values());
       assert.equal(social.jobs.get(job.id).status, "done");
       assert.equal(publishes, 1);

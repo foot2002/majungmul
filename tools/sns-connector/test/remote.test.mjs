@@ -72,7 +72,7 @@ test("authentication diagnostics retain action outcomes without input, images, o
   const browser = { input: async (_job, body) => {
     if (body.type === privateValue) throw new UserError(privateValue, 409);
     return { ok: true, ...(body.type === "click" ? {
-      target: "button", targetDisabled: true, clickObserved: false,
+      target: "button", targetDisabled: true, clickObserved: false, buttonKind: "next",
       text: privateValue, url: privateValue,
     } : {}), ...(body.type === "confirm" ? {
       confirmationClick: true,
@@ -104,6 +104,7 @@ test("authentication diagnostics retain action outcomes without input, images, o
   assert.equal(logs[7].target, "button");
   assert.equal(logs[7].targetDisabled, true);
   assert.equal(logs[7].clickObserved, false);
+  assert.equal(logs[7].buttonKind, "next");
   assert.equal(JSON.stringify(logs).includes(privateValue), false);
   assert.equal(JSON.stringify(logs).includes("private-fixture-image"), false);
   assert.equal(JSON.stringify(logs).includes(secret), false);

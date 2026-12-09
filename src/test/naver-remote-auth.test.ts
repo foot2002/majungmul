@@ -261,6 +261,8 @@ it.each([
   [{ clickObserved: false, target: "button" }, "클릭 반응을 확인하지 못했어요"],
   [{ clickObserved: false, targetDisabled: true }, "비활성 상태예요"],
   [{ clickObserved: null }, "클릭 여부는 확인하지 못했어요"],
+  [{ clickObserved: false, target: "button", targetDisabled: true, buttonKind: "next" }, "‘다음’ 버튼이 SNS 화면에서 비활성 상태"],
+  [{ clickObserved: true, target: "button", buttonKind: "confirm" }, "‘확인’ 버튼이 클릭을 받았어요"],
 ])("reports observed screenshot click state without claiming authentication or retrying (%j)", async (outcome, message) => {
   const { client } = await setup("인스타그램");
   client.input.mockResolvedValueOnce({ ok: true, ...outcome });

@@ -34,7 +34,9 @@ const media = new MediaStore(root);
 const social = Object.fromEntries(Object.keys(PLATFORMS).map(platform => {
   const directory = join(root, "channels", platform);
   return [platform, new SocialConnector(directory, platform,
-    new RemoteSocialBrowser(directory, platform), media, { maxConcurrent: 1 })];
+    new RemoteSocialBrowser(directory, platform, {
+      visibleAuthComparison: diagnostics === "headed",
+    }), media, { maxConcurrent: 1 })];
 }));
 const services = [connector, ...Object.values(social)];
 let ready = false;

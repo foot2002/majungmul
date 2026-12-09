@@ -25,6 +25,7 @@ export type NaverAuthInputResult = {
   target?: "confirm" | "button" | "input" | "other";
   clickObserved?: boolean | null;
   targetDisabled?: boolean;
+  buttonKind?: "next" | "confirm" | "other";
 };
 export type NaverAuthInput =
   | { type: "confirm" }

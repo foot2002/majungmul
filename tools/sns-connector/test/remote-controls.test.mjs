@@ -15,7 +15,7 @@ test("manual click observations distinguish enabled, disabled and removed button
   const server = createServer((request, response) => {
     response.setHeader("Content-Type", "text/html; charset=utf-8");
     response.end(request.url === "/child"
-      ? `<!doctype html><button id="action" style="position:absolute;left:100px;top:100px;width:200px;height:80px">일반 테스트 버튼</button>
+      ? `<!doctype html><button id="action" style="position:absolute;left:100px;top:100px;width:200px;height:80px">다음</button>
         <script>window.clicks=0;document.getElementById('action').onclick=()=>window.clicks++;</script>`
       : `<!doctype html><body style="margin:0;min-height:1500px"><iframe style="position:absolute;left:30px;top:120px;width:600px;height:400px;border:3px solid" src="http://localhost:${server.address().port}/child"></iframe></body>`);
   });
@@ -38,6 +38,7 @@ test("manual click observations distinguish enabled, disabled and removed button
   };
   const first = await click();
   assert.equal(first.target, "button");
+  assert.equal(first.buttonKind, "next");
   assert.equal(first.targetDisabled, false);
   assert.equal(first.clickObserved, true);
   // The observer must not switch the frame used by concurrent login polling.
@@ -48,14 +49,16 @@ test("manual click observations distinguish enabled, disabled and removed button
   await driver.switchTo().defaultContent();
   const disabled = await click();
   assert.equal(disabled.targetDisabled, true);
+  assert.equal(disabled.buttonKind, "next");
   assert.equal(disabled.clickObserved, false);
   await driver.switchTo().frame(0);
   assert.equal(await driver.executeScript("return window.clicks"), 1, "A disabled button is never forced or retried");
-  await driver.executeScript("document.getElementById('action').disabled=false;document.getElementById('action').onclick=event=>{window.clicks++;event.target.remove();}");
+  await driver.executeScript("document.getElementById('action').disabled=false;document.getElementById('action').textContent='확인';document.getElementById('action').onclick=event=>{window.clicks++;event.target.remove();}");
   await driver.switchTo().defaultContent();
   await driver.executeScript("scrollTo(0,100)");
   const removed = await click(150);
   assert.equal(removed.clickObserved, true, "Retain the native click observation if its handler removes the button");
+  assert.equal(removed.buttonKind, "confirm");
   await driver.switchTo().frame(0);
   assert.equal(await driver.executeScript("return window.clicks"), 2);
   await driver.executeScript(`
