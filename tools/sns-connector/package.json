@@ -8,7 +8,8 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "postinstall": "node prepare-runtime.mjs"
   },
   "dependencies": {
     "@ffprobe-installer/ffprobe": "2.1.2",
