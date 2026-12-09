@@ -153,12 +153,12 @@ describe("promotion media", () => {
     expect(result.captions).toBe("수정한 자막");
   });
 
-  it("allows explicitly approved people and acknowledged cover images; caps output at five photos", () => {
+  it("allows explicitly approved people and acknowledged cover images; caps the preview and publication selection at three photos", () => {
     const materials = Object.fromEntries("abcdef".split("").map((id) => [id, photo(id)]));
     materials["a"] = photo("a", { faces: true, faceApproved: true });
     materials["b"] = photo("b", { storePhoto: false });
     expect(promotionBrief(flow, materials, profile).photos.map((p) => p.id)).not.toContain("b");
     const result = promotionBrief({ ...flow, photoAck: true }, materials, profile);
-    expect(result.photos.map((p) => p.id)).toEqual(["b", "a", "c", "d", "e"]);
+    expect(result.photos.map((p) => p.id)).toEqual(["b", "a", "c"]);
   });
 });

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import ffprobe from "@ffprobe-installer/ffprobe";
 import { UserError } from "./protocol.mjs";
 
 export const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
@@ -116,7 +117,7 @@ export async function probeVideo(path) {
   let stdout;
   try {
     ({ stdout } = await promisify(execFile)(
-      process.env.SNS_FFPROBE_BINARY || "ffprobe",
+      process.env.SNS_FFPROBE_BINARY || ffprobe.path,
       [
         "-v",
         "error",
@@ -133,7 +134,7 @@ export async function probeVideo(path) {
   } catch (error) {
     throw new UserError(
       error.code === "ENOENT"
-        ? "SNS 실행기 PC에 FFmpeg(ffprobe)를 설치한 뒤 다시 실행해 주세요."
+        ? "SNS 발행 서버 또는 실행기에 FFmpeg(ffprobe)가 필요해요. 관리자에게 설치를 요청해 주세요."
         : "영상 파일을 읽지 못했어요. MP4 또는 WebM 파일을 확인해 주세요.",
     );
   }
@@ -145,7 +146,7 @@ export async function probeVideo(path) {
   if (!Number.isFinite(duration) && stream) {
     try {
       const { stdout: packets } = await promisify(execFile)(
-        process.env.SNS_FFPROBE_BINARY || "ffprobe",
+        process.env.SNS_FFPROBE_BINARY || ffprobe.path,
         [
           "-v",
           "error",

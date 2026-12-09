@@ -5,7 +5,7 @@ const checks = [
   ["npm", ["test"]],
   ["npx", ["tsc", "--noEmit"]],
   ["npm", ["run", "sns:test"]],
-  [process.execPath, ["--test", "tools/sns-connector/test/remote-controls.test.mjs", "tools/sns-connector/test/remote.test.mjs", "tools/sns-connector/test/remote-auth-trace.test.mjs"], { SNS_BROWSER_TEST: "1" }],
+  [process.execPath, ["--test", "tools/sns-connector/test/remote-controls.test.mjs", "tools/sns-connector/test/remote.test.mjs", "tools/sns-connector/test/remote-auth-trace.test.mjs", "tools/sns-connector/test/remote-social.test.mjs", "tools/sns-connector/test/social-browser.test.mjs"], { SNS_BROWSER_TEST: "1" }],
 ];
 for (const [command, args, extra] of checks) {
   const result = spawnSync(command, args, {

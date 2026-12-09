@@ -7,10 +7,10 @@ import { PLATFORMS, socialInput, socialPostUrl } from "./social-protocol.mjs";
 
 const publicJob = (job) =>
   Object.fromEntries(
-    ["id", "requestId", "status", "message", "url", "target", "createdAt"].map((k) => [k, job[k]]),
+    ["id", "requestId", "status", "message", "url", "target", "createdAt", "phaseStartedAt", "cancelRequestedAt", "errorCode"].map((k) => [k, job[k]]),
   );
 export class SocialConnector {
-  constructor(root, platform, browser, media, { attentionTimeout = 300000 } = {}) {
+  constructor(root, platform, browser, media, { attentionTimeout = 300000, maxConcurrent = 4 } = {}) {
     this.root = root;
     this.platform = platform;
     this.label = PLATFORMS[platform].label;
@@ -24,6 +24,8 @@ export class SocialConnector {
     this.attention = new Map();
     this.writes = Promise.resolve();
     this.attentionTimeout = attentionTimeout;
+    this.maxConcurrent = maxConcurrent;
+    this.stopping = false;
   }
   async init() {
     await mkdir(this.root, { recursive: true, mode: 0o700 });
@@ -52,6 +54,10 @@ export class SocialConnector {
     return this.writes;
   }
   async update(job, status, message, extra = {}) {
+    if (this.stopping) throw new UserError("서버 발행을 복구하고 있어요.", 503);
+    if (job.status !== status) job.phaseStartedAt = Date.now();
+    job.updatedAt = Date.now();
+    if (this.browser.userMessage) message = this.browser.userMessage(message);
     Object.assign(job, { status, message }, extra);
     await this.persist();
   }
@@ -79,6 +85,7 @@ export class SocialConnector {
     return publicJob(job);
   }
   async create(session, value) {
+    if (this.stopping) throw new UserError("서버 발행을 복구하고 있어요.", 503);
     const input = socialInput(this.platform, value);
     const old = [...this.jobs.values()].find(
       (j) => j.owner === session.owner && j.requestId === input.requestId,
@@ -89,11 +96,12 @@ export class SocialConnector {
     }
     if (this.locks.has(session.owner))
       throw new UserError("이 채널의 게시 작업이 진행 중이에요.", 409);
-    if (this.operations.size >= 4)
+    if (this.locks.size >= this.maxConcurrent)
       throw new UserError("진행 중인 게시가 많아요. 잠시 후 다시 시도해 주세요.", 429);
     this.locks.add(session.owner);
     try {
       const saved = session.member ? await this.vault.read(session.owner) : null;
+      if (this.stopping) throw new UserError("서버 발행을 복구하고 있어요.", 503);
       if (saved && saved.target !== input.target)
         throw new UserError("다른 계정·페이지는 저장된 연결을 해제한 뒤 사용해 주세요.");
       if (input.mediaId) input.video = this.media.get(session, this.platform, input.mediaId);
@@ -115,6 +123,7 @@ export class SocialConnector {
         this.jobs.delete(job.id);
         throw error;
       }
+      if (this.stopping) throw new UserError("서버 발행을 복구하고 있어요.", 503);
       const remember = session.member && (Boolean(saved) || value.remember === true);
       const operation = this.run(job, input, remember);
       this.operations.set(job.id, operation);
@@ -150,7 +159,9 @@ export class SocialConnector {
           await this.update(
             job,
             "needs_attention",
-            `${error instanceof UserError ? error.message : "편집기 입력 상태를 확인하지 못했어요."} 열린 Chrome에서 안내를 확인해 주세요. 게시 버튼은 직접 누르지 말고 이 화면의 ‘다시 확인하고 게시’를 눌러 주세요. 5분간 기다려요.`,
+            this.browser.remote
+              ? `${error instanceof UserError ? error.message : "편집기 입력 상태를 확인하지 못했어요."} ‘다시 확인하고 게시’를 눌러 재확인하거나 취소해 주세요. 5분간 기다려요.`
+              : `${error instanceof UserError ? error.message : "편집기 입력 상태를 확인하지 못했어요."} 열린 Chrome에서 안내를 확인해 주세요. 게시 버튼은 직접 누르지 말고 이 화면의 ‘다시 확인하고 게시’를 눌러 주세요. 5분간 기다려요.`,
           );
           timer = setTimeout(() => resume("expired"), this.attentionTimeout);
           const result = await pending;
@@ -170,6 +181,7 @@ export class SocialConnector {
     const folder = join(this.root, "uploads", job.id);
     let publishing = false;
     const check = () => {
+      if (this.stopping) throw new UserError("서버 발행을 복구하고 있어요.", 503);
       if (this.cancelled.has(job.id)) throw new UserError("게시를 취소했어요.");
     };
     try {
@@ -254,6 +266,8 @@ export class SocialConnector {
     if (job.status === "publishing" || terminal(job.status))
       throw new UserError("게시 시작 후에는 취소할 수 없어요. 결과를 확인해 주세요.", 409);
     this.cancelled.add(id);
+    job.cancelRequestedAt = Date.now();
+    await this.persist();
     this.attention.get(id)?.("cancel");
     return publicJob(job);
   }

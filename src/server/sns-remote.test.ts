@@ -117,3 +117,63 @@ it("does not expose secret worker errors or accept a non-loopback configured wor
     enabled: false,
   });
 });
+
+it("social guest cookie scopes all four channel paths and does not authorize unrelated worker routes", async () => {
+  const { handleRemoteSocial } = await import("./sns-remote");
+  const response = await handleRemoteSocial(request({ op: "connect" }, "POST"));
+  const cookie = response.headers.get("set-cookie")!;
+  expect(cookie).toContain("mj_sns_social_guest=");
+  expect(cookie).toContain("Path=/api/sns/social;");
+  for (const platform of ["instagram", "threads", "facebook", "youtube"]) {
+    expect(
+      (await handleRemoteSocial(request({ path: `/sns/${platform}/status` }, "GET", cookie)))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await handleRemoteSocial(
+          request({ path: `/sns/${platform}/jobs/job-1/input` }, "POST", cookie),
+        )
+      ).status,
+    ).toBe(200);
+  }
+  for (const path of [
+    "/naver/status",
+    "/sns/daangn/status",
+    "/sns/instagram/../../health",
+    "https://evil.test",
+    "/sns/instagram/jobs/id/screen?owner=other",
+  ]) {
+    expect((await handleRemoteSocial(request({ path }, "GET", cookie))).status).toBe(404);
+  }
+  expect(
+    (await handleRemoteSocial(request({ path: "/sns/instagram/status" }, "GET", await connect())))
+      .status,
+  ).toBe(401);
+});
+it("social uploads stream video with ownership, reject unsupported types and oversize before forwarding", async () => {
+  const { handleRemoteSocial } = await import("./sns-remote");
+  const cookie = (await handleRemoteSocial(request({ op: "connect" }, "POST"))).headers.get(
+    "set-cookie",
+  )!;
+  const video = new Uint8Array([0, 1, 2, 3]);
+  vi.mocked(fetch).mockImplementationOnce(async (_url, init) => {
+    expect(init?.body).toBeInstanceOf(ReadableStream);
+    expect(new Headers(init?.headers).get("X-SNS-Owner")).toMatch(/^[a-f0-9]{64}$/);
+    expect(new Uint8Array(await new Response(init?.body).arrayBuffer())).toEqual(video);
+    return new Response(JSON.stringify({ id: "media" }), { status: 201 });
+  });
+  const upload = (headers = {}) =>
+    new Request(`${origin}/api/sns/social?mode=guest&path=%2Fsns%2Fyoutube%2Fmedia`, {
+      method: "POST",
+      headers: { Origin: origin, Cookie: cookie, "Content-Type": "video/mp4", ...headers },
+      body: video,
+    });
+  expect((await handleRemoteSocial(upload())).status).toBe(201);
+  expect(
+    (await handleRemoteSocial(upload({ "Content-Length": String(101 * 1024 * 1024) }))).status,
+  ).toBe(413);
+  expect((await handleRemoteSocial(upload({ "Content-Type": "text/html" }))).status).toBe(415);
+  expect((await handleRemoteSocial(upload({ Origin: "https://evil.test" }))).status).toBe(403);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
