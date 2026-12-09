@@ -24,7 +24,10 @@ export class NaverRemoteAuth {
       <p class="xs muted">앱 승인 요청은 ${this.label} 앱에서 직접 승인해 주세요. 인증이 끝나면 서버가 자동으로 글을 발행해요. 화면은 이 작업을 요청한 사용자에게만 보여요.</p>
       <p class="small" role="alert" data-auth-connection hidden></p>
       <p class="small" role="status" data-auth-notice>인증 화면을 불러오고 있어요…</p>
-      <div class="naver-auth-viewport"><img class="naver-auth-screen" alt="서버의 ${this.label} 인증 화면. 입력칸이나 버튼을 눌러 조작하세요." draggable="false" hidden></div>
+      <div class="naver-auth-display">
+        <div class="naver-auth-viewport"><img class="naver-auth-screen" alt="서버의 ${this.label} 인증 화면. 입력칸이나 버튼을 눌러 조작하세요." draggable="false" hidden></div>
+        <div class="naver-auth-busy small" data-auth-busy role="status" hidden>조작을 전달하고 화면을 갱신하고 있어요.<br>새 화면이 나오면 다음 항목을 눌러 주세요.</div>
+      </div>
       <button class="btn sm" type="button" data-zoom aria-pressed="false">인증 화면 확대</button>
       <form class="naver-auth-entry"><label class="small">${this.label}에 입력할 내용<input class="inp" type="text" inputmode="text" lang="ko" name="naver-auth-text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="256" placeholder="한글·영문·숫자로 인증 내용 입력"></label><button class="btn primary" type="submit">입력 전송</button></form>
       <button class="btn sm" type="button" data-reveal aria-pressed="true">입력 내용 숨기기</button>
@@ -87,7 +90,9 @@ export class NaverRemoteAuth {
       this.field.type = "password";
       reveal.setAttribute("aria-pressed", "false");
       reveal.textContent = "입력 내용 보기";
-      this.element.querySelector<HTMLButtonElement>("[data-confirm]")!.hidden = true;
+      // Social verification can be inside an embedded page. The user must click
+      // its own visible button; the Naver-only helper cannot confirm that page.
+      this.element.querySelector<HTMLButtonElement>("[data-confirm]")!.remove();
     }
     void this.refresh();
   }
@@ -118,6 +123,8 @@ export class NaverRemoteAuth {
     this.element.querySelector<HTMLButtonElement>("[data-refresh]")!.disabled =
       busy || !!this.refreshing;
     this.element.setAttribute("aria-busy", String(busy));
+    this.element.querySelector<HTMLElement>("[data-auth-busy]")!.hidden = !busy;
+    this.image.setAttribute("aria-disabled", String(busy));
   }
   private async capture() {
     const frame = await this.client.screen(this.jobId);
@@ -209,7 +216,9 @@ export class NaverRemoteAuth {
             ? this.label === "네이버"
               ? "네이버 입력칸에 반영됐어요. 위 화면에서 확인한 뒤 ‘네이버 확인’을 누르세요."
               : `${this.label} 입력칸에 반영됐어요. 화면 안의 로그인·다음·확인 버튼을 눌러 진행하세요.`
-            : "조작을 전달했어요. 입력칸을 선택했다면 아래에 내용을 적어 전송하세요.";
+            : input.type === "click"
+              ? "클릭을 전달했어요. 위 화면의 선택 표시와 안내를 확인해 주세요."
+              : "조작을 전달했어요. 입력칸을 선택했다면 아래에 내용을 적어 전송하세요.";
       await this.capture();
     } catch (error) {
       if (!this.stopped)

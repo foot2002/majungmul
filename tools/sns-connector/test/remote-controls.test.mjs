@@ -6,6 +6,59 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RemoteBrowser } from "../remote-browser.mjs";
 
+test("embedded manual controls preserve screenshot coordinates and native clicks before and after scrolling", {
+  skip: process.env.SNS_BROWSER_TEST !== "1", timeout: 60000,
+}, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "mj-embedded-controls-"));
+  const child = createServer((_request, response) => {
+    response.setHeader("Content-Type", "text/html; charset=utf-8");
+    response.end(`<!doctype html><button id="option" style="position:absolute;left:320px;top:180px;width:140px;height:80px">선택 항목</button>
+      <script>window.presses=[];document.getElementById('option').addEventListener('pointerdown',event=>{
+        window.presses.push({buttons:event.buttons,trusted:event.isTrusted});
+      });</script>`);
+  });
+  await new Promise(resolve => child.listen(0, "127.0.0.1", resolve));
+  const parent = createServer((_request, response) => {
+    response.setHeader("Content-Type", "text/html; charset=utf-8");
+    response.end(`<!doctype html><body style="margin:0;min-height:1400px"><iframe style="position:absolute;left:24px;top:40px;width:800px;height:450px;border:0" src="http://127.0.0.1:${child.address().port}"></iframe></body>`);
+  });
+  await new Promise(resolve => parent.listen(0, "127.0.0.1", resolve));
+  const browser = new RemoteBrowser(root);
+  t.after(async () => {
+    await browser.shutdown();
+    for (const server of [parent, child]) {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+    }
+    await rm(root, { recursive: true, force: true });
+  });
+  const job = { id: "embedded-controls", status: "needs_auth" };
+  const context = await browser.open(job, false), driver = context.driver;
+  await browser.changeMode(context, false);
+  await driver.get(`http://127.0.0.1:${parent.address().port}`);
+  driver.getCurrentUrl = async () => "https://nid.naver.com/fixture";
+  const frame = await browser.screen(job);
+  await browser.input(job, { frame: frame.id, type: "click", x: 414, y: 260 });
+  await driver.switchTo().frame(0);
+  assert.deepEqual(await driver.executeScript("return window.presses"), [{ buttons: 1, trusted: true }]);
+  await driver.switchTo().defaultContent();
+  const dimensions = await driver.executeAsyncScript(`
+    const done = arguments[1], image = new Image();
+    image.onload = () => done({width:image.naturalWidth,height:image.naturalHeight});
+    image.src = arguments[0];
+  `, frame.image);
+  assert.ok(Math.abs(dimensions.width / dimensions.height - frame.width / frame.height) < 0.002,
+    `Screenshot and click aspect ratios differ: ${JSON.stringify({ dimensions, width: frame.width, height: frame.height })}`);
+  await driver.executeScript("scrollTo(0,200)");
+  const scrolled = await browser.screen(job);
+  assert.notEqual(scrolled.image, frame.image);
+  await browser.input(job, { frame: scrolled.id, type: "click", x: 414, y: 60 });
+  await driver.switchTo().frame(0);
+  assert.deepEqual(await driver.executeScript("return window.presses"), [
+    { buttons: 1, trusted: true }, { buttons: 1, trusted: true },
+  ]);
+});
+
 test("remote keyboard controls perform native editing and confirmation; scrolling and captures preserve the page", {
   skip: process.env.SNS_BROWSER_TEST !== "1", timeout: 90000,
 }, async (t) => {
