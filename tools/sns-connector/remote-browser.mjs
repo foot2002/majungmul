@@ -37,7 +37,7 @@ export const withRemoteControls = (Base) => class extends Base {
     await context.driver
       .manage()
       .window()
-      .setRect({ width: headless ? 1280 : 560, height: 900 });
+      .setRect({ width: headless ? 1280 : 960, height: 900 });
     context.headless = headless;
   }
   async open(job, remember) {
