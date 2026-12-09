@@ -205,6 +205,8 @@ export class NaverRemoteAuth {
         outcome = await this.client.input(this.jobId, this.frame.id, { type: "confirm" });
         if (this.stopped) return;
       }
+      const clickedButton = outcome?.buttonKind === "next" ? "‘다음’ 버튼" :
+        outcome?.buttonKind === "confirm" ? "‘확인’ 버튼" : "화면 안의 버튼";
       this.notice.textContent =
         input.type === "confirm" || confirmAfterText
           ? outcome?.confirmationClick === true
@@ -218,12 +220,12 @@ export class NaverRemoteAuth {
               : `${this.label} 입력칸에 반영됐어요. 화면 안의 로그인·다음·확인 버튼을 눌러 진행하세요.`
             : input.type === "click"
               ? outcome?.targetDisabled
-                ? "누른 항목이 SNS 화면에서 비활성 상태예요. 화면 안의 안내를 확인해 주세요."
+                ? `${outcome.target === "button" ? clickedButton : "누른 항목"}이 SNS 화면에서 비활성 상태예요. 화면 안의 안내를 확인해 주세요.`
                 : outcome?.clickObserved === false
                   ? "요청은 전달했지만 해당 항목의 클릭 반응을 확인하지 못했어요. 새 화면을 확인해 주세요."
                   : outcome?.clickObserved === true
                     ? outcome.target === "button"
-                      ? "화면 안의 버튼이 클릭을 받았어요. 인증 완료 여부는 SNS의 다음 화면에서 확인해 주세요."
+                      ? `${clickedButton}이 클릭을 받았어요. 인증 완료 여부는 SNS의 다음 화면에서 확인해 주세요.`
                       : "누른 항목의 클릭을 확인했어요. 위 화면의 선택 표시와 안내를 확인해 주세요."
                     : "요청은 전달했지만 화면 안의 클릭 여부는 확인하지 못했어요. 위 화면을 확인해 주세요."
               : "조작을 전달했어요. 입력칸을 선택했다면 아래에 내용을 적어 전송하세요.";

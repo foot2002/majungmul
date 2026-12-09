@@ -117,6 +117,7 @@ export function remoteHandler(connector, browser, secret, log = console.info, { 
               ...(inputType === "click" ? {
                 clickObserved: typeof result.clickObserved === "boolean" ? result.clickObserved : null,
                 ...(typeof result.targetDisabled === "boolean" ? { targetDisabled: result.targetDisabled } : {}),
+                ...(["next", "confirm", "other"].includes(result.buttonKind) ? { buttonKind: result.buttonKind } : {}),
               } : {}),
               ...(pointerEvents ? { pointerEvents } : {}),
             });

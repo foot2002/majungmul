@@ -104,7 +104,11 @@ export async function observeRemoteClick(context, x, y) {
           const control = hit.closest('button,[role="button"],input[type="submit"],input[type="button"]') || hit;
           const target = control.matches('button,[role="button"],input[type="submit"],input[type="button"]') ? 'button'
             : hit.closest('input,textarea,[contenteditable]') ? 'input' : 'other';
-          const state = { target, targetDisabled: !!(control.matches(':disabled') || control.closest('[aria-disabled="true"],[inert]')), clickObserved: false };
+          // Return fixed control categories only, never the provider's label or
+          // challenge content. This identifies the user's Next/Confirm click.
+          const label = target === 'button' ? (control.getAttribute('aria-label') || (control.tagName === 'INPUT' ? control.value : control.innerText) || '').trim() : '';
+          const buttonKind = /^(다음|next)$/i.test(label) ? 'next' : /^(확인|confirm|verify)$/i.test(label) ? 'confirm' : 'other';
+          const state = { target, buttonKind, targetDisabled: !!(control.matches(':disabled') || control.closest('[aria-disabled="true"],[inert]')), clickObserved: false };
           const win = hit.ownerDocument.defaultView;
           const listener = event => {
             if (event.isTrusted && event.composedPath().includes(control)) state.clickObserved = true;
@@ -113,7 +117,7 @@ export async function observeRemoteClick(context, x, y) {
           const timer = win.setTimeout(() => win.removeEventListener('click', listener, true), 3000);
           state.finish = () => {
             win.clearTimeout(timer); win.removeEventListener('click', listener, true);
-            return { target: state.target, targetDisabled: state.targetDisabled, clickObserved: state.clickObserved };
+            return { target: state.target, buttonKind: state.buttonKind, targetDisabled: state.targetDisabled, clickObserved: state.clickObserved };
           };
           return state;
         }`,
@@ -136,7 +140,8 @@ export async function observeRemoteClick(context, x, y) {
         }, sessionId);
         const value = result.result.value;
         if (!value || !["button", "input", "other"].includes(value.target) || typeof value.clickObserved !== "boolean") return unknown;
-        return { target: value.target, targetDisabled: value.targetDisabled === true, clickObserved: value.clickObserved };
+        return { target: value.target, targetDisabled: value.targetDisabled === true, clickObserved: value.clickObserved,
+          ...(["next", "confirm", "other"].includes(value.buttonKind) ? { buttonKind: value.buttonKind } : {}) };
       } catch { return unknown; }
       finally { await cleanup(); }
     },

@@ -75,9 +75,9 @@ if (!ready) {
 } else if (!supervisor.stopping) {
   supervisor.enableWorkerRecovery();
   console.log(`Server publishing development: http://localhost:${port}/?mode=guest`);
-  console.log("Uses the same remote-server/RemoteBrowser path as EC2. No Naver post is started automatically.");
+  console.log("Uses the same SNS server publishing path as EC2. No post is started automatically.");
   if (values["auth-compare"]) {
-    console.log("인증 비교 모드: 앱 전달 확인 후 반응이 없으면, 같은 Chrome 창에서 직접 확인하세요. 동시에 누르지 마세요.");
+    console.log("인증 비교 모드: 네이버·인스타그램·스레드·페이스북·유튜브에 같은 Chrome 창을 표시합니다. 앱과 Chrome을 동시에 조작하지 마세요.");
     console.log("로그인이 끝나면 요청한 글의 공개 발행이 자동으로 이어집니다. 비교 중에는 Chrome 창이 작업 종료까지 유지됩니다.");
   }
   supervisor.start("app", ["node_modules/vite/bin/vite.js", "dev", "--host", host, "--port", String(port), "--strictPort"]);

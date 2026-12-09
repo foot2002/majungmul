@@ -61,6 +61,9 @@ export class RemoteSocialBrowser extends withRemoteControls(PlatformBrowser) {
     }
   }
   userMessage(message) {
+    if (this.visibleAuthComparison && message.includes("열린 Chrome에서"))
+      return "인증 비교 모드예요. 앱과 열린 Chrome은 같은 로그인 화면이에요. Chrome 창에서 직접 로그인·추가 인증을 진행해 주세요. 인증이 완료되면 요청한 콘텐츠가 자동 게시돼요. " +
+        (this.platform === "facebook" ? "게시 전 지정한 가게 페이지로 전환해 주세요." : "");
     return message
       .replaceAll("열린 Chrome에서", "아래 로그인 화면에서")
       .replaceAll("이 화면의", "이 페이지의")
