@@ -3,7 +3,17 @@
   "private": true,
   "type": "module",
   "version": "0.1.0",
-  "engines": { "node": ">=20" },
-  "scripts": { "start": "node server.mjs", "test": "node --test test/*.test.mjs" },
-  "dependencies": { "selenium-webdriver": "4.40.0" }
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "postinstall": "node prepare-runtime.mjs"
+  },
+  "dependencies": {
+    "@ffprobe-installer/ffprobe": "2.1.2",
+    "selenium-webdriver": "4.40.0",
+    "ws": "8.23.1"
+  }
 }

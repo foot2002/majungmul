@@ -19,12 +19,12 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-async function setup() {
+async function setup(label = "네이버") {
   const client = {
     screen: vi.fn().mockResolvedValue(frame),
     input: vi.fn().mockResolvedValue({ ok: true, confirmationClick: true }),
   };
-  view = new NaverRemoteAuth(client as unknown as NaverClient, "job-1");
+  view = new NaverRemoteAuth(client as unknown as NaverClient, "job-1", label);
   document.body.append(view.element);
   await vi.advanceTimersByTimeAsync(0);
   const image = view.element.querySelector("img")!;
@@ -58,6 +58,46 @@ it("does not lose a mobile tap while a slow screenshot refresh is in flight", as
     type: "click",
     x: 280,
     y: 450,
+  });
+});
+it("shows a busy cover until the clicked screen is refreshed and never queues extra taps", async () => {
+  const { client, image } = await setup();
+  let acknowledge!: () => void;
+  let refresh!: (value: typeof frame) => void;
+  client.input.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        acknowledge = resolve;
+      }),
+  );
+  client.screen.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        refresh = resolve;
+      }),
+  );
+  const cover = view.element.querySelector<HTMLElement>("[data-auth-busy]")!;
+  fireEvent.click(image, { clientX: 150, clientY: 245 });
+  expect(cover.hidden).toBe(false);
+  expect(cover.textContent).toContain("새 화면이 나오면");
+  fireEvent.click(image, { clientX: 180, clientY: 270 });
+  expect(client.input).toHaveBeenCalledTimes(1);
+  acknowledge();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(cover.hidden).toBe(false);
+  refresh({ ...frame, id: "frame-after-click" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(cover.hidden).toBe(true);
+  expect(client.input).toHaveBeenCalledTimes(1);
+  expect(view.element.querySelector("[data-auth-notice]")?.textContent).toContain(
+    "클릭 여부는 확인하지 못했어요",
+  );
+  fireEvent.click(image, { clientX: 180, clientY: 270 });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.input).toHaveBeenLastCalledWith("job-1", "frame-after-click", {
+    type: "click",
+    x: 340,
+    y: 500,
   });
 });
 it("keeps manually entered authentication text when the server rejects input", async () => {
@@ -182,29 +222,54 @@ it("does not confirm or clear text when input delivery fails", async () => {
   expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain("입력칸을 선택");
 });
 
-it.each([false, true])("reports an unobserved click without claiming success or retrying, with text=%s", async (withText) => {
-  const { client, field } = await setup();
-  if (withText) {
-    field.value = "manual-fixture-code";
-    client.input.mockResolvedValueOnce({ ok: true });
-  }
-  client.input.mockResolvedValueOnce({ ok: true, confirmationClick: false });
-  fireEvent.click(view.element.querySelector("[data-confirm]")!);
-  await vi.advanceTimersByTimeAsync(4000);
-  const result = view.element.querySelector("[data-auth-result]")!.textContent;
-  expect(result).toContain("클릭을 확인하지 못했어요");
-  expect(result).not.toContain("확인 클릭이 전달됐어요");
-  expect(result).not.toContain("인증 결과를 기다려");
-  expect(client.input).toHaveBeenCalledTimes(withText ? 2 : 1);
-  expect(field.value).toBe("");
-});
+it.each([false, true])(
+  "reports an unobserved click without claiming success or retrying, with text=%s",
+  async (withText) => {
+    const { client, field } = await setup();
+    if (withText) {
+      field.value = "manual-fixture-code";
+      client.input.mockResolvedValueOnce({ ok: true });
+    }
+    client.input.mockResolvedValueOnce({ ok: true, confirmationClick: false });
+    fireEvent.click(view.element.querySelector("[data-confirm]")!);
+    await vi.advanceTimersByTimeAsync(4000);
+    const result = view.element.querySelector("[data-auth-result]")!.textContent;
+    expect(result).toContain("클릭을 확인하지 못했어요");
+    expect(result).not.toContain("확인 클릭이 전달됐어요");
+    expect(result).not.toContain("인증 결과를 기다려");
+    expect(client.input).toHaveBeenCalledTimes(withText ? 2 : 1);
+    expect(field.value).toBe("");
+  },
+);
 
-it.each([null, undefined])("keeps an unavailable click observation distinct from a successful click (%s)", async (confirmationClick) => {
-  const { client } = await setup();
-  client.input.mockResolvedValueOnce({ ok: true, confirmationClick });
-  fireEvent.click(view.element.querySelector("[data-confirm]")!);
+it.each([null, undefined])(
+  "keeps an unavailable click observation distinct from a successful click (%s)",
+  async (confirmationClick) => {
+    const { client } = await setup();
+    client.input.mockResolvedValueOnce({ ok: true, confirmationClick });
+    fireEvent.click(view.element.querySelector("[data-confirm]")!);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain(
+      "클릭 결과를 확인하지 못했어요",
+    );
+    expect(client.input).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each([
+  [{ clickObserved: true, target: "button" }, "버튼이 클릭을 받았어요"],
+  [{ clickObserved: false, target: "button" }, "클릭 반응을 확인하지 못했어요"],
+  [{ clickObserved: false, targetDisabled: true }, "비활성 상태예요"],
+  [{ clickObserved: null }, "클릭 여부는 확인하지 못했어요"],
+  [{ clickObserved: false, target: "button", targetDisabled: true, buttonKind: "next" }, "‘다음’ 버튼이 SNS 화면에서 비활성 상태"],
+  [{ clickObserved: true, target: "button", buttonKind: "confirm" }, "‘확인’ 버튼이 클릭을 받았어요"],
+])("reports observed screenshot click state without claiming authentication or retrying (%j)", async (outcome, message) => {
+  const { client } = await setup("인스타그램");
+  client.input.mockResolvedValueOnce({ ok: true, ...outcome });
+  const image = view.element.querySelector("img")!;
+  fireEvent.click(image, { clientX: 100, clientY: 100 });
   await vi.advanceTimersByTimeAsync(4000);
-  expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain("클릭 결과를 확인하지 못했어요");
+  expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain(message);
   expect(client.input).toHaveBeenCalledTimes(1);
 });
 
@@ -261,4 +326,28 @@ it("confirms without sending empty text and cancels pending confirmation when th
   acknowledge();
   await vi.advanceTimersByTimeAsync(0);
   expect(client.input).toHaveBeenCalledTimes(1);
+});
+
+it("social login masks temporary input and sends each field without an automatic login click", async () => {
+  const client = {
+    screen: vi.fn().mockResolvedValue(frame),
+    input: vi.fn().mockResolvedValue({ ok: true }),
+  };
+  view = new NaverRemoteAuth(client as unknown as NaverClient, "instagram-job", "인스타그램");
+  document.body.append(view.element);
+  await vi.advanceTimersByTimeAsync(0);
+  const field = view.element.querySelector<HTMLInputElement>("input")!;
+  expect(field.type).toBe("password");
+  expect(view.element.querySelector("[data-confirm]")).toBeNull();
+  field.value = "private-fixture-password";
+  fireEvent.submit(view.element.querySelector("form")!);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.input).toHaveBeenCalledExactlyOnceWith("instagram-job", "frame-1", {
+    type: "text",
+    text: "private-fixture-password",
+  });
+  expect(field.value).toBe("");
+  expect(view.element.textContent).toContain("인스타그램 입력칸에 반영");
+  view.stop();
+  expect(view.element.querySelector("img")!.hasAttribute("src")).toBe(false);
 });

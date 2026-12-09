@@ -20,6 +20,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   panel?.detach();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 async function mount(platform: SocialPlatform, overrides = {}, member = false) {
@@ -98,6 +99,38 @@ it("Instagram member reuses stored target without transferring passwords", async
   expect(client.publish.mock.calls[0]![0]).toMatchObject({ target: "shop", remember: true });
   expect(client.publish.mock.calls[0]![0]).not.toHaveProperty("credentials");
 });
+it.each(["instagram", "threads"] as const)(
+  "%s points to the missing on-page confirmation without claiming the account is private",
+  async (platform) => {
+    const client = await mount(platform);
+    fireEvent.input(field("target"), { target: { value: "@public.shop" } });
+    click("publish");
+    await waitFor(() => expect(document.activeElement).toBe(field("public")));
+    expect(field("public").getAttribute("aria-invalid")).toBe("true");
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+      "‘게시할 계정이 공개 계정입니다’에 체크해 주세요",
+    );
+    expect(document.body.textContent).toContain("계정 설정을 다시 바꿀 필요는 없어요");
+    expect(document.querySelector('[data-social="check"]')).toBeNull();
+    expect(client.status).toHaveBeenCalledTimes(1);
+    expect(client.publish).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(`mj-social-receipt:guest:${platform}`)).toBeNull();
+
+    fireEvent.click(field("public"));
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(field("public").hasAttribute("aria-invalid")).toBe(false);
+    expect(document.activeElement).toBe(field("public"));
+    click("publish");
+    await waitFor(() => expect(client.publish).toHaveBeenCalledTimes(1));
+    expect(client.publish.mock.calls[0]![0]).toMatchObject({
+      ...draft,
+      target: "@public.shop",
+      publicAccount: true,
+      visibility: "public",
+    });
+  },
+);
 it("uncertain request cannot be sent again after a lost response or remount", async () => {
   const client = await mount("threads", {
     publish: vi.fn().mockRejectedValue(new ConnectorError("network")),
@@ -113,4 +146,48 @@ it("uncertain request cannot be sent again after a lost response or remount", as
   expect(client.publish).toHaveBeenCalledTimes(1);
   expect(sessionStorage.getItem("mj-social-receipt:guest:threads")).toContain("requestId");
   expect(sessionStorage.getItem("mj-social-receipt:guest:facebook")).toBeNull();
+});
+
+it("Instagram sends the current draft photos by default and no longer asks for a PC connector", async () => {
+  const client = await mount("instagram", {}, true);
+  expect(document.body.textContent).toContain("위 글과 선택한 사진 1장으로 게시");
+  expect(document.body.textContent).not.toContain("npm run sns:connector");
+  fireEvent.click(field("public"));
+  click("publish");
+  await waitFor(() => expect(client.publish).toHaveBeenCalledTimes(1));
+  expect(client.publish.mock.calls[0]![0]).toMatchObject({ ...draft, visibility: "public" });
+  expect(client.upload).not.toHaveBeenCalled();
+});
+
+it("keeps the mobile login input mounted and focused through status polling and temporary network failures", async () => {
+  vi.useFakeTimers();
+  const job = { id: "auth-job", status: "needs_auth", message: "로그인해 주세요" };
+  const client = {
+    isRemote: true,
+    status: vi.fn().mockResolvedValue({ saved: false, jobs: [job] }),
+    job: vi.fn().mockResolvedValue(job),
+    screen: vi.fn().mockResolvedValue({
+      id: "frame",
+      image: "data:image/jpeg;base64,fixture",
+      width: 560,
+      height: 900,
+    }),
+  };
+  panel = new SocialPanel(
+    { platform: "instagram", account: "guest", flow: {}, getDraft: () => draft },
+    client as unknown as SocialClient,
+  );
+  panel.mount(document.getElementById("host")!);
+  await vi.advanceTimersByTimeAsync(0);
+  const field = document.querySelector<HTMLInputElement>('[name="naver-auth-text"]')!;
+  field.focus();
+  field.value = "partial-user-input";
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe("partial-user-input");
+  client.job.mockRejectedValueOnce(new ConnectorError("연결을 다시 확인하고 있어요", 503));
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe("partial-user-input");
+  expect(document.querySelector("[data-auth-connection]")?.textContent).toContain("연결을 다시");
 });

@@ -60,7 +60,12 @@ async function waitStatus(c, s, id, status) {
 test("channel input rejects missing media, oversized captions, wrong targets and missing YouTube choices", () => {
   assert.throws(() => socialInput("instagram", input()), /사진 또는 영상/);
   assert.throws(() => socialInput("threads", input({ text: "가".repeat(501) })), /500/);
-  assert.throws(() => socialInput("threads", input({ publicAccount: false })), /공개 설정/);
+  for (const platform of ["instagram", "threads"]) {
+    assert.throws(
+      () => socialInput(platform, input({ publicAccount: false })),
+      /게시 화면의 ‘게시할 계정이 공개 계정입니다’에 체크/,
+    );
+  }
   assert.throws(
     () =>
       socialInput(

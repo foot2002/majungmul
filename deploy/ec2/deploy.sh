@@ -33,7 +33,8 @@ else
 fi
 npm run build:ec2
 if [[ "$target" == dev ]]; then
-  mkdir -p .output/sns-worker
+  mkdir -p .output/sns-worker .output/deploy
+  cp deploy/ec2/nginx-dev.conf deploy/ec2/nginx-dev-https.conf .output/deploy/
   cp tools/sns-connector/*.mjs tools/sns-connector/package.json tools/sns-connector/package-lock.json .output/sns-worker/
   cp deploy/ec2/majungmul-sns-dev.service .output/sns-worker/
 fi
@@ -85,6 +86,28 @@ PY
   install -m 644 "$base/releases/$release/sns-worker/majungmul-sns-dev.service" "/etc/systemd/system/$worker.service"
   systemctl daemon-reload
 fi
+nginx_changed=false
+restore_nginx() {
+  if "$nginx_changed"; then
+    for conf in majungmul-dev.conf majungmul-dev-https.conf; do
+      if [[ -f "$base/releases/$release/deploy/previous-$conf" ]]; then
+        cp "$base/releases/$release/deploy/previous-$conf" "/etc/nginx/conf.d/$conf"
+      fi
+    done
+    nginx -t && systemctl reload nginx
+  fi
+}
+if [[ "$target" == dev ]]; then
+  for name in dev dev-https; do
+    conf="/etc/nginx/conf.d/majungmul-$name.conf"
+    if [[ -f "$conf" ]]; then
+      cp "$conf" "$base/releases/$release/deploy/previous-majungmul-$name.conf"
+      install -m 644 "$base/releases/$release/deploy/nginx-$name.conf" "$conf"
+      nginx_changed=true
+    fi
+  done
+  if ! nginx -t; then restore_nginx; exit 1; fi
+fi
 ln -s "$base/releases/$release" "$base/current.next"
 mv -Tf "$base/current.next" "$base/current"
 worker_ok=true
@@ -109,8 +132,10 @@ PY
   then worker_ok=false; fi
 fi
 if "$worker_ok" && systemctl restart "$unit" && curl --fail --silent --retry 15 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/" -o /dev/null; then
+  if "$nginx_changed"; then systemctl reload nginx; fi
   printf 'Deployed %s: %s\n' "$target" "$release"
 else
+  restore_nginx
   ln -s "$previous" "$base/current.rollback"
   mv -Tf "$base/current.rollback" "$base/current"
   systemctl restart "$unit"

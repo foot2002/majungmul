@@ -1,5 +1,5 @@
 [Unit]
-Description=Majungmul development Naver publishing worker
+Description=Majungmul development SNS publishing worker
 After=network-online.target
 Wants=network-online.target
 

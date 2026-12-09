@@ -73,7 +73,7 @@ export function socialInput(platform, value) {
   const base = postInput({ ...value, title: title || config.label, photos: value.photos ?? [] });
   const target = targetFor(platform, value.target);
   if (["instagram", "threads"].includes(platform) && value.publicAccount !== true)
-    throw new UserError("게시할 SNS 계정의 공개 설정을 확인해 주세요.");
+    throw new UserError("게시 화면의 ‘게시할 계정이 공개 계정입니다’에 체크해 주세요.");
   const mediaId = value.mediaId || null;
   if (mediaId && !/^[a-f0-9-]{36}$/.test(mediaId))
     throw new UserError("영상 파일을 다시 선택해 주세요.");

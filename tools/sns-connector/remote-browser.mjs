@@ -2,11 +2,12 @@ import { randomUUID } from "node:crypto";
 import { SeleniumBrowser, LOGIN_STEPS } from "./browser.mjs";
 import { UserError } from "./protocol.mjs";
 import { RemoteAuthTrace } from "./remote-auth-trace.mjs";
+import { closeClickObserver, observeRemoteClick } from "./remote-click-observer.mjs";
 
 // Server defaults to headless. Opt-in local comparison keeps a visible Chrome
 // for the whole job, using exactly the same remote input/login path. Logical mode
 // changes never restart Chrome or replace a live CAPTCHA/OTP challenge.
-export class RemoteBrowser extends SeleniumBrowser {
+export const withRemoteControls = (Base) => class extends Base {
   constructor(root, { visibleAuthComparison = false, authTraceLog, ...options } = {}) {
     super(root, options);
     this.visibleAuthComparison = visibleAuthComparison;
@@ -26,27 +27,6 @@ export class RemoteBrowser extends SeleniumBrowser {
       this.commands.delete(id);
     }
   }
-  async login(job, login, remember, needsAuth, check) {
-    const context = await super.login(
-      job,
-      login,
-      remember,
-      (progress) => {
-        const current = [...this.drivers.values()].find(c => c.remoteJobId === job.id);
-        if (Object.hasOwn(LOGIN_STEPS, progress.step))
-          current?.authTrace?.record({ phase: "login_step", step: progress.step });
-        return needsAuth({
-          ...progress,
-          // Unknown Naver security checks must also be visible to the user; do not
-          // require a particular CAPTCHA selector before exposing their login screen.
-          waiting: progress.waiting || progress.step === "login_pending",
-        });
-      },
-      check,
-    );
-    context.authTrace?.record({ phase: "editor_ready" });
-    return context;
-  }
   async buildDriver(profile) {
     const driver = await this.track(() => super.buildDriver(profile, !this.visibleAuthComparison));
     const executor = driver.getExecutor(),
@@ -58,7 +38,7 @@ export class RemoteBrowser extends SeleniumBrowser {
     await context.driver
       .manage()
       .window()
-      .setRect({ width: headless ? 1280 : 560, height: 900 });
+      .setRect({ width: headless ? 1280 : 960, height: 900 });
     context.headless = headless;
   }
   async open(job, remember) {
@@ -122,6 +102,15 @@ export class RemoteBrowser extends SeleniumBrowser {
       format: "jpeg",
       quality: 70,
       captureBeyondViewport: false,
+      // The default screenshot includes scrollbar pixels, but clientWidth /
+      // clientHeight exclude them. Crop to the same CSS viewport used for taps.
+      clip: {
+        x: viewport.pageX,
+        y: viewport.pageY,
+        width: viewport.clientWidth,
+        height: viewport.clientHeight,
+        scale: 1,
+      },
     });
     const frame = { id: randomUUID(), width: viewport.clientWidth, height: viewport.clientHeight };
     // Only the current frame stays in memory. Never save screenshots or authentication input.
@@ -156,26 +145,25 @@ export class RemoteBrowser extends SeleniumBrowser {
           y >= frame.height
         )
           throw new UserError("화면 안을 눌러 주세요.");
-        interaction.target = await context.driver.executeScript(`
-          const hit = document.elementFromPoint(arguments[0], arguments[1]);
-          const button = hit?.closest('button,[role="button"],input[type="submit"],input[type="button"]');
-          const label = (button?.getAttribute('aria-label') || (button?.tagName === 'INPUT' ? button.value : button?.innerText) || '').trim();
-          return ['확인','Confirm','Verify'].includes(label) ? 'confirm' : hit?.closest('input,textarea,[contenteditable]') ? 'input' : 'other';
-        `, x, y);
-        await cdp("Input.dispatchMouseEvent", {
-          type: "mousePressed",
-          x,
-          y,
-          button: "left",
-          clickCount: 1,
-        });
-        await cdp("Input.dispatchMouseEvent", {
-          type: "mouseReleased",
-          x,
-          y,
-          button: "left",
-          clickCount: 1,
-        });
+        const observation = await this.track(() => observeRemoteClick(context, x, y));
+        try {
+          await cdp("Input.dispatchMouseEvent", {
+            type: "mousePressed",
+            x,
+            y,
+            button: "left",
+            clickCount: 1,
+          });
+          await cdp("Input.dispatchMouseEvent", {
+            type: "mouseReleased",
+            x,
+            y,
+            button: "left",
+            clickCount: 1,
+          });
+        } finally {
+          Object.assign(interaction, await this.track(() => observation.finish()));
+        }
       } else if (input.type === "text") {
         if (typeof input.text !== "string" || !input.text.length || input.text.length > 256)
           throw new UserError("입력할 내용을 확인해 주세요.");
@@ -310,6 +298,7 @@ export class RemoteBrowser extends SeleniumBrowser {
     if (["done", "failed", "cancelled", "uncertain"].includes(job.status))
       current?.authTrace?.record({ phase: "job_finished", status: job.status });
     current?.authTrace?.stop();
+    closeClickObserver(current);
     if (!remember) return super.close(job);
     const context = this.drivers.get(job.owner);
     if (context) {
@@ -318,7 +307,34 @@ export class RemoteBrowser extends SeleniumBrowser {
     }
   }
   async shutdown() {
-    for (const context of this.drivers.values()) context.authTrace?.stop();
+    for (const context of this.drivers.values()) {
+      context.authTrace?.stop();
+      closeClickObserver(context);
+    }
     return super.shutdown();
+  }
+};
+
+export class RemoteBrowser extends withRemoteControls(SeleniumBrowser) {
+  async login(job, login, remember, needsAuth, check) {
+    const context = await super.login(
+      job,
+      login,
+      remember,
+      (progress) => {
+        const current = [...this.drivers.values()].find(c => c.remoteJobId === job.id);
+        if (Object.hasOwn(LOGIN_STEPS, progress.step))
+          current?.authTrace?.record({ phase: "login_step", step: progress.step });
+        return needsAuth({
+          ...progress,
+          // Unknown Naver security checks must also be visible to the user; do not
+          // require a particular CAPTCHA selector before exposing their login screen.
+          waiting: progress.waiting || progress.step === "login_pending",
+        });
+      },
+      check,
+    );
+    context.authTrace?.record({ phase: "editor_ready" });
+    return context;
   }
 }
