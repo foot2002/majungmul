@@ -1368,12 +1368,12 @@ function channelCredButton(id){
 }
 function channelsCard(){
   const blog=CHMAP.blog;
-  const rest=CH.filter(c=>c.id!=='blog').map(c=>{let sub=c.how;if(c.id==='shorts')sub=S.shortsAudited?'공개 업로드 가능':'구글 감사 전 · 비공개 업로드만';if(c.id==='place')sub='블로그 새소식 연결 (1회)';
+  const rest=CH.filter(c=>c.id!=='blog').map(c=>{let sub=c.how;if(c.id==='place')sub='블로그 새소식 연결 (1회)';
     return `<div class="st-ch"><i style="background:${c.color}">${c.mark}</i><div><b>${esc(c.name)}</b><span>${esc(channelAccountLine(c.id,sub))}</span></div><div class="st-chacts">${channelCredButton(c.id)}</div></div>`;}).join('');
   return `<details class="st-card st-fold"><summary><span>채널 연결 <small>블로그·SNS 계정</small></span></summary>
     <div class="st-body">
-      <div class="st-channels"><div class="st-ch"><i style="background:${blog.color}">${blog.mark}</i><div><b>네이버 블로그</b><span>${esc(channelAccountLine('blog',`매장 PC ${S.pcOn?'켜짐':'꺼짐'}`))}</span></div><div class="st-chacts"><button class="st-mini" type="button" data-act="pc">${S.pcOn?'끄기':'켜기'}</button>${channelCredButton('blog')}</div></div>${rest}</div>
-      <p class="st-help">연결 또는 설정을 누르면 채널 아이디와 비밀번호를 저장해요. 비밀번호는 암호화되고, 저장한 뒤에는 다시 보여주지 않아요. 휴대폰에서는 블로그 확장을 쓸 수 없어요. 매장 PC가 켜져 있으면 올리고, 꺼져 있으면 켜질 때 올리거나 복사해서 올려요.</p>
+      <div class="st-channels"><div class="st-ch"><i style="background:${blog.color}">${blog.mark}</i><div><b>네이버 블로그</b><span>${esc(channelAccountLine('blog','서버에서 로그인 후 발행'))}</span></div><div class="st-chacts">${exampleMode?`<button class="st-mini" type="button" data-act="pc">${S.pcOn?'끄기':'켜기'}</button>`:''}${channelCredButton('blog')}</div></div>${rest}</div>
+      <p class="st-help">채널 아이디와 비밀번호는 암호화해 저장하며 다시 보여주지 않아요. 글 확인 화면에서 채널을 골라 게시하면 서버가 처리해요. 별도 PC 실행기는 필요 없고, SNS 로그인·추가 인증이 나오면 같은 화면에서 직접 완료해 주세요.</p>
       <button class="st-mini" type="button" data-act="audit">${S.shortsAudited?'유튜브 감사 전으로':'유튜브 감사 통과로'}</button>
     </div>
   </details>`;
@@ -1962,7 +1962,7 @@ function viewLanding(){
   // 로그인 연동 전에는 저장된 가게 정보와 관계없이 같은 진입 문구를 사용한다.
   const startTxt='무료로 사용하기';
   const arr='<span class="arr" aria-hidden="true">→</span>';
-  const CH=[['네이버 블로그','N','#03C75A','로그인 후 서버에서 글과 사진 게시'],['인스타그램','IG','linear-gradient(135deg,#F58529,#DD2A7B,#8134AF)','글과 사진·영상을 서버에서 게시'],['유튜브 쇼츠','▶','#FF0033','사진으로 15초 영상을 자동 편집'],['스레드','@','#111','로그인 후 서버에서 게시'],['플레이스 소식','P','#03C75A','블로그 글이 소식에 자동으로 떠요'],/* 당근 임시 숨김: ['당근','당','#FF6F0F','복사해서 붙여넣기만 하면 끝'] */];
+  const CH=[['네이버 블로그','N','#03C75A','로그인 후 서버에서 글과 사진 게시'],['인스타그램','IG','linear-gradient(135deg,#F58529,#DD2A7B,#8134AF)','글과 사진·영상을 서버에서 게시'],['유튜브 쇼츠','▶','#FF0033','사진으로 15초 영상을 자동 편집'],['스레드','@','#111','로그인 후 서버에서 게시'],['플레이스 소식','P','#03C75A','블로그 글이 소식에 자동으로 떠요'],['페이스북 페이지','f','#1877F2','가게 페이지에 글과 사진·영상 게시']/* 당근 임시 숨김: ,['당근','당','#FF6F0F','복사해서 붙여넣기만 하면 끝'] */];
   const mk=(c)=>`<span class="mk" style="background:${c[2]}">${c[1]}</span>`;
   const INDS=[['음식점','오늘의 메뉴·재료·단골 이야기'],['카페','신메뉴·디저트·공간 분위기'],['학원·교습소','수업 방식·성적 변화·상담 안내'],['미용·뷰티','시술 전후·스타일 제안'],['동네 가게','입고 소식·추천 상품']];
   const icons={cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/>',ok:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',spark:'<path d="M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3"/>',shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',book:'<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'};
@@ -2065,7 +2065,7 @@ function viewLanding(){
   <section id="ld-faq"><div class="in" style="max-width:860px">
     <div class="stack rv" style="gap:14px"><span class="eb">FAQ</span><h2 class="sec">자주 묻는 질문</h2></div>
     <div class="stack" style="gap:12px">
-      ${[['글이 마음대로 올라가나요?','아니요. 사장님이 ‘올리기’를 누른 글만 올라가요. 그 전엔 언제든 고치거나 지울 수 있어요.'],['네이버 블로그는 어떻게 올라가나요?','네이버가 블로그 글쓰기 API를 열어두지 않아서, 매장 PC 크롬에 설치한 마중물 확장이 사장님 대신 글쓰기 화면에 입력해요. 휴대폰만 쓰시면 ‘복사해서 붙여넣기’로 안내해요.'],['비밀번호를 맡겨야 하나요?','채널 연결에 적은 아이디와 비밀번호는 암호화해서 저장해요. 비밀번호는 저장한 뒤 화면에 다시 보여주지 않고, 나중에 그 채널에 글을 올릴 때만 써요.'],['자료를 많이 올리면 비용이 늘어나나요?','올릴 때 한 번만 짧게 정리해 두고, 글을 쓸 땐 관련 자료 몇 개만 골라 쓰기 때문에 매번 다 읽지 않아요.'],['플레이스 통계도 볼 수 있나요?','네이버가 외부에 통계를 열어주지 않아 자동으로는 못 가져와요. 일주일에 한 번 숫자만 적어두시면 변화를 보여드려요.']].map(q=>`<details class="rv"><summary>${q[0]}</summary><p class="small muted" style="line-height:1.8;margin:14px 0 0">${q[1]}</p></details>`).join('')}
+      ${[['글이 마음대로 올라가나요?','아니요. 사장님이 ‘올리기’를 누른 글만 올라가요. 그 전엔 언제든 고치거나 지울 수 있어요.'],['네이버 블로그는 어떻게 올라가나요?','글 확인 화면에서 공개 발행을 누르면 서버가 제목·본문·사진을 입력하고 발행해요. 휴대폰에서도 이용할 수 있으며, 로그인·추가 인증은 같은 페이지에서 직접 완료해 주세요.'],['비밀번호를 맡겨야 하나요?','채널 연결에 적은 아이디와 비밀번호는 암호화해서 저장해요. 비밀번호는 저장한 뒤 화면에 다시 보여주지 않고, 나중에 그 채널에 글을 올릴 때만 써요.'],['자료를 많이 올리면 비용이 늘어나나요?','올릴 때 한 번만 짧게 정리해 두고, 글을 쓸 땐 관련 자료 몇 개만 골라 쓰기 때문에 매번 다 읽지 않아요.'],['플레이스 통계도 볼 수 있나요?','네이버가 외부에 통계를 열어주지 않아 자동으로는 못 가져와요. 일주일에 한 번 숫자만 적어두시면 변화를 보여드려요.']].map(q=>`<details class="rv"><summary>${q[0]}</summary><p class="small muted" style="line-height:1.8;margin:14px 0 0">${q[1]}</p></details>`).join('')}
     </div>
   </div></section>
 
