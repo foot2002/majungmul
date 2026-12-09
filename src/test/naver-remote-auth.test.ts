@@ -19,12 +19,12 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-async function setup() {
+async function setup(label = "네이버") {
   const client = {
     screen: vi.fn().mockResolvedValue(frame),
     input: vi.fn().mockResolvedValue({ ok: true, confirmationClick: true }),
   };
-  view = new NaverRemoteAuth(client as unknown as NaverClient, "job-1");
+  view = new NaverRemoteAuth(client as unknown as NaverClient, "job-1", label);
   document.body.append(view.element);
   await vi.advanceTimersByTimeAsync(0);
   const image = view.element.querySelector("img")!;
@@ -90,7 +90,7 @@ it("shows a busy cover until the clicked screen is refreshed and never queues ex
   expect(cover.hidden).toBe(true);
   expect(client.input).toHaveBeenCalledTimes(1);
   expect(view.element.querySelector("[data-auth-notice]")?.textContent).toContain(
-    "선택 표시와 안내",
+    "클릭 여부는 확인하지 못했어요",
   );
   fireEvent.click(image, { clientX: 180, clientY: 270 });
   await vi.advanceTimersByTimeAsync(0);
@@ -255,6 +255,21 @@ it.each([null, undefined])(
     expect(client.input).toHaveBeenCalledTimes(1);
   },
 );
+
+it.each([
+  [{ clickObserved: true, target: "button" }, "버튼이 클릭을 받았어요"],
+  [{ clickObserved: false, target: "button" }, "클릭 반응을 확인하지 못했어요"],
+  [{ clickObserved: false, targetDisabled: true }, "비활성 상태예요"],
+  [{ clickObserved: null }, "클릭 여부는 확인하지 못했어요"],
+])("reports observed screenshot click state without claiming authentication or retrying (%j)", async (outcome, message) => {
+  const { client } = await setup("인스타그램");
+  client.input.mockResolvedValueOnce({ ok: true, ...outcome });
+  const image = view.element.querySelector("img")!;
+  fireEvent.click(image, { clientX: 100, clientY: 100 });
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(view.element.querySelector("[data-auth-result]")!.textContent).toContain(message);
+  expect(client.input).toHaveBeenCalledTimes(1);
+});
 
 it("does not resend acknowledged text or retry an uncertain confirmation", async () => {
   const { client, field } = await setup();

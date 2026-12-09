@@ -71,7 +71,10 @@ test("authentication diagnostics retain action outcomes without input, images, o
   const privateValue = "private-fixture-input";
   const browser = { input: async (_job, body) => {
     if (body.type === privateValue) throw new UserError(privateValue, 409);
-    return { ok: true, ...(body.type === "confirm" ? {
+    return { ok: true, ...(body.type === "click" ? {
+      target: "button", targetDisabled: true, clickObserved: false,
+      text: privateValue, url: privateValue,
+    } : {}), ...(body.type === "confirm" ? {
       confirmationClick: true,
       pointerEvents: [
         { type: "click", target: "confirm", trusted: true, text: privateValue },
@@ -83,7 +86,7 @@ test("authentication diagnostics retain action outcomes without input, images, o
   await connector.init();
   connector.jobs.set("trace-job", { id: "trace-job", owner: session.owner, status: "needs_auth" });
   const base = await listen(t, remoteHandler(connector, browser, secret, line => logs.push(JSON.parse(line))));
-  for (const type of ["text", "confirm", privateValue]) {
+  for (const type of ["text", "confirm", privateValue, "click"]) {
     const response = await fetch(`${base}/naver/jobs/trace-job/input`, {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, "X-SNS-Owner": session.owner, "X-SNS-Member": "0", "Content-Type": "application/json" },
@@ -92,12 +95,15 @@ test("authentication diagnostics retain action outcomes without input, images, o
     assert.equal(response.status, type === privateValue ? 409 : 200);
   }
   assert.deepEqual(logs.map(({ action, phase }) => [action, phase]), [
-    ["text", "received"], ["text", "completed"], ["confirm", "received"], ["confirm", "completed"], ["unknown", "received"], ["unknown", "failed"],
+    ["text", "received"], ["text", "completed"], ["confirm", "received"], ["confirm", "completed"], ["unknown", "received"], ["unknown", "failed"], ["click", "received"], ["click", "completed"],
   ]);
   assert.equal(logs[1].inputApplied, true);
   assert.equal(logs[3].confirmationClick, true);
   assert.deepEqual(logs[3].pointerEvents, [{ type: "click", target: "confirm", trusted: true }]);
   assert.equal(logs[5].status, 409);
+  assert.equal(logs[7].target, "button");
+  assert.equal(logs[7].targetDisabled, true);
+  assert.equal(logs[7].clickObserved, false);
   assert.equal(JSON.stringify(logs).includes(privateValue), false);
   assert.equal(JSON.stringify(logs).includes("private-fixture-image"), false);
   assert.equal(JSON.stringify(logs).includes(secret), false);

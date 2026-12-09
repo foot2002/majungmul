@@ -22,7 +22,9 @@ export type NaverAuthScreen = { id: string; image: string; width: number; height
 export type NaverAuthInputResult = {
   ok: boolean;
   confirmationClick?: boolean | null;
-  target?: "confirm" | "input" | "other";
+  target?: "confirm" | "button" | "input" | "other";
+  clickObserved?: boolean | null;
+  targetDisabled?: boolean;
 };
 export type NaverAuthInput =
   | { type: "confirm" }
