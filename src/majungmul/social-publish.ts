@@ -53,6 +53,7 @@ export class SocialPanel {
   private target = "";
   private remember = true;
   private publicAccount = false;
+  private publicConfirmationMissing = false;
   private madeForKids = "";
   private alteredContent = "";
   private mediaMode: "photos" | "generated" | "file";
@@ -164,13 +165,21 @@ export class SocialPanel {
       ${this.mediaMode === "generated" ? `<p class="small ${completedShorts() ? "muted" : ""}">${completedShorts() ? "완성된 15초 영상을 게시할 때 자동으로 가져와요." : "먼저 쇼츠 탭에서 15초 영상을 완성해 주세요. 또는 다른 영상 파일을 선택해 주세요."}</p>` : ""}
       </details>
       ${p === "youtube" ? `<div class="naver-login-fields"><label class="stack small">아동용 콘텐츠인가요?<select class="inp" name="social-kids" ${disabled}><option value="">선택해 주세요</option><option value="false" ${this.madeForKids === "false" ? "selected" : ""}>아니요</option><option value="true" ${this.madeForKids === "true" ? "selected" : ""}>예</option></select></label><label class="stack small">사실적으로 보이는 AI 생성·변경 콘텐츠인가요?<select class="inp" name="social-altered" ${disabled}><option value="">선택해 주세요</option><option value="true" ${this.alteredContent === "true" ? "selected" : ""}>예</option><option value="false" ${this.alteredContent === "false" ? "selected" : ""}>아니요</option></select></label></div>` : ""}
-      ${p === "instagram" || p === "threads" ? `<label class="row small"><input type="checkbox" name="social-public" ${this.publicAccount ? "checked" : ""} ${disabled}> 게시할 SNS 계정을 공개 계정으로 설정했어요</label>` : ""}
       <p class="xs muted">본문 ${[...draft.text.trim()].length}/${LIMITS[p]}자${p === "youtube" ? ` · 제목: ${esc(draft.title)}` : ""}</p>
       ${this.info?.capacity?.busy && !this.busy ? '<p class="small" role="status">서버가 다른 SNS 게시를 처리하고 있어요. 완료되면 게시 버튼이 활성화돼요.</p>' : ""}
       ${this.loading ? '<p role="status">서버 SNS 연결을 확인하고 있어요…</p>' : ""}
       ${this.error ? `<div class="banner warn" role="alert">${esc(this.error)}</div><button type="button" class="btn sm" data-social="check">연결·게시 상태 다시 확인</button>` : ""}
       ${this.job ? `<div data-social-status class="banner ${this.job.status === "done" ? "good" : "info"}" role="status">${esc(this.job.message)}</div>${this.job.url ? `<a class="btn primary" href="${esc(this.job.url)}" target="_blank" rel="noopener noreferrer">게시된 콘텐츠 보기</a>` : ""}` : ""}
       <div data-social-auth></div>
+      ${
+        p === "instagram" || p === "threads"
+          ? `<div class="social-public-confirmation ${this.publicConfirmationMissing ? "banner warn" : ""}">
+        <label class="small"><input type="checkbox" name="social-public" aria-describedby="social-public-help-${p}${this.publicConfirmationMissing ? ` social-public-error-${p}` : ""}" ${this.publicConfirmationMissing ? 'aria-invalid="true"' : ""} ${this.publicAccount ? "checked" : ""} ${disabled}> 게시할 계정이 공개 계정입니다</label>
+        <p class="xs muted" id="social-public-help-${p}">이미 공개 계정이면 체크만 해 주세요. 계정 설정을 다시 바꿀 필요는 없어요.</p>
+        ${this.publicConfirmationMissing ? `<p class="small" id="social-public-error-${p}" role="alert">위의 ‘게시할 계정이 공개 계정입니다’에 체크해 주세요.</p>` : ""}
+      </div>`
+          : ""
+      }
       ${!locked ? `<button type="button" class="btn primary lg block" data-social="publish" ${this.loading || this.info?.capacity?.busy ? "disabled" : ""}>${LABELS[p]}에 공개 게시</button>` : ""}
       ${this.job?.status === "needs_attention" ? '<button type="button" class="btn primary" data-social="retry">다시 확인하고 게시</button>' : ""}
       ${this.busy && this.job && this.job.status !== "publishing" ? '<button type="button" class="btn" data-social="cancel">게시 취소</button>' : ""}
@@ -202,6 +211,11 @@ export class SocialPanel {
     });
     bind("social-public", (el) => {
       this.publicAccount = el.checked;
+      if (this.publicConfirmationMissing && el.checked) {
+        this.publicConfirmationMissing = false;
+        this.draw();
+        this.host?.querySelector<HTMLInputElement>('[name="social-public"]')?.focus();
+      }
     });
     bind("social-kids", (el) => {
       this.madeForKids = el.value;
@@ -258,6 +272,7 @@ export class SocialPanel {
     if (this.busy || this.receipt) return;
     this.sending = true;
     this.error = "";
+    this.publicConfirmationMissing = false;
     this.draw();
     let sent = false,
       mediaId: string | undefined;
@@ -266,8 +281,10 @@ export class SocialPanel {
       if (!this.target.trim()) throw new Error("게시할 계정·페이지·채널을 입력해 주세요.");
       if (!draft.text.trim() || [...draft.text.trim()].length > LIMITS[this.platform])
         throw new Error(`본문을 1~${LIMITS[this.platform]}자로 조정해 주세요.`);
-      if (["instagram", "threads"].includes(this.platform) && !this.publicAccount)
-        throw new Error("SNS 계정의 공개 설정을 확인해 주세요.");
+      if (["instagram", "threads"].includes(this.platform) && !this.publicAccount) {
+        this.publicConfirmationMissing = true;
+        return;
+      }
       if (this.platform === "youtube" && (!this.madeForKids || !this.alteredContent))
         throw new Error("아동용 여부와 AI 생성·변경 콘텐츠 여부를 선택해 주세요.");
       const blob =
@@ -332,6 +349,8 @@ export class SocialPanel {
     } finally {
       this.sending = false;
       this.draw();
+      if (this.publicConfirmationMissing)
+        this.host?.querySelector<HTMLInputElement>('[name="social-public"]')?.focus();
       this.schedule();
     }
   }

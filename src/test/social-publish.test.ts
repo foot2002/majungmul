@@ -99,6 +99,38 @@ it("Instagram member reuses stored target without transferring passwords", async
   expect(client.publish.mock.calls[0]![0]).toMatchObject({ target: "shop", remember: true });
   expect(client.publish.mock.calls[0]![0]).not.toHaveProperty("credentials");
 });
+it.each(["instagram", "threads"] as const)(
+  "%s points to the missing on-page confirmation without claiming the account is private",
+  async (platform) => {
+    const client = await mount(platform);
+    fireEvent.input(field("target"), { target: { value: "@public.shop" } });
+    click("publish");
+    await waitFor(() => expect(document.activeElement).toBe(field("public")));
+    expect(field("public").getAttribute("aria-invalid")).toBe("true");
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+      "‘게시할 계정이 공개 계정입니다’에 체크해 주세요",
+    );
+    expect(document.body.textContent).toContain("계정 설정을 다시 바꿀 필요는 없어요");
+    expect(document.querySelector('[data-social="check"]')).toBeNull();
+    expect(client.status).toHaveBeenCalledTimes(1);
+    expect(client.publish).not.toHaveBeenCalled();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(`mj-social-receipt:guest:${platform}`)).toBeNull();
+
+    fireEvent.click(field("public"));
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(field("public").hasAttribute("aria-invalid")).toBe(false);
+    expect(document.activeElement).toBe(field("public"));
+    click("publish");
+    await waitFor(() => expect(client.publish).toHaveBeenCalledTimes(1));
+    expect(client.publish.mock.calls[0]![0]).toMatchObject({
+      ...draft,
+      target: "@public.shop",
+      publicAccount: true,
+      visibility: "public",
+    });
+  },
+);
 it("uncertain request cannot be sent again after a lost response or remount", async () => {
   const client = await mount("threads", {
     publish: vi.fn().mockRejectedValue(new ConnectorError("network")),
@@ -134,14 +166,12 @@ it("keeps the mobile login input mounted and focused through status polling and 
     isRemote: true,
     status: vi.fn().mockResolvedValue({ saved: false, jobs: [job] }),
     job: vi.fn().mockResolvedValue(job),
-    screen: vi
-      .fn()
-      .mockResolvedValue({
-        id: "frame",
-        image: "data:image/jpeg;base64,fixture",
-        width: 560,
-        height: 900,
-      }),
+    screen: vi.fn().mockResolvedValue({
+      id: "frame",
+      image: "data:image/jpeg;base64,fixture",
+      width: 560,
+      height: 900,
+    }),
   };
   panel = new SocialPanel(
     { platform: "instagram", account: "guest", flow: {}, getDraft: () => draft },
