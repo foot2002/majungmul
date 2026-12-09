@@ -40,7 +40,7 @@ test("headless is the default; visible comparison is explicit and logical mode c
     await browser.changeMode(context, true);
     assert.deepEqual(starts, [{ headless: !visibleAuthComparison }]);
     assert.equal(context.driver, actual);
-    assert.deepEqual(sizes.map(rect => rect.width), [560, 1280]);
+    assert.deepEqual(sizes.map(rect => rect.width), [960, 1280]);
   }
 });
 
