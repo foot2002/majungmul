@@ -101,6 +101,15 @@ export const withRemoteControls = (Base) => class extends Base {
       format: "jpeg",
       quality: 70,
       captureBeyondViewport: false,
+      // The default screenshot includes scrollbar pixels, but clientWidth /
+      // clientHeight exclude them. Crop to the same CSS viewport used for taps.
+      clip: {
+        x: viewport.pageX,
+        y: viewport.pageY,
+        width: viewport.clientWidth,
+        height: viewport.clientHeight,
+        scale: 1,
+      },
     });
     const frame = { id: randomUUID(), width: viewport.clientWidth, height: viewport.clientHeight };
     // Only the current frame stays in memory. Never save screenshots or authentication input.

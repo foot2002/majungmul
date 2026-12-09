@@ -60,6 +60,46 @@ it("does not lose a mobile tap while a slow screenshot refresh is in flight", as
     y: 450,
   });
 });
+it("shows a busy cover until the clicked screen is refreshed and never queues extra taps", async () => {
+  const { client, image } = await setup();
+  let acknowledge!: () => void;
+  let refresh!: (value: typeof frame) => void;
+  client.input.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        acknowledge = resolve;
+      }),
+  );
+  client.screen.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        refresh = resolve;
+      }),
+  );
+  const cover = view.element.querySelector<HTMLElement>("[data-auth-busy]")!;
+  fireEvent.click(image, { clientX: 150, clientY: 245 });
+  expect(cover.hidden).toBe(false);
+  expect(cover.textContent).toContain("새 화면이 나오면");
+  fireEvent.click(image, { clientX: 180, clientY: 270 });
+  expect(client.input).toHaveBeenCalledTimes(1);
+  acknowledge();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(cover.hidden).toBe(false);
+  refresh({ ...frame, id: "frame-after-click" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(cover.hidden).toBe(true);
+  expect(client.input).toHaveBeenCalledTimes(1);
+  expect(view.element.querySelector("[data-auth-notice]")?.textContent).toContain(
+    "선택 표시와 안내",
+  );
+  fireEvent.click(image, { clientX: 180, clientY: 270 });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.input).toHaveBeenLastCalledWith("job-1", "frame-after-click", {
+    type: "click",
+    x: 340,
+    y: 500,
+  });
+});
 it("keeps manually entered authentication text when the server rejects input", async () => {
   const { client, field, form } = await setup();
   client.input.mockRejectedValueOnce(new Error("먼저 네이버 입력칸을 선택해 주세요."));
@@ -281,7 +321,7 @@ it("social login masks temporary input and sends each field without an automatic
   await vi.advanceTimersByTimeAsync(0);
   const field = view.element.querySelector<HTMLInputElement>("input")!;
   expect(field.type).toBe("password");
-  expect(view.element.querySelector<HTMLButtonElement>("[data-confirm]")!.hidden).toBe(true);
+  expect(view.element.querySelector("[data-confirm]")).toBeNull();
   field.value = "private-fixture-password";
   fireEvent.submit(view.element.querySelector("form")!);
   await vi.advanceTimersByTimeAsync(0);
