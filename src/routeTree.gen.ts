@@ -10,6 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
+import { Route as ApiAdminRouteImport } from './routes/api/admin'
 import { Route as ApiIndustriesRouteImport } from './routes/api/industries'
 import { Route as ApiAuthAccountRouteImport } from './routes/api/auth.account'
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth.login'
@@ -29,6 +31,16 @@ import { Route as ApiSnsNaverRouteImport } from './routes/api/sns.naver'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminRoute = ApiAdminRouteImport.update({
+  id: '/api/admin',
+  path: '/api/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiIndustriesRoute = ApiIndustriesRouteImport.update({
@@ -109,6 +121,8 @@ const ApiSnsNaverRoute = ApiSnsNaverRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/api/admin': typeof ApiAdminRoute
   '/api/industries': typeof ApiIndustriesRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -127,6 +141,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/api/admin': typeof ApiAdminRoute
   '/api/industries': typeof ApiIndustriesRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -146,6 +162,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/api/admin': typeof ApiAdminRoute
   '/api/industries': typeof ApiIndustriesRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -166,6 +184,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
+    | '/api/admin'
     | '/api/industries'
     | '/api/auth/account'
     | '/api/auth/login'
@@ -184,6 +204,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/admin'
+    | '/api/admin'
     | '/api/industries'
     | '/api/auth/account'
     | '/api/auth/login'
@@ -202,6 +224,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/admin'
+    | '/api/admin'
     | '/api/industries'
     | '/api/auth/account'
     | '/api/auth/login'
@@ -221,6 +245,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRoute
+  ApiAdminRoute: typeof ApiAdminRoute
   ApiIndustriesRoute: typeof ApiIndustriesRoute
   ApiAuthAccountRoute: typeof ApiAuthAccountRoute
   ApiAuthLoginRoute: typeof ApiAuthLoginRoute
@@ -245,6 +271,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin': {
+      id: '/api/admin'
+      path: '/api/admin'
+      fullPath: '/api/admin'
+      preLoaderRoute: typeof ApiAdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/industries': {
@@ -357,6 +397,8 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRoute,
+  ApiAdminRoute: ApiAdminRoute,
   ApiIndustriesRoute: ApiIndustriesRoute,
   ApiAuthAccountRoute: ApiAuthAccountRoute,
   ApiAuthLoginRoute: ApiAuthLoginRoute,

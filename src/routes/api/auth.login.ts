@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createSession, json, sessionCookieValue, verifyPassword } from "@/server/auth";
 import { getDb, hasDatabaseUrl } from "@/server/db";
+import { isQuotaAdmin } from "@/server/post-quota";
 
 function validEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -38,7 +39,7 @@ export const Route = createFileRoute("/api/auth/login")({
           }
           const { token } = await createSession(String(user["id"]));
           return json(
-            { ok: true, user: { email: user["email"], name: user["name"] || "" } },
+            { ok: true, admin: isQuotaAdmin(email), user: { email: user["email"], name: user["name"] || "" } },
             { headers: { "set-cookie": sessionCookieValue(token) } },
           );
         } catch (error) {

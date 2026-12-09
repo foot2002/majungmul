@@ -22,11 +22,10 @@ const config = defineConfig({
 export default (env: ConfigEnv) => {
   if (env.command === "serve") {
     // .env is reserved for production; custom .env_dev is server-only.
+    // These values are copied when the dev server starts, so restart after editing .env_dev.
     const local = developmentEnvironment(process.cwd());
     for (const [key, value] of Object.entries(local)) {
-      if (process.env[key] === undefined) {
-        process.env[key] = value;
-      }
+      process.env[key] = value;
     }
   }
   return config(env);

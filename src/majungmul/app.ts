@@ -160,7 +160,7 @@ function exampleState(){
 let S=exampleMode?exampleState():baseState();
 let M={};                 // 자료: id -> material
 let UI={view:'home',flow:null,filter:'전체',modal:null,qDraft:'',qAsk:null,storeEdit:null,inboxOpen:false,authErr:''};
-let AUTH={user:null}; // {email,name} | null — 로컬 시연용 (추후 Supabase Auth로 교체)
+let AUTH={user:null,admin:false}; // {email,name} | null — 로컬 시연용 (추후 Supabase Auth로 교체)
 let QUOTA=null; // 회원사용 {status,period,createLimit,editLimit,created,remaining,edits}
 let FREE_QUOTA=null; // 무료사용 {limit,used,remaining}
 let cap={db:null,uid:null,sample:null,dict:null};
@@ -383,8 +383,8 @@ async function probeRdsAuth(){
     const {data}=await apiFetch('/api/auth/me');
     if(gen!==authGen) return USE_RDS;
     if(data&&data.db){USE_RDS=true; if(DB_STATUS!=='ok') DB_STATUS='ok';}
-    if(data&&data.ok&&data.user){AUTH.user={email:data.user.email,name:data.user.name||''};try{localStorage.setItem(SESSION_KEY,JSON.stringify(AUTH.user));}catch(_){}}
-    else if(data&&data.db&&!data.user){saveSession(null);}
+    if(data&&data.ok&&data.user){AUTH.user={email:data.user.email,name:data.user.name||''};AUTH.admin=!!data.admin;try{localStorage.setItem(SESSION_KEY,JSON.stringify(AUTH.user));}catch(_){}}
+    else if(data&&data.db&&!data.user){AUTH.admin=false;saveSession(null);}
   }catch(_){}
   return USE_RDS;
 }
@@ -412,8 +412,9 @@ function editCountOf(p){
 }
 function createLimitMessage(){
   if(!(USE_RDS&&AUTH.user)||!QUOTA) return null;
-  if(QUOTA.status!=='active') return '새 글 권한이 꺼져 있어요. 관리자에게 문의해 주세요.';
-  if((QUOTA.remaining??0)<=0){
+  const serviceRoom=(QUOTA.serviceGrants||[]).some(g=>g.status==='active'&&g.remaining>0);
+  if(QUOTA.status!=='active'&&!serviceRoom) return '새 글 권한이 꺼져 있어요. 관리자에게 문의해 주세요.';
+  if((QUOTA.remaining??0)<=0&&!serviceRoom){
     const label=PERIOD_LABEL[QUOTA.period]||'이 기간';
     return `${label}에는 새 글을 ${QUOTA.createLimit}건까지 만들 수 있어요.`;
   }
@@ -421,8 +422,13 @@ function createLimitMessage(){
 }
 function editLimitMessage(p){
   if(!(USE_RDS&&AUTH.user)||!QUOTA||!p||p.example) return null;
-  if(QUOTA.status!=='active') return '새 글 권한이 꺼져 있어 수정할 수 없어요.';
-  if(editCountOf(p)>=QUOTA.editLimit) return `이 글은 ${QUOTA.editLimit}번까지 수정할 수 있어요.`;
+  const cap=QUOTA.editCaps&&typeof QUOTA.editCaps[p.id]==='number'?QUOTA.editCaps[p.id]:null;
+  if(cap==null){
+    if(QUOTA.status!=='active') return '새 글 권한이 꺼져 있어 수정할 수 없어요.';
+    if(editCountOf(p)>=QUOTA.editLimit) return `이 글은 ${QUOTA.editLimit}번까지 수정할 수 있어요.`;
+    return null;
+  }
+  if(editCountOf(p)>=cap) return `이 글은 ${cap}번까지 수정할 수 있어요.`;
   return null;
 }
 function freeCreateLimitMessage(){
@@ -439,8 +445,9 @@ function quotaLine(){
   if(freeMode&&FREE_QUOTA) return `<p class="xs muted">무료 사용 글 만들기 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회</p>`;
   if(!(USE_RDS&&AUTH.user)||!QUOTA) return '';
   const label=PERIOD_LABEL[QUOTA.period]||'이 기간';
-  const off=QUOTA.status!=='active'?' 권한이 꺼져 있어요.':'';
-  return `<p class="xs muted">${label} 새 글 ${QUOTA.created}/${QUOTA.createLimit}건 · 만든 글은 ${QUOTA.editLimit}번까지 고칠 수 있어요.${off}</p>`;
+  const off=QUOTA.status!=='active'?' 기본 권한이 꺼져 있어요.':'';
+  const extra=(QUOTA.serviceGrants||[]).filter(g=>g.status==='active').map(g=>`${esc(g.serviceName)} ${g.created}/${g.createLimit}`).join(' · ');
+  return `<p class="xs muted">${label} 새 글 ${QUOTA.created}/${QUOTA.createLimit}건 · 만든 글은 ${QUOTA.editLimit}번까지 고칠 수 있어요.${off}${extra?` · ${extra}`:''}</p>`;
 }
 function dbStatusLabel(){
   if(DB_STATUS==='ok'||USE_RDS) return '';
@@ -887,7 +894,7 @@ function renderNav(){
   const item=n=>`<button class="nav-btn" data-act="nav" data-v="${n.id}" ${UI.view===n.id?'aria-current="page"':''}>${ic(n.icon)}${n.label}${badge(n.id)?`<span class="badge">${badge(n.id)}</span>`:''}</button>`;
   const by=id=>NAV.find(n=>n.id===id);
   const authBlock=guestMode?'':AUTH.user
-    ?`<div class="nav-auth"><div class="acct">${ic('user',18)}<div class="acct-main"><div class="acct-name"><b class="small">${esc(AUTH.user.name||'사장님')}</b><button class="icon-btn" data-act="nav" data-v="account" aria-label="가입 정보 수정" ${UI.view==='account'?'aria-current="page"':''}>${ic('settings',16)}</button></div><span class="xs muted">${esc(AUTH.user.email)}</span></div></div><button class="btn sm ghost block" data-act="logout">로그아웃</button></div>`
+    ?`<div class="nav-auth"><div class="acct">${ic('user',18)}<div class="acct-main"><div class="acct-name"><b class="small">${esc(AUTH.user.name||'사장님')}</b><button class="icon-btn" data-act="nav" data-v="account" aria-label="가입 정보 수정" ${UI.view==='account'?'aria-current="page"':''}>${ic('settings',16)}</button></div><span class="xs muted">${esc(AUTH.user.email)}</span></div></div>${AUTH.admin?'<a class="btn sm ghost block" href="/admin">관리자</a>':''}<button class="btn sm ghost block" data-act="logout">로그아웃</button></div>`
     :`<div class="nav-auth"><button class="btn sm dark block" data-act="nav" data-v="login">${ic('user',14)}로그인</button><button class="btn sm ghost block" data-act="nav" data-v="signup">회원가입</button></div>`;
   $('#sideNav').innerHTML=`${guestMode?'':''}<button class="nav-btn new" data-act="nav" data-v="create" ${UI.view==='create'?'aria-current="page"':''}>${ic('plus')}새 글 만들기</button>${guestMode?item(by('library')):`${item(by('home'))}<div class="nav-group">${['status','store','library'].map(id=>item(by(id))).join('')}</div>${authBlock}`}`;
   const bottomIds=guestMode?['create','library']:BNAV;
@@ -2255,6 +2262,7 @@ document.addEventListener('click',async e=>{
         authGen++;
         USE_RDS=true;
         saveSession({email:data.user.email,name:data.user.name||''});
+        AUTH.admin=!!data.admin;
         if(freeMode||exampleMode){window.location.assign('/');break;}
         toast(`${data.user.name||'사장님'}, 환영해요`);
         await afterAuth(); break;
@@ -2311,7 +2319,7 @@ document.addEventListener('click',async e=>{
     case 'logout': {
       authGen++;
       USE_RDS=false; QUOTA=null; UI.channelCreds={};
-      saveSession(null); UI.view='landing'; UI.landingByUser=true;
+      AUTH.admin=false; saveSession(null); UI.view='landing'; UI.landingByUser=true;
       toast('로그아웃했어요'); render(); window.scrollTo(0,0);
       try{await apiFetch('/api/auth/logout',{method:'POST',body:'{}'});}catch(_){}
       break;

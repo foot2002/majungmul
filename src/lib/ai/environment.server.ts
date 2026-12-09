@@ -23,6 +23,7 @@ export function developmentEnvironment(directory: string): Record<string, string
           "SESSION_COOKIE_NAME",
           "SESSION_SECRET",
           "CHANNEL_CREDENTIAL_KEY",
+          "ADMIN_EMAILS",
           "APP_ENV",
         ].includes(key),
     ),

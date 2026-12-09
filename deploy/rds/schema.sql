@@ -71,6 +71,49 @@ CREATE TABLE IF NOT EXISTS member_post_ledger (
 CREATE INDEX IF NOT EXISTS member_post_ledger_created_idx
   ON member_post_ledger (user_id, created_at);
 
+ALTER TABLE member_post_ledger ADD COLUMN IF NOT EXISTS grant_source TEXT NOT NULL DEFAULT 'base';
+ALTER TABLE member_post_ledger ADD COLUMN IF NOT EXISTS service_grant_id UUID;
+
+-- 새 회원이 받는 기본 글 권한. 관리자 사이트 설정에서 바뀐다.
+CREATE TABLE IF NOT EXISTS site_member_defaults (
+  id           INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  period       TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day', 'week', 'month', 'year')),
+  create_limit INTEGER NOT NULL DEFAULT 1 CHECK (create_limit >= 0),
+  edit_limit   INTEGER NOT NULL DEFAULT 3 CHECK (edit_limit >= 0),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO site_member_defaults (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+-- 판매할 서비스. 권한은 서비스마다 따로 둔다.
+CREATE TABLE IF NOT EXISTS services (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name         TEXT NOT NULL,
+  description  TEXT NOT NULL DEFAULT '',
+  status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  period       TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day', 'week', 'month', 'year')),
+  create_limit INTEGER NOT NULL DEFAULT 1 CHECK (create_limit >= 0),
+  edit_limit   INTEGER NOT NULL DEFAULT 3 CHECK (edit_limit >= 0),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 회원이 구매하거나 관리자가 부여한 서비스 권한. 기본 회원 권한과 따로 센다.
+CREATE TABLE IF NOT EXISTS member_service_grants (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  service_id   UUID NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+  status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  period       TEXT NOT NULL CHECK (period IN ('day', 'week', 'month', 'year')),
+  create_limit INTEGER NOT NULL CHECK (create_limit >= 0),
+  edit_limit   INTEGER NOT NULL CHECK (edit_limit >= 0),
+  granted_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, service_id)
+);
+
+CREATE INDEX IF NOT EXISTS member_service_grants_user_idx ON member_service_grants (user_id);
+
 -- 업종 사용 여부. status: active(화면에 표시) | inactive(숨김).
 -- 화면 문구는 앱에 있고, 여기 상태값만 바꿔 노출을 고릅니다.
 CREATE TABLE IF NOT EXISTS industries (
@@ -112,5 +155,8 @@ BEGIN
     GRANT SELECT, UPDATE ON free_use_policy TO majungmul_dev;
     GRANT SELECT, INSERT, UPDATE ON free_use_ledger TO majungmul_dev;
     GRANT SELECT, INSERT, UPDATE, DELETE ON channel_credentials TO majungmul_dev;
+    GRANT SELECT, UPDATE ON site_member_defaults TO majungmul_dev;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON services TO majungmul_dev;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON member_service_grants TO majungmul_dev;
   END IF;
 END $$;
