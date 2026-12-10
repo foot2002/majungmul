@@ -19,7 +19,7 @@ const draft = (title: boolean, description: string) =>
 // Use the common OpenAI/Claude JSON Schema subset. Length and photo-index
 // completeness are still checked by the original Zod contract after decoding.
 export function promotionOutputSchema(input: GenerateInput): JsonSchema | undefined {
-  if (input.task !== "photoPromotion" && input.task !== "drafts") return undefined;
+  if (!["photoPromotion", "photoPreparation", "drafts"].includes(input.task)) return undefined;
   const drafts = object({
     blog: draft(true, "600~900자, 사실이 부족하면 더 짧게, 최대 1100자."),
     insta: draft(false, "250자 이내."),
@@ -29,7 +29,7 @@ export function promotionOutputSchema(input: GenerateInput): JsonSchema | undefi
     daangn: draft(true, "300자 이내."),
   });
   if (input.task === "drafts") return drafts;
-  return object({
+  const photoOutput = object({
     topic: string("홍보 주제, 비어 있지 않은 한국어 30자 이내"),
     photos: {
       type: "array",
@@ -49,5 +49,22 @@ export function promotionOutputSchema(input: GenerateInput): JsonSchema | undefi
       }),
     },
     drafts,
+  });
+  if (input.task !== "photoPreparation") return photoOutput;
+  const choices = (description: string) => ({ type: "array", items: string(description) });
+  return object({
+    topic: string("사진에 맞는 홍보 주제 30자 이내"),
+    topics: choices("사진에 근거한 서로 다른 주제, 30자 이내. 총 3~5개"),
+    description: string(
+      "사진에서 관찰한 사실과 제공된 가게 정보만 사용한 2~3문장 설명 초안, 300자 이내",
+    ),
+    audiences: choices("관심을 가질 추천 대상. 20자 이내, 3~5개"),
+    reasons: choices(
+      "확인된 사실에 맞는 홍보 방향. 20자 이내, 3~5개. 확인되지 않은 할인·기간·인기 금지",
+    ),
+    questions: choices(
+      "사진만으로 알 수 없어 사장님에게 확인할 짧은 질문, 정확히 2개, 각 80자 이내",
+    ),
+    photos: (photoOutput["properties"] as Record<string, JsonSchema>)["photos"]!,
   });
 }

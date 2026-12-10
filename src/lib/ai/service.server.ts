@@ -5,6 +5,7 @@ import {
   PROVIDER_LABELS,
   outputSchemas,
   photoPromotionSchema,
+  photoPreparationSchema,
   providerSchema,
   type AiResult,
   type AiStatus,
@@ -165,8 +166,10 @@ function decodeOutput(
         .slice(0, 12)
         .map((issue) => ({ path: issue.path.join("."), code: issue.code })),
     };
-  if (input.task === "photoPromotion") {
-    const photos = photoPromotionSchema.parse(validated.data).photos;
+  if (input.task === "photoPromotion" || input.task === "photoPreparation") {
+    const photos = (
+      input.task === "photoPromotion" ? photoPromotionSchema : photoPreparationSchema
+    ).parse(validated.data).photos;
     if (
       photos.length !== input.images.length ||
       new Set(photos.map((p) => p.index)).size !== input.images.length ||
@@ -228,7 +231,7 @@ export async function generateJson(
   const timeout = setTimeout(() => controller.abort(), 60_000);
   const started = Date.now();
   const requestId = randomUUID();
-  const repairableTask = input.task === "photoPromotion" || input.task === "drafts";
+  const repairableTask = ["photoPromotion", "photoPreparation", "drafts"].includes(input.task);
   try {
     const apiKey = env[`${input.provider.toUpperCase()}_API_KEY`]!.trim();
     const headers: Record<string, string> = {
@@ -303,7 +306,7 @@ export async function generateJson(
       if (controller.signal.aborted) return failure("timeout");
       if (!repairableTask || !decoded.retryable || attempt === 2 || Date.now() - started > 40_000)
         return failure("invalid_response");
-      correction = `\n\n직전 응답은 앱의 형식 검사에서 통과하지 못했습니다. 원본 사진과 입력 사실만으로 다시 작성하세요. JSON 스키마의 필수 항목을 모두 포함하고, 모든 본문은 배열이 아닌 비어 있지 않은 문자열로 작성하세요. ${input.task === "photoPromotion" ? `주제 30자, 사진 설명 80자 이내로 간결하게 쓰세요. photos는 첨부 순서의 0부터 ${input.images.length - 1}까지 각 인덱스를 한 번씩 포함하세요.` : "6개 채널 글만 반환하세요."} 검증 항목(데이터): ${JSON.stringify({ stage: decoded.stage, issues: decoded.issues })}`;
+      correction = `\n\n직전 응답은 앱의 형식 검사에서 통과하지 못했습니다. 원본 사진과 입력 사실만으로 다시 작성하세요. JSON 스키마의 필수 항목을 모두 포함하고, 모든 본문은 배열이 아닌 비어 있지 않은 문자열로 작성하세요. ${input.task === "photoPreparation" ? "주제, 주제 목록 3~5개, 설명, 추천 대상, 홍보 이유, 질문 2개, 첨부 사진별 분석을 반환하세요. photos.index는 첨부 순서대로 빠짐없이 중복 없이 포함하세요. 글 본문은 만들지 마세요." : input.task === "photoPromotion" ? `주제 30자, 사진 설명 80자 이내로 간결하게 쓰세요. photos는 첨부 순서의 0부터 ${input.images.length - 1}까지 각 인덱스를 한 번씩 포함하세요.` : "6개 채널 글만 반환하세요."} 검증 항목(데이터): ${JSON.stringify({ stage: decoded.stage, issues: decoded.issues })}`;
     }
     return failure("invalid_response");
   } catch {

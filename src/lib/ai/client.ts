@@ -64,10 +64,8 @@ export function createAiSample(provider: AiProvider) {
       },
     ) {
       const count = options.images?.length ?? 0;
-      if (
-        count > (options.task === "photoPromotion" ? MAX_PROMOTION_PHOTOS : 1) ||
-        (options.task === "photoPromotion" && !count)
-      )
+      const photoTask = ["photoPromotion", "photoPreparation"].includes(options.task);
+      if (count > (photoTask ? MAX_PROMOTION_PHOTOS : 1) || (photoTask && !count))
         throw new AiClientError("invalid_response", "사진 기반 홍보에는 사진을 1~3장 골라주세요.");
       options.signal?.throwIfAborted();
       const images = await Promise.all((options.images ?? []).map(toDataUrl));

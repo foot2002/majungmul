@@ -417,7 +417,7 @@ body.landing main{max-width:none;padding:0;gap:0}
 .prep .inp::placeholder{color:var(--muted);font-weight:500}
 .prep .inp:focus{outline:none;border-color:var(--accent);background:var(--surface);box-shadow:0 0 0 3px var(--accent-soft)}
 .prep-chips{display:flex;flex-wrap:wrap;gap:8px}
-.prep-chip{height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;font-weight:700}
+.prep-chip{min-height:36px;height:auto;max-width:100%;padding:8px 12px;white-space:normal;overflow-wrap:anywhere;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;font-weight:700}
 .prep-chip.selected{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-text)}
 .prep-hint{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:0;color:var(--muted);font-size:13px}
 .prep-link{border:0;background:transparent;color:var(--accent);font-weight:800;cursor:pointer;padding:0}

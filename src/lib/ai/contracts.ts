@@ -28,25 +28,32 @@ const channelDrafts = z.object({
   facebook: draft,
   daangn: draft,
 });
+const photoAnalysisSchema = z.object({
+  index: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_PROMOTION_PHOTOS - 1),
+  summary: z.string().trim().min(1).max(160),
+  kind: z.enum(["메뉴", "공간", "사람", "과정", "이벤트", "후기", "글"]),
+  storePhoto: z.boolean(),
+  faces: z.boolean(),
+  menu: z.array(z.string().max(80)).max(10),
+});
+const analyzedPhotos = z.array(photoAnalysisSchema).min(1).max(MAX_PROMOTION_PHOTOS);
+export const photoPreparationSchema = z.object({
+  topic: z.string().trim().min(1).max(80),
+  topics: z.array(z.string().trim().min(1).max(80)).min(3).max(5),
+  description: z.string().trim().min(1).max(600),
+  audiences: z.array(z.string().trim().min(1).max(40)).min(1).max(5),
+  reasons: z.array(z.string().trim().min(1).max(40)).min(1).max(5),
+  questions: z.array(z.string().trim().min(1).max(120)).length(2),
+  photos: analyzedPhotos,
+});
+export type PhotoPreparation = z.infer<typeof photoPreparationSchema>;
 export const photoPromotionSchema = z.object({
   topic: z.string().trim().min(1).max(80),
-  photos: z
-    .array(
-      z.object({
-        index: z
-          .number()
-          .int()
-          .min(0)
-          .max(MAX_PROMOTION_PHOTOS - 1),
-        summary: z.string().trim().min(1).max(160),
-        kind: z.enum(["메뉴", "공간", "사람", "과정", "이벤트", "후기", "글"]),
-        storePhoto: z.boolean(),
-        faces: z.boolean(),
-        menu: z.array(z.string().max(80)).max(10),
-      }),
-    )
-    .min(1)
-    .max(MAX_PROMOTION_PHOTOS),
+  photos: analyzedPhotos,
   drafts: channelDrafts,
 });
 export type PhotoPromotion = z.infer<typeof photoPromotionSchema>;
@@ -60,6 +67,7 @@ export const outputSchemas = {
   shortsScript: shortsScriptSchema,
   drafts: channelDrafts,
   photoPromotion: photoPromotionSchema,
+  photoPreparation: photoPreparationSchema,
   rewrite: draft,
   topics: z.object({
     topics: z
@@ -109,6 +117,7 @@ export const generateSchema = z
       "shortsScript",
       "drafts",
       "photoPromotion",
+      "photoPreparation",
       "rewrite",
       "topics",
       "selection",
@@ -130,10 +139,8 @@ export const generateSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    if (
-      (value.task === "photoPromotion" && value.images.length < 1) ||
-      (value.task !== "photoPromotion" && value.images.length > 1)
-    ) {
+    const photoTask = ["photoPromotion", "photoPreparation"].includes(value.task);
+    if ((photoTask && value.images.length < 1) || (!photoTask && value.images.length > 1)) {
       ctx.addIssue({
         code: "custom",
         path: ["images"],

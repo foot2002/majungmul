@@ -5,6 +5,7 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { mountNaverPublish } from './naver-publish';
 import { mountSocialPublish } from './social-publish';
 import { createAiSample, getAiConfiguration, resolveAiProvider, saveAiPreference } from '@/lib/ai/client';
+import { buildPhotoPreparationPrompt, applyPreparationText } from '@/lib/ai/photo-preparation';
 import { PROVIDER_LABELS } from '@/lib/ai/contracts';
 import { buildPhotoPromotionPrompt, buildPhotoRevisionPrompt, photoDraftQuality, formatPhotoDrafts, createGenerationGate } from '@/lib/ai/photo-promotion';
 import { buildMenuImportPrompt, menuReviewItems, parseMenuPrice, applyMenuImport } from '@/lib/ai/menu-import';
@@ -173,6 +174,7 @@ let queueRunning=false;
 let aiRefreshPromise=null;
 const generationGate=createGenerationGate();
 const menuGenerationGate=createGenerationGate();
+const preparationGate=createGenerationGate();
 let uploadVersion=0;
 
 const $=s=>document.querySelector(s);
@@ -240,6 +242,7 @@ function serializeFlow(f){
   delete copy.photo; // data URL은 자료함 thumb로 복원
   delete copy.busy;
   delete copy.genMsg;
+  delete copy.preparing;
   return copy;
 }
 function restoreFlow(raw){
@@ -247,7 +250,7 @@ function restoreFlow(raw){
   const f=Object.assign(newFlow(''), raw);
   if(f.stage==='gen') f.stage=f.drafts?'review':'input';
   if(f.stage==='done') return null;
-  f.busy=null; f.genMsg=null;
+  f.busy=null; f.genMsg=null; f.preparing=false;
   if(f.photoMat&&M[f.photoMat]) f.photo=M[f.photoMat].thumb||null;
   else f.photo=null;
   return f;
@@ -1716,28 +1719,81 @@ async function revealUploaded(srcs, ids){
     else await new Promise(resolve=>setTimeout(resolve,50));
   }
 }
+function preparationPhotoKey(f){return selectedPhotoMats(f).map(m=>m.id).join('|');}
+function currentPreparation(f){return f.prepPhotoKey===preparationPhotoKey(f)&&f.prepIndustry===flowIndustry(f)?f.preparation:null;}
+function flowQuestions(f){return f.prepQuestions?.length?f.prepQuestions:photoQuestions(M[f.photoMat]);}
+function cancelPhotoPreparation(){preparationGate.cancel();if(UI.flow)UI.flow.preparing=false;}
+function clearPhotoPreparation(f){
+  if(f.topicAuto&&f.topicFrom==='photo'){f.topic='';f.topicAuto=false;}
+  if(f.note===f.prepAutoNote)f.note='';
+  f.preparation=null;f.prepError='';f.prepAutoNote='';
+  if(!Object.values(f.answers||{}).some(a=>String(a).trim()))f.prepQuestions=[];
+}
+function renderPreparation(){
+  const active=document.activeElement,id=active?.id,start=active?.selectionStart,end=active?.selectionEnd;
+  render();
+  if(id&&['fTopic','fNote','pq0','pq1','fWhyD'].includes(id)){
+    const next=document.getElementById(id);next?.focus();if(next&&start!=null)try{next.setSelectionRange(start,end);}catch(_){}
+  }
+}
+async function preparePhoto(f=UI.flow,force=false){
+  if(!f||exampleMode||UI.view!=='create'||f.stage!=='input')return;
+  const photos=selectedPhotoMats(f);if(!photos.length)return;
+  if(!force&&currentPreparation(f))return;
+  cancelPhotoPreparation();
+  const job=preparationGate.start(),photoKey=preparationPhotoKey(f),industry=flowIndustry(f),state=S,account=AUTH.user?.id;
+  const edits={topic:f.prepEdits?.topic||0,note:f.prepEdits?.note||0};
+  const current=()=>preparationGate.isCurrent(job)&&UI.flow===f&&UI.view==='create'&&f.stage==='input'&&S===state&&AUTH.user?.id===account&&photoKey===preparationPhotoKey(f)&&industry===flowIndustry(f);
+  f.preparing=true;f.prepError='';renderPreparation();
+  try{
+    if(UI.aiLoading)await refreshAi();
+    if(!current())return;
+    if(!cap.sample&&UI.aiStatus)applyAiProvider(resolveAiProvider(UI.aiStatus,null));
+    if(!cap.sample)throw new Error('AI 연결을 확인한 뒤 사진 분석을 다시 눌러주세요. 직접 입력해도 돼요.');
+    const prompt=buildPhotoPreparationPrompt({storeInfo:profileText(),industry:IND[industry]?.label||'',topic:f.topic||'',note:f.note||'',photoCount:photos.length});
+    const images=await Promise.all(photos.map(m=>photoBlob(m.thumb)));
+    if(!current())return;
+    const result=await cap.sample.json(prompt,{task:'photoPreparation',modelTier:'default',images,signal:job.signal});
+    if(!current())return;
+    syncInputs();
+    result.photos.forEach(info=>{
+      const m=photos[info.index];if(!m)return;
+      Object.assign(m,{summary:info.summary,kind:info.kind,storePhoto:info.storePhoto,faces:info.faces,menu:info.menu.filter(n=>S.profile.menu.some(x=>x.name===n)),status:'ready',analysisOwner:null});
+      if(m.faces&&!m.faceApproved){m.excluded=true;addInbox({type:'face',mat:m.id});}
+      saveMat(m);
+    });
+    if(!Object.values(f.answers||{}).some(a=>String(a).trim()))f.prepQuestions=result.questions;
+    f.preparation=result;f.prepPhotoKey=photoKey;f.prepIndustry=industry;
+    applyPreparationText(f,result,edits);
+    persistFlow();
+  }catch(e){if(current())f.prepError=e?.message||'사진 분석을 완료하지 못했어요. 다시 눌러주세요.';}
+  finally{if(preparationGate.isCurrent(job)){f.preparing=false;preparationGate.finish(job);if(UI.flow===f&&UI.view==='create'&&f.stage==='input')renderPreparation();}}
+}
 function createInput(f){
   const shopCard=shopBasicsCard();
-  const ph=f.photo,pm=M[f.photoMat],miss=freeMode?[]:missingInfo(!!shopCard),pending=pm&&pm.status==='pending'&&!pm.analysisOwner;
+  const ph=f.photo,pm=M[f.photoMat],miss=freeMode?[]:missingInfo(!!shopCard),pending=f.preparing||(pm&&pm.status==='pending'&&!pm.analysisOwner);
   const notStore=pm&&pm.storePhoto===false&&!f.photoAck;
   const photoOk=!!(ph&&!notStore);
   const topicOk=!!(f.topic||'').trim();
-  const qs=photoQuestions(pm);f.answers=f.answers||{};
+  const qs=flowQuestions(f);f.answers=f.answers||{};
   const extra=f.mats.filter(id=>id!==f.photoMat).map(id=>M[id]).filter(Boolean);
   const ind=flowIndustry(f);
   const askInd=guestMode||!shopHasIndustry();
   const askShop=!guestMode&&(askInd||!promotionBasicsReady());
   const indInfo=ind?IND[ind]:null;
-  const topics=indInfo?(indInfo.topics||[]).map(t=>t.title):[];
+  const prep=currentPreparation(f);
+  const topics=prep?.topics||(indInfo?(indInfo.topics||[]).map(t=>t.title):[]);
+  const audiences=[...new Set([...(prep?.audiences||(AUD[ind]||[])),...(f.aud||[])])];
+  const reasons=[...new Set([...(prep?.reasons||(WHY[ind]||[])),...(f.why||[])])];
   const moreOpen=!!(UI.prepOpen||(f.answers[0]||'').trim()||(f.answers[1]||'').trim()||(f.aud||[]).length||(f.why||[]).length||(f.note||'').trim()||extra.length);
-  const showQ2=!!(UI.moreQ||(f.answers[1]||'').trim());
+  const showQ2=!!(prep||UI.moreQ||(f.answers[1]||'').trim());
   const q0=qs[0]||'이 사진에서 손님이 알았으면 하는 점은요?';
   const q1=qs[1]||'';
   return `<div class="prep">
   <div class="prep-intro">
     <button class="prep-back" type="button" data-act="nav" data-v="home">‹ 오늘</button>
     <h1>글 준비</h1>
-    <p class="prep-lead">${guestMode?'업종을 고르면 주제, 누구에게, 왜 지금이 그 업종에 맞게 바뀌어요.':(askShop?'업종, 가게 이름, 동네가 없으면 여기서 고르거나 적어 주세요. 기본 가게 정보에도 저장돼요.':'사진과 주제만 정하면 글을 만들어 드려요.')}</p>
+    <p class="prep-lead">${askShop?'가게 이름과 동네를 채우고 사진을 올려주세요. 사진을 보고 주제와 설명을 제안해 드려요.':'사진을 올리면 AI가 주제와 설명을 제안해요. 원하는 내용으로 바꾼 뒤 글을 만들어 보세요.'}</p>
   </div>
   ${prepSteps(1)}
   ${miss.map(([t])=>`<div class="banner warn"><span>${t}</span><button class="btn sm" data-act="openSetup">채우러 가기</button></div>`).join('')}
@@ -1756,24 +1812,28 @@ function createInput(f){
     ${notStore?`<div class="banner warn" style="margin-top:12px"><span>가게 사진이 아니라 화면 캡처나 문서로 보여요. 메뉴·매장·만드는 모습을 찍은 사진이 좋아요.</span><button class="btn sm" data-act="ackPhoto">그래도 이 사진 쓰기</button></div>`:''}
   </section>
   <section class="card prep-card">
-    <div class="prep-head"><div class="prep-num">2</div><div><h2>어떤 이야기를 올릴까요?</h2><div class="prep-desc">${indInfo?esc(indInfo.label)+'에 맞는 주제를 고르거나 직접 적어 보세요.':'업종을 고르면 주제, 누구에게, 왜 지금을 그 업종에 맞게 보여드려요.'}</div></div></div>
+    <div class="prep-head"><div class="prep-num">2</div><div><h2>어떤 이야기를 올릴까요?</h2><div class="prep-desc">${prep?'사진을 보고 제안한 주제예요. 골라 쓰거나 직접 고쳐 보세요.':indInfo?esc(indInfo.label)+'에 맞는 주제를 고르거나 직접 적어 보세요.':'사진을 올리면 주제와 누구에게, 왜 지금을 함께 추천해요.'}</div></div></div>
     ${askInd?`<div class="prep-field"><div class="prep-label">업종</div><p class="prep-desc">고르면 주제, 누구에게, 왜 지금이 바뀌어요.</p><div class="prep-chips">${visibleIndustries().map(k=>`<button class="prep-chip ${ind===k?'selected':''}" type="button" aria-pressed="${ind===k}" data-act="setFlowInd" data-v="${k}">${esc(IND[k].label)}</button>`).join('')}</div></div>`:''}
     <div class="prep-field"><label class="prep-label" for="fTopic">주제</label>
-    <input id="fTopic" class="inp prep-topic" value="${esc(f.topic)}" placeholder="${pending?'사진을 보고 주제를 제안하는 중이에요':esc(indInfo?(indInfo.topics[0]||{}).title||'':'업종을 먼저 골라주세요')}"></div>
-    ${topics.length?`<div class="prep-field"><div class="prep-label">자주 쓰는 주제</div><div class="prep-chips">${topics.map(a=>`<button class="prep-chip ${f.topic===a?'selected':''}" type="button" data-act="setTopic" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>`:''}
-    <div class="prep-hint"><span>${f.topicAuto?(f.topicFrom==='shop'&&indInfo?esc(indInfo.label)+'에 맞춰 제안한 주제예요. 바꿔도 돼요.':'사진을 보고 제안한 주제예요. 바꿔도 돼요.'):(askInd&&!ind?'업종을 고르면 주제를 추천받을 수 있어요.':'사진을 보고 주제를 추천받을 수도 있어요.')}</span><button class="prep-link" type="button" data-act="suggestTopic">주제 추천받기</button></div>
+    <input id="fTopic" class="inp prep-topic" value="${esc(f.topic)}" placeholder="${pending?'사진을 보고 주제를 제안하는 중이에요':esc(indInfo?(indInfo.topics[0]||{}).title||'':'사진을 올리거나 주제를 적어주세요')}"></div>
+    ${topics.length?`<div class="prep-field"><div class="prep-label">자주 쓰는 주제${prep?' <span class="prep-desc">· 사진 맞춤 추천</span>':''}</div><div class="prep-chips">${topics.map(a=>`<button class="prep-chip ${f.topic===a?'selected':''}" type="button" data-act="setTopic" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>`:''}
+    ${f.preparing?'<p class="prep-desc" role="status">사진에서 주제·설명·추가 질문을 준비하고 있어요. 먼저 입력해도 괜찮아요.</p>':''}
+    ${f.prepError?`<div class="banner warn" role="alert" data-prep-error><span>${esc(f.prepError)}</span><button class="btn sm" data-act="retryPhotoPreparation">사진 분석 다시 시도</button></div>`:''}
+    <div class="prep-hint"><span>${f.topicAuto?(f.topicFrom==='shop'&&indInfo?esc(indInfo.label)+'에 맞춰 제안한 주제예요. 바꿔도 돼요.':'사진을 보고 제안한 주제예요. 바꿔도 돼요.'):(askInd&&!ind?'업종을 고르면 주제를 추천받을 수 있어요.':'사진을 보고 주제를 추천받을 수도 있어요.')}</span><button class="prep-link" type="button" data-act="suggestTopic" ${f.preparing?'disabled':''}>${prep?'사진으로 다시 추천':'주제 추천받기'}</button></div>
     ${guestMode?`<div class="prep-field"><label class="prep-label" for="fNote">이 사진 설명</label><textarea id="fNote" class="inp" rows="3" placeholder="오늘 준비한 음료를 소개해요">${esc(f.note||'')}</textarea></div>`:''}
   </section>
-  ${guestMode?'':`<details class="card prep-card prep-optional" id="prepMore" ${moreOpen?'open':''}>
+  ${guestMode&&!prep?'':`<details class="card prep-card prep-optional" id="prepMore" ${moreOpen?'open':''}>
     <summary>더 알려주기 <span class="prep-desc">(선택)</span></summary>
     <div class="prep-optional-body">
+      ${guestMode?'':`<div class="prep-field"><label class="prep-label" for="fNote">사진 설명 초안</label><textarea id="fNote" class="inp" rows="3" placeholder="사진을 올리면 보이는 내용을 바탕으로 초안을 채워드려요.">${esc(f.note||'')}</textarea></div>`}
+      ${prep?'<p class="prep-desc">사진을 보고 준비한 제안이에요. 대상과 홍보 이유를 고르고, 더 보탤 사실이 있다면 아래 질문에 답해 주세요.</p>':''}
       <div class="prep-field"><label class="prep-label" for="pq0">${esc(q0)}</label>
       <div class="row" style="flex-wrap:nowrap"><input id="pq0" class="inp" data-pq="0" value="${esc(f.answers[0]||'')}" placeholder="짧게, 말하듯">${cap.dict?`<button class="btn mic ${dictTarget==='pq0'?'on':''}" data-act="dict" data-t="pq0" aria-label="말로 답하기">${ic('mic',18)}</button>`:''}</div></div>
       ${q1&&showQ2?`<div class="prep-field"><label class="prep-label" for="pq1">${esc(q1)}</label><input id="pq1" class="inp" data-pq="1" value="${esc(f.answers[1]||'')}" placeholder="없어도 돼요"></div>`:q1?`<button class="prep-link" type="button" data-act="moreQ">질문 하나 더</button>`:''}
-      ${ind?`<div class="prep-field"><div class="prep-label">누구에게</div>
-      <div class="prep-chips">${(AUD[ind]||[]).map(a=>`<button class="prep-chip ${(f.aud||[]).includes(a)?'selected':''}" type="button" aria-pressed="${(f.aud||[]).includes(a)}" data-act="tglAud" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>
+      ${audiences.length||reasons.length?`<div class="prep-field"><div class="prep-label">누구에게</div>
+      <div class="prep-chips">${audiences.map(a=>`<button class="prep-chip ${(f.aud||[]).includes(a)?'selected':''}" type="button" aria-pressed="${(f.aud||[]).includes(a)}" data-act="tglAud" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>
       <div class="prep-field"><div class="prep-label">왜 지금</div>
-      <div class="prep-chips">${(WHY[ind]||[]).map(a=>`<button class="prep-chip ${(f.why||[]).includes(a)?'selected':''}" type="button" aria-pressed="${(f.why||[]).includes(a)}" data-act="tglWhy" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>`:`<p class="prep-desc">업종을 고르면 누구에게, 왜 지금을 그 업종에 맞게 보여드려요.</p>`}
+      <div class="prep-chips">${reasons.map(a=>`<button class="prep-chip ${(f.why||[]).includes(a)?'selected':''}" type="button" aria-pressed="${(f.why||[]).includes(a)}" data-act="tglWhy" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>`:`<p class="prep-desc">업종을 고르면 누구에게, 왜 지금을 그 업종에 맞게 보여드려요.</p>`}
       ${(f.why||[]).some(w=>WHY_DETAIL.includes(w))?`<label class="sr" for="fWhyD">기간·혜택 내용</label><input id="fWhyD" class="inp" value="${esc(f.whyDetail)}" placeholder="11/24까지 2잔 주문 시 1천원 할인">`:''}
       <div class="prep-field"><div class="prep-label">참고자료</div>
       <p class="prep-desc">메뉴판, 이전 사진, 손님 후기처럼 글에 참고할 자료가 있다면 추가하세요.</p>
@@ -2151,6 +2211,7 @@ function render(){
   const v=UI.view;
   if(UI.menuProfile&&UI.menuProfile!==S.profile)clearMenuImport();
   if(UI.menuBusy&&!(v==='store'||(v==='setup'&&UI.setupStep===3)))stopMenuImport();
+  if(v!=='create'&&UI.flow?.preparing)cancelPhotoPreparation();
   if(v!=='create'&&UI.flow?.stage==='gen'){generationGate.cancel();uploadVersion++;UI.flow.stage='input';}
   if(v!=='create'||UI.flow?.stage!=='review')clearMediaStudio();
   const isMarketing=v==='landing'||v==='login'||v==='signup';
@@ -2241,13 +2302,13 @@ document.addEventListener('input',e=>{
   if(el.dataset.sns){S.profile.sns=S.profile.sns||emptySns();S.profile.sns[el.dataset.sns]=el.value;S.example=false;persist();return;}
   if(el.dataset.draft&&UI.flow){const f=UI.flow;f.drafts[f.tab][el.dataset.draft]=el.value;clearTimeout(UI.rvT);UI.rvT=setTimeout(()=>{persistFlow();const pos=el.selectionStart,id=el.id;render();const n=document.getElementById(id);if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(_){}}},700);return;}
   if(el.id==='fWhyD'&&UI.flow){UI.flow.whyDetail=el.value;persistFlow();return;}
-  if(el.dataset.pq!=null&&UI.flow){UI.flow.answers=UI.flow.answers||{};UI.flow.answers[el.dataset.pq]=el.value;persistFlow();return;}
-  if(el.id==='fTopic'||el.id==='fNote'){syncInputs();persistFlow();updateGenerateButton();const st=$('#stTopic');if(st&&el.id==='fTopic'){const ok=!!el.value.trim();st.textContent=(ok?'✓':'○')+' 주제 입력';st.classList.toggle('ok',ok);}}
+  if(el.dataset.pq!=null&&UI.flow){UI.flow.answers=UI.flow.answers||{};UI.flow.prepQuestions=flowQuestions(UI.flow).slice();UI.flow.answers[el.dataset.pq]=el.value;persistFlow();return;}
+  if(el.id==='fTopic'||el.id==='fNote'){if(UI.flow){const key=el.id==='fTopic'?'topic':'note';UI.flow.prepEdits=UI.flow.prepEdits||{};UI.flow.prepEdits[key]=(UI.flow.prepEdits[key]||0)+1;if(key==='topic'){UI.flow.topicAuto=false;UI.flow.topicFrom='';}}syncInputs();persistFlow();updateGenerateButton();const st=$('#stTopic');if(st&&el.id==='fTopic'){const ok=!!el.value.trim();st.textContent=(ok?'✓':'○')+' 주제 입력';st.classList.toggle('ok',ok);}}
 });
 document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='prepMore')UI.prepOpen=!!e.target.open;},true);
 document.addEventListener('change',e=>{
   const el=e.target;
-  if(el.id==='aiProvider'||el.id==='menuProvider'){generationGate.cancel();stopMenuImport();UI.menuError='';saveAiPreference(el.value);applyAiProvider(el.value);if(UI.flow)UI.flow.generateError='';S.topics=null;persist();render();runQueue();return;}
+  if(el.id==='aiProvider'||el.id==='menuProvider'){cancelPhotoPreparation();generationGate.cancel();stopMenuImport();UI.menuError='';saveAiPreference(el.value);applyAiProvider(el.value);if(UI.flow)UI.flow.generateError='';S.topics=null;persist();render();runQueue();return;}
   if(el.dataset.sel){toggleSel(el.dataset.sel);}
   if(el.dataset.mr&&UI.menuReview){UI.menuReview[Number(el.dataset.mr)].ok=el.checked;}
   if(el.dataset.kind&&M[el.dataset.kind]){const m=M[el.dataset.kind];m.kind=el.value;m.status='ready';m.summary=m.summary==='정리 전 자료 · 종류를 골라주세요'?el.value+' 자료':m.summary;saveMat(m);render();}
@@ -2372,8 +2433,8 @@ document.addEventListener('click',async e=>{
       if(m.excluded){toast('쓰지 않음으로 둔 자료예요. 다시 쓰기로 바꾼 뒤에 글로 쓸 수 있어요');break;}
       if(blockNewPost()) break;
       UI.flow=newFlow((m.topicIdea||m.summary||'').slice(0,40),[m.id],m.kind||null);
-      setPhotoFromMats(UI.flow);
-      UI.view='create'; render(); window.scrollTo(0,0); break;
+      setPhotoFromMats(UI.flow);UI.flow.topicAuto=true;UI.flow.topicFrom='photo';
+      UI.view='create'; render(); window.scrollTo(0,0);void preparePhoto(); break;
     }
     case 'upload': UI.modal=null; UI.uploadForPost=false; render(); openPicker($('#fileLib')); break;
     case 'uploadForPost': UI.uploadForPost=true; UI.uploadQuick=v==='quick'||UI.view!=='create'; openPicker($('#fileLib')); break;
@@ -2389,7 +2450,7 @@ document.addEventListener('click',async e=>{
     case 'photoShoot': UI.modal=null; UI.uploadForPost=true; render(); openPicker($('#fileCam')); break;
     case 'photoAlbum': UI.modal=null; UI.uploadForPost=true; render(); openPicker($('#fileLib')); break;
     case 'photoLib': UI.modal='picker'; render(); break;
-    case 'setTopic': { const f=UI.flow; if(!f) break; f.topic=v; f.topicAuto=false; f.topicFrom=''; persistFlow(); render(); break; }
+    case 'setTopic': { const f=UI.flow; if(!f) break; f.prepEdits=f.prepEdits||{};f.prepEdits.topic=(f.prepEdits.topic||0)+1;f.topic=v; f.topicAuto=false; f.topicFrom=''; persistFlow(); render(); break; }
     case 'setFlowInd': {
       const f=UI.flow; if(!f||!IND[v]||(!guestMode&&shopHasIndustry())) break;
       const prev=flowIndustry(f);
@@ -2408,10 +2469,13 @@ document.addEventListener('click',async e=>{
       }
       persistFlow(true); render();
       toast('업종을 가게 기본 정보에 저장했어요');
+      if(selectedPhotoMats(f).length)void preparePhoto(f,true);
       break;
     }
+    case 'retryPhotoPreparation': await preparePhoto(UI.flow,true); break;
     case 'suggestTopic': {
       const f=UI.flow; if(!f) break;
+      if(selectedPhotoMats(f).length&&!exampleMode){await preparePhoto(f,true);break;}
       const pm=M[f.photoMat];
       if(pm&&pm.status==='pending'&&cap.sample){toast('아직 사진을 읽고 있어요. 잠시 후 다시 눌러주세요');break;}
       let idea=photoTopic(pm), from='photo';
@@ -2488,8 +2552,8 @@ document.addEventListener('click',async e=>{
     case 'autoPick': { const f=UI.flow; if(!f.topic.trim()){toast('주제를 먼저 적어주세요');break;} b.disabled=true; f.mats=await selectMaterials(f.topic,f.kind); setPhotoFromMats(f); render(); toast(f.mats.length?`자료 ${f.mats.length}개를 골랐어요`:'맞는 자료가 없어요. 사진을 올려주세요'); break; }
     case 'openPicker': UI.modal='picker'; render(); break;
     case 'togglePick': { const f=UI.flow; const i=f.mats.indexOf(v); if(i>=0)f.mats.splice(i,1); else f.mats.push(v); setPhotoFromMats(f); render(); break; }
-    case 'pickDone': { const f=UI.flow; UI.modal=null; setPhotoFromMats(f); if(f.photoMat)rememberCover(f.photoMat); if(f.stage==='review'){await doGenerate();} else render(); break; }
-    case 'pickPhotoOnly': { UI.modal=null; setPhotoFromMats(UI.flow); render(); break; }
+    case 'pickDone': { const f=UI.flow; UI.modal=null; setPhotoFromMats(f); if(f.photoMat)rememberCover(f.photoMat); if(f.stage==='review'){await doGenerate();} else {render();void preparePhoto(f);} break; }
+    case 'pickPhotoOnly': { UI.modal=null; setPhotoFromMats(UI.flow); render();void preparePhoto(); break; }
     case 'unuse': { const f=UI.flow; const removed=M[v]; f.mats=f.mats.filter(x=>x!==v); setPhotoFromMats(f); if(f.photoMat)rememberCover(f.photoMat); else if(removed&&removed.src==='photo'){S.coverPhoto=null;S.coverOff=true;persist();} render(); break; }
     case 'generate': await doGenerate(); break;
     case 'generateExample': await doGenerate(true); break;
@@ -2642,6 +2706,7 @@ async function doGenerate(exampleOnly=false){
   f.generateError='';
   if(!exampleOnly&&!guestMode&&!shopHasIndustry()){stopGenerate(f,'업종을 먼저 골라주세요.');return;}
   if(!exampleOnly&&!guestMode&&!promotionBasicsReady()){stopGenerate(f,'가게 이름과 동네를 먼저 적어주세요.');return;}
+  cancelPhotoPreparation();
   const job=generationGate.start();f.job=job;
   const current=()=>generationGate.isCurrent(job)&&UI.flow===f&&UI.view==='create';
   let freeHeld=false, freeKept=false;
@@ -2661,7 +2726,7 @@ async function doGenerate(exampleOnly=false){
       freeHeld=true;
       if(!current())return;
     }
-    const pm=M[f.photoMat],qs=photoQuestions(pm);f.qa=[];Object.entries(f.answers||{}).forEach(([i,a])=>{if(a&&a.trim()&&qs[i]){f.qa.push({q:qs[i],a:a.trim()});if(!S.stories.some(x=>x.a===a.trim()))S.stories.push({q:qs[i],a:a.trim(),at:Date.now()});}});if(f.qa.length)persist();
+    const pm=M[f.photoMat],qs=flowQuestions(f);f.qa=[];Object.entries(f.answers||{}).forEach(([i,a])=>{if(a&&a.trim()&&qs[i]){f.qa.push({q:qs[i],a:a.trim()});if(!S.stories.some(x=>x.a===a.trim()))S.stories.push({q:qs[i],a:a.trim(),at:Date.now()});}});if(f.qa.length)persist();
     const sample=cap.sample,provider=UI.aiProvider;
     f.stage='gen';f.genMsg=exampleOnly||aiUnavailable?'테스트 글을 준비하고 있어요':photos.length?(guestMode?'사진을 읽어 SNS를 만들고 있어요':'사진과 기본 정보를 함께 읽어 SNS를 만들고 있어요'):'채널별로 글을 쓰고 있어요';render();window.scrollTo(0,0);
     let r;
@@ -2746,14 +2811,14 @@ async function onUpload(files){
     }
     const images=[...files].filter(isImageFile);
     if(!images.length){toast('홍보에 사용할 사진 파일을 골라주세요.');render();return;}
-    generationGate.cancel();const version=++uploadVersion;
+    cancelPhotoPreparation();generationGate.cancel();const version=++uploadVersion;
     const f=quick||!UI.flow?newFlow(''):UI.flow;UI.flow=f;f.quickPhoto=true;f.generateError='';
     if(images.length>3)toast('한 번에 3장까지 만들어요. 먼저 고른 3장을 사용해요.');
     const ids=await ingestAny(images.slice(0,3),true);
     if(version!==uploadVersion)return;
     if(!ids.length){f.stage='input';UI.view='create';f.generateError='사진을 열지 못했어요. 15MB 이하 JPG·PNG·WebP 사진을 골라주세요.';UI.photoBusy='';render();return;}
     f.mats=[...ids,...f.mats.filter(id=>M[id]?.src!=='photo')];f.photoMat=ids[0];f.photo=M[ids[0]].thumb;f.photoAck=false;f.drafts=null;f.orig=null;
-    if(!quick){f.topic='';f.answers={};f.topicAuto=false;}
+    clearPhotoPreparation(f);
     UI.lastShotId=ids[0];f.stage='input';UI.view='create';rememberCover(ids[0]);
     render();window.scrollTo(0,0);
     await waitCoverPainted();
@@ -2765,6 +2830,7 @@ async function onUpload(files){
     photoHold--;
   }
   if(revealed&&quick)await doGenerate();
+  else if(revealed&&forPost)void preparePhoto();
 }
 const fileLib=$('#fileLib'); if(fileLib)fileLib.multiple=true;
 $('#fileLib').addEventListener('change',async e=>{const files=[...e.target.files];e.target.value='';if(!files.length){hideUpload();return;}showUpload(files.length>1?`사진 ${files.length}장을 올리고 있어요`:'사진을 올리고 있어요');await onUpload(files);});
