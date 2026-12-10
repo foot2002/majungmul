@@ -31,9 +31,11 @@
 S3_MEDIA_BUCKET=majungmul-s3-243601707067-ap-northeast-3-an
 AWS_REGION=ap-northeast-3
 APP_ENV=dev
+# EC2 only. Local development leaves this unset/0 and uses the AWS CLI profile.
+S3_USE_INSTANCE_ROLE=1
 ```
 
-로컬은 AWS 기본 자격 증명 체인(기존 CLI 프로필), EC2는 `majungmul-media-dev` IAM 역할을 사용한다. EC2 역할은 위 버킷의 `dev/*`에 한정해 Get/Put/DeleteObject, 해당 prefix 목록, 버킷 리전 조회만 허용한다. 운영은 별도 승인 후 prod 경로 권한/DB/환경을 구성한다. 브라우저에 AWS 자격 증명을 전달하지 않는다.
+로컬은 AWS 기본 자격 증명 체인(기존 CLI 프로필), EC2는 `S3_USE_INSTANCE_ROLE=1`로 `majungmul-media-dev` IAM 역할을 직접 조회한다. SDK는 자격 증명 외 일반 설정에서도 홈 디렉터리를 조회한다. 개발 systemd 서비스는 `RuntimeDirectory=majungmul-dev`, `Environment=HOME=/run/majungmul-dev`로 서비스 전용 홈을 제공한다. 여기에 AWS 키를 저장하지 않는다. 신규 서버에는 저장소의 `deploy/ec2/majungmul-dev.service`를 설치하고 `systemctl daemon-reload`를 실행해야 한다. EC2 역할은 위 버킷의 `dev/*`에 한정해 Get/Put/DeleteObject, 해당 prefix 목록, 버킷 리전 조회만 허용한다. 운영은 별도 승인 후 prod 경로 권한/DB/환경을 구성한다. 브라우저에 AWS 자격 증명을 전달하지 않는다.
 
 버킷 공개 접근 차단은 유지한다. 개발 CORS는 `http://localhost:5180`, `http://127.0.0.1:5180`, `https://16.208.56.91:8443`의 GET/HEAD/PUT 및 content-type/if-none-match/range/x-amz-*만 허용한다. CORS는 소유권 검사를 대신하지 않는다. 기존 SNS 파일 업로드/로그인 동작은 변경하지 않는다.
 

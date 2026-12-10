@@ -26,6 +26,7 @@ export function developmentEnvironment(directory: string): Record<string, string
           "ADMIN_EMAILS",
           "APP_ENV",
           "S3_MEDIA_BUCKET",
+          "S3_USE_INSTANCE_ROLE",
           "AWS_REGION",
           "AWS_PROFILE",
           "AWS_ACCESS_KEY_ID",
