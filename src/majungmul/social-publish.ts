@@ -21,7 +21,7 @@ const esc = (v: string) =>
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
   );
-type Draft = { title: string; text: string; photos: string[] };
+type Draft = { title: string; text: string; photos: string[]; mediaError?: string };
 type Context = { platform: SocialPlatform; account: string; flow: object; getDraft: () => Draft };
 type Receipt = { requestId: string; jobId?: string };
 let panels = new Map<SocialPlatform, SocialPanel>();
@@ -152,6 +152,8 @@ export class SocialPanel {
     host.innerHTML = `<div class="stack naver-publish">
       <h2>${LABELS[p]}에 게시</h2>
       <p class="small muted">위 글과 사진·영상을 서버에서 게시해요. 로그인·추가 인증이 필요하면 이 페이지에 SNS 화면이 나타나요.</p>
+      ${this.mediaMode === "photos" && draft.mediaError ? `<p class="banner info small" role="status">${esc(draft.mediaError)}</p>` : ""}
+      ${this.mediaMode === "photos" && draft.photos.length ? `<div class="sns-photo-preview" aria-label="SNS에 첨부할 이미지">${draft.photos.map((src, i) => `<img src="${esc(src)}" alt="발행 이미지 ${i + 1}">`).join("")}</div>` : ""}
       ${this.info?.saved ? `<div class="row between"><span class="chip good">서버에 로그인 상태 저장됨</span><button class="btn sm" type="button" data-social="forget" ${disabled}>연결 해제</button></div>` : ""}
       <label class="stack small">${targetLabel}<input class="inp" name="social-target" value="${esc(this.target)}" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" ${this.info?.saved ? "disabled" : disabled}></label>
       ${p === "facebook" ? '<p class="xs muted">가게 페이지 주소를 입력해 주세요. 로그인한 개인 계정에 페이지 관리 권한이 있어야 하며, 가게 페이지로 전환된 상태를 확인한 뒤 게시해요.</p>' : ""}
@@ -180,7 +182,7 @@ export class SocialPanel {
       </div>`
           : ""
       }
-      ${!locked ? `<button type="button" class="btn primary lg block" data-social="publish" ${this.loading || this.info?.capacity?.busy ? "disabled" : ""}>${LABELS[p]}에 공개 게시</button>` : ""}
+      ${!locked ? `<button type="button" class="btn primary lg block" data-social="publish" ${this.loading || this.info?.capacity?.busy || (this.mediaMode === "photos" && draft.mediaError) ? "disabled" : ""}>${LABELS[p]}에 공개 게시</button>` : ""}
       ${this.job?.status === "needs_attention" ? '<button type="button" class="btn primary" data-social="retry">다시 확인하고 게시</button>' : ""}
       ${this.busy && this.job && this.job.status !== "publishing" ? '<button type="button" class="btn" data-social="cancel">게시 취소</button>' : ""}
       ${!this.busy && (this.receipt || this.job) ? '<button type="button" class="btn" data-social="new">게시 여부 확인 후 새 게시 준비</button>' : ""}
@@ -278,6 +280,7 @@ export class SocialPanel {
       mediaId: string | undefined;
     try {
       const draft = this.context.getDraft();
+      if (this.mediaMode === "photos" && draft.mediaError) throw new Error(draft.mediaError);
       if (!this.target.trim()) throw new Error("게시할 계정·페이지·채널을 입력해 주세요.");
       if (!draft.text.trim() || [...draft.text.trim()].length > LIMITS[this.platform])
         throw new Error(`본문을 1~${LIMITS[this.platform]}자로 조정해 주세요.`);

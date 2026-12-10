@@ -1,0 +1,78 @@
+import { z } from "zod";
+import { createSceneBudget, sceneConfiguration } from "./scene-service.server";
+import {
+  promotionImagePrompt,
+  promotionImageRequestSchema,
+  type PromotionImageRequest,
+} from "./promotion-image-contracts";
+
+const acquire = createSceneBudget();
+type Environment = Record<string, string | undefined>;
+const fail = (error: string) => ({ ok: false as const, error });
+
+export async function generatePromotionImage(
+  input: PromotionImageRequest,
+  env: Environment = process.env,
+  fetcher: typeof fetch = fetch,
+) {
+  if (!promotionImageRequestSchema.safeParse(input).success)
+    return fail("사진과 홍보 주제를 확인해 주세요.");
+  if (!sceneConfiguration(env).image) return fail("AI 홍보이미지를 만들 OpenAI 연결이 필요해요.");
+  const release = acquire();
+  if (!release) return fail("이미지 생성 요청이 많아요. 잠시 후 다시 시도해 주세요.");
+  try {
+    const response = await fetcher("https://api.openai.com/v1/images/edits", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env["OPENAI_API_KEY"]!.trim()}`,
+        "Content-Type": "application/json",
+      },
+      signal: AbortSignal.timeout(180_000),
+      body: JSON.stringify({
+        model: sceneConfiguration(env).imageModel,
+        images: [{ image_url: input.image }],
+        prompt: promotionImagePrompt(input),
+        n: 1,
+        size: "1024x1536",
+        quality: "medium",
+        output_format: "jpeg",
+        output_compression: 85,
+      }),
+    });
+    if (!response.ok)
+      return fail(
+        response.status === 401 || response.status === 403
+          ? "OpenAI 이미지 모델의 API 키와 사용 권한을 확인해 주세요."
+          : response.status === 429 || response.status === 402
+            ? "AI 이미지 사용 한도에 도달했어요. 잠시 후 다시 시도해 주세요."
+            : "이 사진의 홍보이미지를 만들지 못했어요. 다시 시도할 사진을 확인해 주세요.",
+      );
+    const result = z
+      .object({
+        data: z
+          .array(
+            z.object({
+              b64_json: z
+                .string()
+                .min(4)
+                .max(12_000_000)
+                .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+            }),
+          )
+          .min(1),
+      })
+      .safeParse(await response.json());
+    if (!result.success)
+      return fail("AI 이미지 응답을 읽지 못했어요. 완성된 다른 이미지는 그대로 있어요.");
+    return {
+      ok: true as const,
+      value: { image: `data:image/jpeg;base64,${result.data.data[0]!.b64_json}` },
+    };
+  } catch {
+    return fail(
+      "이미지 생성 응답을 받지 못했어요. 자동 재요청하지 않았어요. 완성된 이미지는 유지됩니다.",
+    );
+  } finally {
+    release();
+  }
+}

@@ -115,7 +115,7 @@ export function clearMediaStudio(resetShorts = true) {
   error = "";
 }
 
-export function mediaStudioHtml(brief: MediaBrief): string {
+export function mediaStudioHtml(brief: MediaBrief, promotionImages?: string): string {
   const sourceBrief = brief;
   brief = { ...brief, generated: aiScenePhotos(brief) };
   const key = JSON.stringify({ brief, music: selectedMusic });
@@ -139,7 +139,7 @@ export function mediaStudioHtml(brief: MediaBrief): string {
           : "아직 완성된 AI 동영상이 없어요. 위에서 연출 사진을 만든 뒤 ‘이 사진을 6초 AI 영상으로’를 눌러 장면을 완성해 주세요.";
   const resultKind = video?.kind === "ai" ? "AI장면포함" : "사진편집";
   return `<section class="media-studio card stack" aria-labelledby="mediaTitle">
-    <div class="row between"><div class="stack" style="gap:4px"><span class="media-eyebrow">오늘의 홍보 이미지 & 영상 · 선택</span><h2 id="mediaTitle">보여주면, 더 가고 싶어져요</h2><p class="small muted">1단계에서 고른 대표 사진을 그대로 써요. 사진을 더 고르는 것은 추가 항목이고, 글을 올리는 데 필수는 아니에요.</p></div><button class="btn sm" data-act="openPicker">사진 더 고르기</button></div>
+    <div class="row between"><div class="stack" style="gap:4px"><span class="media-eyebrow">오늘의 홍보 이미지 & 영상 · 선택</span><h2 id="mediaTitle">보여주면, 더 가고 싶어져요</h2><p class="small muted">고른 사진을 바탕으로 홍보이미지와 영상을 만들어요. 사진 한 장으로도 서로 다른 홍보이미지 2~3장을 준비할 수 있어요.</p></div><button class="btn sm" data-act="openPicker">사진 더 고르기</button></div>
     ${shortsStudioHtml(sourceBrief)}
     <!-- AI 장면 추가 기능 임시 숨김
     <details class="media-advanced"><summary>추가 기능 · 음식·손님이 움직이는 AI 장면</summary>${aiScenesHtml(sourceBrief)}</details>
@@ -147,10 +147,13 @@ export function mediaStudioHtml(brief: MediaBrief): string {
     ${
       photos.length
         ? `<div class="media-layout">
-      <div class="stack media-images"><div class="row between"><h3>홍보 이미지 <span class="chip">${photos.length}장</span></h3><span class="xs muted">4:5 · 1080 × 1350</span></div>
+      ${
+        promotionImages ??
+        `<div class="stack media-images"><div class="row between"><h3>홍보 이미지 <span class="chip">${photos.length}장</span></h3><span class="xs muted">4:5 · 1080 × 1350</span></div>
         <div class="media-cards">${photos.map((p, i) => `<article class="media-card"><div class="media-art"><img src="${escapeHtml(p.src)}" alt="${escapeHtml(p.caption)}"><canvas data-media-card="${i}" role="img" aria-label="${escapeHtml(i === 0 ? brief.topic : p.caption)} 홍보 이미지"></canvas></div><div class="row between media-card-footer"><span class="xs">${String(i + 1).padStart(2, "0")} ${i === 0 ? "대표 이미지" : "이야기 카드"}</span><button class="btn sm ghost" data-act="saveMediaCard" data-v="${i}" aria-label="홍보 이미지 ${i + 1} PNG 저장">PNG 저장 ↓</button></div></article>`).join("")}</div>
         <p class="xs muted">${photos.length < 3 ? "다른 구도의 사진을 2~3장 더 고르면 이미지와 영상이 더 풍성해져요." : "고른 사진 순서대로 이미지와 영상에 담아요. 최대 5장까지 사용할 수 있어요."}${photos.some((p) => p.example) ? " 예시 사진은 AI 이미지이며 실제 매장이 아닙니다." : ""}</p>
-      </div>
+      </div>`
+      }
       <!-- 기존 사진 영상·AI 동영상 합성 임시 숨김
       <div class="stack media-video-column"><details class="media-advanced"><summary>기존 사진 영상·AI 동영상 합성</summary><div class="stack"><div class="row between"><h3>15초 홍보 영상</h3><span class="chip ink">9:16</span></div>
         <div class="media-composition ${composition.aiClips ? "ready" : "pending"}" role="status"><b>완성된 AI 동영상 ${composition.aiClips}개 · ${composition.aiSeconds}초</b><p class="xs">${composition.aiClips ? `AI 장면 ${composition.aiSeconds}초 + 사진·방문 안내 ${composition.photoSeconds}초를 합성해요.` : noClipsMessage}</p>${!composition.aiClips ? `<button class="btn sm" data-act="${connection === "missing" || connection === "error" ? "sceneConfig" : "showAiScenes"}">${connection === "missing" || connection === "error" ? "AI 영상 연결 다시 확인" : "AI 장면 준비하기 ↑"}</button>` : ""}</div>
