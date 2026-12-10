@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { periodStart, planPostWrites, type LedgerRow, type PostGrant, type PostSnap } from "./post-quota";
+import { assignCreates, periodStart, planPostWrites, type LedgerRow, type PostGrant, type PostSnap } from "./post-quota";
 
 const grant: PostGrant = { status: "active", period: "day", createLimit: 1, editLimit: 3 };
 const now = new Date("2026-12-02T06:30:00.000Z"); // 2026-12-02 15:30 KST, Wednesday
@@ -108,5 +108,49 @@ describe("planPostWrites", () => {
     });
     expect(plan.ok).toBe(false);
     expect(plan.error).toContain("꺼져");
+  });
+});
+
+describe("assignCreates", () => {
+  const base = { id: "base", grant };
+  const service = {
+    id: "service-1",
+    grant: { status: "active" as const, period: "month" as const, createLimit: 2, editLimit: 5 },
+  };
+
+  it("uses the member grant before a service grant", () => {
+    const result = assignCreates({
+      buckets: [base, service],
+      now,
+      creates: [{ postId: "p1", createdAt: now }],
+      usage: [],
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.assignments).toEqual([{ postId: "p1", createdAt: now, bucketId: "base" }]);
+  });
+
+  it("uses a service grant when the member grant for this period is full", () => {
+    const result = assignCreates({
+      buckets: [base, service],
+      now,
+      creates: [{ postId: "p2", createdAt: now }],
+      usage: [{ bucketId: "base", createdAt: now }],
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.assignments[0]?.bucketId).toBe("service-1");
+  });
+
+  it("keeps service usage separate from the member grant", () => {
+    const result = assignCreates({
+      buckets: [base, service],
+      now,
+      creates: [{ postId: "p3", createdAt: now }],
+      usage: [
+        { bucketId: "base", createdAt: now },
+        { bucketId: "service-1", createdAt: now },
+        { bucketId: "service-1", createdAt: now },
+      ],
+    });
+    expect(result.ok).toBe(false);
   });
 });
