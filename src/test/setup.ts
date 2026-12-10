@@ -27,7 +27,8 @@ function memoryStorage(): Storage {
 function storageWorks(name: "localStorage" | "sessionStorage") {
   try {
     const storage = (globalThis as unknown as Record<string, Storage | undefined>)[name];
-    if (!storage || typeof storage.clear !== "function" || typeof storage.setItem !== "function") return false;
+    if (!storage || typeof storage.clear !== "function" || typeof storage.setItem !== "function")
+      return false;
     const probe = `__probe_${name}`;
     storage.setItem(probe, "1");
     const ok = storage.getItem(probe) === "1";
@@ -58,33 +59,39 @@ function installStorage(name: "localStorage" | "sessionStorage") {
   }
 }
 
-if (!storageWorks("localStorage")) installStorage("localStorage");
-if (!storageWorks("sessionStorage")) installStorage("sessionStorage");
+if (typeof window !== "undefined") {
+  if (!storageWorks("localStorage")) installStorage("localStorage");
+  if (!storageWorks("sessionStorage")) installStorage("sessionStorage");
 
-const frame = (callback: FrameRequestCallback) =>
-  setTimeout(() => callback(performance.now()), 0) as unknown as number;
-Object.defineProperty(window, "requestAnimationFrame", { configurable: true, writable: true, value: frame });
-Object.defineProperty(window, "cancelAnimationFrame", {
-  configurable: true,
-  writable: true,
-  value: (id: number) => clearTimeout(id),
-});
+  const frame = (callback: FrameRequestCallback) =>
+    setTimeout(() => callback(performance.now()), 0) as unknown as number;
+  Object.defineProperty(window, "requestAnimationFrame", {
+    configurable: true,
+    writable: true,
+    value: frame,
+  });
+  Object.defineProperty(window, "cancelAnimationFrame", {
+    configurable: true,
+    writable: true,
+    value: (id: number) => clearTimeout(id),
+  });
 
-Object.defineProperty(window, "scrollTo", {
-  writable: true,
-  value: () => {},
-});
+  Object.defineProperty(window, "scrollTo", {
+    writable: true,
+    value: () => {},
+  });
 
-Object.defineProperty(window, "matchMedia", {
-  writable: true,
-  value: (query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => {},
-  }),
-});
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => {},
+    }),
+  });
+}

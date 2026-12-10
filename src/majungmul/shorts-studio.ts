@@ -22,6 +22,8 @@ import {
 import { loadMediaImage, videoMimeType, type MediaBrief } from "./media";
 import { MUSIC_LABELS, type VideoMusic } from "./video-music";
 import { cacheShortsVideo, releaseShortsVideos } from "./shorts-video";
+import { mediaAccount, uploadMemberFile } from "@/lib/member-media-client";
+import { refreshMemberMediaLibrary } from "./member-media-library";
 import {
   paintShortsFrame,
   prepareShortsAudio,
@@ -60,8 +62,46 @@ let job: AbortController | null = null,
   stage = "",
   error = "",
   previewIndex = 0;
-let result: { url: string; extension: string; blob: Blob } | null = null;
-export function completedShorts() {
+type ShortsResult = {
+  url: string;
+  extension: string;
+  blob: Blob;
+  accountId: string | null;
+  requestId: string;
+  title: string;
+  mode: ShortsMode;
+  sourceIds: string[];
+  storage: "local" | "saving" | "saved" | "error";
+  storageError?: string;
+};
+let result: ShortsResult | null = null;
+async function saveShortsResult(value: ShortsResult, render: () => void) {
+  if (!value.accountId || value.storage === "saving" || value.storage === "saved") return;
+  value.storage = "saving";
+  value.storageError = "";
+  render();
+  try {
+    await uploadMemberFile(
+      value.blob,
+      {
+        requestId: value.requestId,
+        role: "video",
+        title: value.title,
+        mode: value.mode,
+        sourceIds: value.sourceIds,
+        duration: SHORTS_SECONDS,
+      },
+      value.accountId,
+    );
+    value.storage = "saved";
+    refreshMemberMediaLibrary();
+  } catch (e) {
+    value.storage = "error";
+    value.storageError = (e as Error).message;
+  }
+  if (mediaAccount() === value.accountId) render();
+}
+export function completedShorts(): { url: string; extension: string; blob: Blob } | null {
   return result;
 }
 const snapshot = () => ({
@@ -270,7 +310,12 @@ export function shortsStudioHtml(next: MediaBrief) {
       script
         ? `<div class="stack shorts-preview-column">
       ${result ? `<video class="shorts-output" controls playsinline src="${result.url}" aria-label="완성된 15초 ${MODE_LABELS[mode]}"></video>` : '<canvas id="shortsPreview" width="720" height="1280" aria-label="내레이션 숏츠 미리보기"></canvas>'}
-      ${result ? `<a class="btn primary" href="${result.url}" download="${esc(next.name.trim() || "홍보")}-${mode === "video" ? "영상숏츠" : "내레이션숏츠"}-15초.${result.extension}">${result.extension.toUpperCase()} 다운로드 ↓</a><p class="xs muted">내용을 확인하고 새로고침 전에 파일을 저장해 주세요.</p>` : ""}
+      ${
+        result
+          ? `<a class="btn primary" href="${result.url}" download="${esc(next.name.trim() || "홍보")}-${mode === "video" ? "영상숏츠" : "내레이션숏츠"}-15초.${result.extension}">${result.extension.toUpperCase()} 다운로드 ↓</a>
+        ${result.storage === "saved" ? '<p class="small" role="status">내 자료함에 저장했어요. 다시 로그인해도 볼 수 있어요.</p>' : result.storage === "saving" ? '<p class="small" role="status">내 자료함에 영상을 저장하고 있어요. 완료될 때까지 화면을 열어두세요.</p>' : result.storage === "error" ? `<p class="small" role="alert">${esc(result.storageError || "영상을 보관하지 못했어요.")} 영상은 생성되었으니 다운로드로도 보관할 수 있어요.</p><button class="btn" data-act="shortsSave">자료함 저장 다시 시도</button>` : '<p class="xs muted">내용을 확인하고 새로고침 전에 파일을 저장해 주세요.</p>'}`
+          : ""
+      }
       <p class="xs muted">720 × 1280 · 장면별 확대·이동 · 문장별 자막${narrated ? " · AI 내레이션" : ""}<br>${mode === "video" ? `AI 생성 영상 원본 ${config?.videoResolution || "480p"} · 움직이는 세 장면을 합성합니다.` : "편집한 이미지 중심의 숏츠입니다."}</p>
     </div>${
       !busy && settingsOpen
@@ -394,6 +439,10 @@ export async function handleShortsAction(
   toast: (message: string) => void,
 ): Promise<boolean> {
   if (!action.startsWith("shorts")) return false;
+  if (action === "shortsSave") {
+    if (result) await saveShortsResult(result, render);
+    return true;
+  }
   if (action === "shortsCancel") {
     job?.abort();
     return true;
@@ -485,6 +534,7 @@ export async function handleShortsAction(
   const currentBrief = brief,
     token = ++version,
     controller = new AbortController();
+  const generationAccount = mediaAccount();
   job = controller;
   error = "";
   editorOpen = false;
@@ -650,9 +700,20 @@ export async function handleShortsAction(
     result = {
       url: URL.createObjectURL(recording.blob),
       extension: recording.extension,
-      blob: recording.blob,
+      blob: recording.blob.type
+        ? recording.blob
+        : new Blob([recording.blob], {
+            type: recording.extension === "mp4" ? "video/mp4" : "video/webm",
+          }),
+      accountId: generationAccount,
+      requestId: crypto.randomUUID(),
+      title: `${currentBrief.topic || currentBrief.name || "홍보"} · ${MODE_LABELS[mode]}`,
+      mode,
+      sourceIds: currentBrief.photos.map((photo) => photo.id),
+      storage: "local",
     };
     toast("15초 홍보 숏츠가 완성됐어요.");
+    if (generationAccount) void saveShortsResult(result, render);
   } catch (e) {
     if (token === version)
       error = controller.signal.aborted

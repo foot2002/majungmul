@@ -78,7 +78,7 @@ export const Route = createFileRoute("/api/auth/account")({
           if (!row) return json({ ok: false, error: "계정 저장에 실패했어요" }, { status: 500 });
           return json({
             ok: true,
-            user: { email: String(row["email"]), name: String(row["name"] || "") },
+            user: { id: user.id, email: String(row["email"]), name: String(row["name"] || "") },
           });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);

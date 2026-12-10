@@ -673,6 +673,9 @@ body.landing main{max-width:none;padding:0;gap:0}
   .stt-task{align-items:flex-start}
   .stt-record,.stt-summary,.stt-split{grid-template-columns:1fr}
 }
+.member-file-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px; }
+#member-media-library { margin:24px 0; }
+#member-media-library video, #member-media-library img { width:100%; object-fit:contain; border-radius:12px; }
 .admin-app{min-height:100vh;display:grid;grid-template-columns:220px 1fr;background:var(--bg);color:var(--ink)}
 .admin-side{display:flex;flex-direction:column;gap:4px;padding:18px 12px;background:var(--surface);border-right:1px solid var(--line)}
 .admin-brand{font-weight:800;padding:8px 12px 16px;color:var(--ink);text-decoration:none}

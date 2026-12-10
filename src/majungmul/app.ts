@@ -10,6 +10,9 @@ import { buildPhotoPromotionPrompt, buildPhotoRevisionPrompt, photoDraftQuality,
 import { buildMenuImportPrompt, menuReviewItems, parseMenuPrice, applyMenuImport } from '@/lib/ai/menu-import';
 import { clearMediaStudio, handleMediaAction, mediaStudioHtml, mountMediaCards, promotionBrief } from './media-studio';
 
+import { setMediaAccount, uploadMemberFile } from '@/lib/member-media-client';
+import { mountMemberMediaLibrary, refreshMemberMediaLibrary } from './member-media-library';
+
 let started=false;
 export function startMajungmul(){
 if(started)return;started=true;
@@ -288,32 +291,32 @@ async function saveMat(m){
   if(guestMode||!USE_RDS||!AUTH.user)return;
   if(matWriting.has(m.id)){matPending.add(m.id);return;}
   matWriting.add(m.id);
+  let saved=true;
   try{
     const {res,data}=await apiFetch('/api/shop/materials',{method:'PUT',body:JSON.stringify({id:m.id,data:m})});
     if(!res.ok||!data||!data.ok){
-      console.warn('[saveMat]', m.id, res.status, data);
+      saved=false;console.warn('[saveMat]', m.id, res.status, data);
       if(UI.view==='library') toast((data&&data.error)||'자료 클라우드 저장에 실패했어요');
     }
   }catch(_){
+    saved=false;
     if(UI.view==='library') toast('자료 클라우드 저장에 실패했어요');
   }
   matWriting.delete(m.id);
   if(matPending.has(m.id)){matPending.delete(m.id);if(M[m.id])saveMat(M[m.id]);}
+  return saved;
 }
 async function deleteMat(id){
-  delete M[id];
-  if(exampleMode) return;
-  try{const all=JSON.parse(workspaceStorage().getItem(materialsKey)||'{}');delete all[id];workspaceStorage().setItem(materialsKey,JSON.stringify(all));}catch(_){}
-  if(guestMode||!(USE_RDS&&AUTH.user))return;
-  try{
-    const {res,data}=await apiFetch('/api/shop/materials?id='+encodeURIComponent(id),{method:'DELETE'});
-    if(!res.ok||!data||!data.ok){
-      console.warn('[deleteMat]', id, res.status, data);
-      if(UI.view==='library') toast((data&&data.error)||'자료 클라우드 삭제에 실패했어요');
-    }
-  }catch(_){
-    if(UI.view==='library') toast('자료 클라우드 삭제에 실패했어요');
+  if(!exampleMode&&!guestMode&&USE_RDS&&AUTH.user){
+    try{
+      const {res,data}=await apiFetch('/api/shop/materials?id='+encodeURIComponent(id),{method:'DELETE'});
+      if(!res.ok||!data?.ok){toast(data?.error||'자료 삭제에 실패했어요. 다시 시도해 주세요.');return false;}
+    }catch(_){toast('자료 삭제에 실패했어요. 다시 시도해 주세요.');return false;}
   }
+  delete M[id];photoFiles.delete(id);refreshMemberMediaLibrary();
+  if(exampleMode)return true;
+  try{const all=JSON.parse(workspaceStorage().getItem(materialsKey)||'{}');delete all[id];workspaceStorage().setItem(materialsKey,JSON.stringify(all));}catch(_){}
+  return true;
 }
 function normalizeMats(raw){
   const out={};
@@ -384,7 +387,7 @@ async function probeRdsAuth(){
     const {data}=await apiFetch('/api/auth/me');
     if(gen!==authGen) return USE_RDS;
     if(data&&data.db){USE_RDS=true; if(DB_STATUS!=='ok') DB_STATUS='ok';}
-    if(data&&data.ok&&data.user){AUTH.user={email:data.user.email,name:data.user.name||''};AUTH.admin=!!data.admin;try{localStorage.setItem(SESSION_KEY,JSON.stringify(AUTH.user));}catch(_){}}
+    if(data&&data.ok&&data.user){AUTH.user={id:data.user.id,email:data.user.email,name:data.user.name||''};AUTH.admin=!!data.admin;try{localStorage.setItem(SESSION_KEY,JSON.stringify(AUTH.user));}catch(_){}}
     else if(data&&data.db&&!data.user){AUTH.admin=false;saveSession(null);}
   }catch(_){}
   return USE_RDS;
@@ -505,6 +508,19 @@ function examplePosts(){
    자료 올리기 → 즉시 처리 → 정리 대기열
    ========================================================= */
 const coverCanvas=new Map();
+const photoFiles=new Map();
+async function storePhotoFile(id){
+  const pending=photoFiles.get(id),m=M[id];
+  if(!pending||!m||pending.saving||guestMode||exampleMode||AUTH.user?.id!==pending.accountId)return;
+  pending.saving=true;
+  try{
+    await uploadMemberFile(pending.blob,{requestId:pending.requestId,materialId:id,role:'original',title:m.summary||'사진',sourceIds:[]},pending.accountId);
+    if(AUTH.user?.id!==pending.accountId)return;
+    m.fileSaved=true;m.fileError='';photoFiles.delete(id);refreshMemberMediaLibrary();
+    await saveMat(m);
+  }catch(e){if(AUTH.user?.id===pending.accountId){m.fileError=e.message;toast('사진 원본을 보관하지 못했어요. 자료함에서 다시 저장할 수 있어요.');}}
+  finally{pending.saving=false;}
+}
 async function ingestFiles(files,forPost=false){
   const arr=[...files].slice(0,30);
   if(!arr.length)return [];
@@ -538,7 +554,11 @@ async function ingestFiles(files,forPost=false){
         saveMat(sib);
       }
       if(forPost)coverCanvas.set(m.id,sheet);
-      M[m.id]=m; saveMat(m);ids.push(m.id);
+      M[m.id]=m; const saved=await saveMat(m);ids.push(m.id);
+      if(!guestMode&&!exampleMode&&AUTH.user?.id&&saved!==false){
+        photoFiles.set(m.id,{blob:f,requestId:crypto.randomUUID(),accountId:AUTH.user.id,saving:false});
+        await storePhotoFile(m.id);
+      }
     }catch(_){toast('열 수 없는 사진이 있어 건너뛰었어요');}
   }
   if(dup)toast(`비슷한 사진 ${dup}장은 묶어서 잘 나온 한 장만 쓸게요`);
@@ -909,7 +929,7 @@ function renderNav(){
    ========================================================= */
 function loadAccounts(){try{return JSON.parse(localStorage.getItem(AUTH_KEY)||'[]');}catch(_){return[];}}
 function saveAccounts(list){try{localStorage.setItem(AUTH_KEY,JSON.stringify(list));}catch(_){}}
-function loadSession(){try{const s=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');AUTH.user=s&&s.email?{email:s.email,name:s.name||''}:null;}catch(_){AUTH.user=null;}}
+function loadSession(){try{const s=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');AUTH.user=s&&s.email?{id:s.id,email:s.email,name:s.name||''}:null;}catch(_){AUTH.user=null;}}
 function saveSession(user){AUTH.user=user;try{if(user)localStorage.setItem(SESSION_KEY,JSON.stringify(user));else localStorage.removeItem(SESSION_KEY);}catch(_){}}
 async function hashPass(pw){
   try{
@@ -1101,7 +1121,7 @@ function matBadge(m,n){
   return m.kind||'분류 전';
 }
 function viewLibrary(){
-  const all=Object.values(M).sort((a,b)=>b.at-a.at);
+  const all=Object.values(M).filter(m=>m.src!=='video').sort((a,b)=>b.at-a.at);
   const f=UI.filter;
   const shown=all.filter(m=>!m.archived);
   const counts={};shown.forEach(m=>{counts[m.kind]=(counts[m.kind]||0)+1;});
@@ -1121,6 +1141,7 @@ function viewLibrary(){
     <div><h1>자료함</h1><p class="libp-lead">사진, 메뉴판, 글감을 모아두고 새 글을 만들 때 바로 활용하세요.</p><p class="libp-note">${esc(notice)}</p></div>
     <button class="libp-add" type="button" data-act="libAdd">＋ 자료 추가</button>
   </div>
+  ${!guestMode&&!exampleMode&&AUTH.user?'<section id="member-media-library" class="card stack"></section>':''}
   <div class="libp-quick">
     <div class="libp-box">
       ${UI.photoBusy?uploadStatusHtml():''}
@@ -1166,6 +1187,7 @@ function viewLibrary(){
         <div class="libp-desc">${esc(m.summary||(m.text||'').slice(0,80)||'정리하는 중이에요')}</div>
         <div class="libp-used">${m.used?`글에 ${m.used}번 씀 · 마지막 ${fmtDay(m.lastUsed)}`:'아직 안 씀'}${m.ends?` · ${esc(m.ends)}까지`:''}</div>
         ${m.status==='manual'?`<label class="sr" for="k${m.id}">종류</label><select id="k${m.id}" class="inp" data-kind="${m.id}">${KINDS.map(k=>`<option ${m.kind===k?'selected':''}>${k}</option>`).join('')}</select>`:''}
+        ${m.fileError?`<p class="small" role="alert">${esc(m.fileError)}</p>${photoFiles.has(m.id)?`<button type="button" class="btn sm" data-act="retryPhotoStore" data-v="${m.id}">원본 저장 다시 시도</button>`:''}`:''}
         <div class="libp-cardacts">
           ${m.archived?`<button class="use" type="button" data-act="unarchive" data-v="${m.id}">꺼내기</button>`:`<button class="use" type="button" data-act="useMat" data-v="${m.id}">이 자료로 글쓰기</button><button type="button" data-act="excl" data-v="${m.id}" aria-pressed="${m.excluded}">${m.excluded?'다시 쓰기':'쓰지 않음'}</button>`}
           <button type="button" data-act="libMore" data-v="${m.id}" aria-expanded="${more}" aria-label="더보기">⋯</button>
@@ -2121,6 +2143,7 @@ function initLanding(){
   rvs.forEach(e=>LD_OBS.observe(e));
 }
 function render(){
+  setMediaAccount(!guestMode&&!exampleMode&&AUTH.user?.id?AUTH.user.id:null);
   // Restored drafts may still point to a temporarily hidden channel. Keep saved data.
   if(UI.flow){if(!DRAFT_CH.includes(UI.flow.tab))UI.flow.tab='blog';UI.flow.selected=(UI.flow.selected||[]).filter(c=>CHMAP[c]);UI.flow.paceDropped=(UI.flow.paceDropped||[]).filter(c=>CHMAP[c]);}
   if(UI.view==='setup'&&AUTH.user&&!guestMode&&!exampleMode) openMemberCreate();
@@ -2146,6 +2169,7 @@ function render(){
     account:!guestMode&&AUTH.user?AUTH.user.email:'guest',flow:UI.flow,
     getDraft:()=>{syncInputs();const f=UI.flow,d=f.drafts[f.tab]||{};return {title:d.title||f.topic||'',text:d.body||'',photos:promotionBrief(f,M,S.profile).photos.map(photo=>photo.src)};}
   }:null);
+  mountMemberMediaLibrary(v==='library'&&!guestMode&&!exampleMode&&AUTH.user?document.getElementById('member-media-library'):null);
   if(v==='create'&&UI.flow?.stage==='input')mountCover();
 }
 function textModal(){return `<div class="modal-bg" data-act="closeModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="tmh" data-stop="1"><div class="row between"><h2 id="tmh">글·후기 붙여넣기</h2><button class="btn sm ghost" data-act="closeModal" aria-label="닫기">${ic('x',18)}</button></div><p class="small muted">예전에 쓴 블로그 글, 손님 후기, 공지 문구를 붙여넣으면 사실과 말투를 정리해 자료로 써요. 손님 실명·연락처는 지워주세요.</p><label class="sr" for="tmText">붙여넣을 글</label><textarea id="tmText" class="inp" rows="8"></textarea><div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="saveText">자료함에 넣기</button></div></div></div>`;}
@@ -2242,6 +2266,7 @@ document.addEventListener('click',async e=>{
   if(a!=='libMore') UI.libMore=null;
   if(a==='nav'||a==='ldStart'||a==='ldDemo'||a==='goFree'||a==='logout'||a==='doLogin'||a==='doSignup'||a==='goLanding'||a==='openSetup') UI.userNav=true;
   switch(a){
+    case 'retryPhotoStore': await storePhotoFile(v); render(); break;
     case 'refreshAi': await refreshAi(); break;
     case 'testAi': await testAi(); break;
     case 'nav': {
@@ -2264,7 +2289,7 @@ document.addEventListener('click',async e=>{
         if(!res.ok||!data||!data.ok){UI.authErr=(data&&data.error)||'로그인에 실패했어요';b.disabled=false;render();break;}
         authGen++;
         USE_RDS=true;
-        saveSession({email:data.user.email,name:data.user.name||''});
+        saveSession({id:data.user.id,email:data.user.email,name:data.user.name||''});
         AUTH.admin=!!data.admin;
         if(freeMode||exampleMode){window.location.assign('/');break;}
         toast(`${data.user.name||'사장님'}, 환영해요`);
@@ -2287,7 +2312,7 @@ document.addEventListener('click',async e=>{
         if(!res.ok||!data||!data.ok){UI.authErr=(data&&data.error)||'가입에 실패했어요';b.disabled=false;render();break;}
         authGen++;
         USE_RDS=true;
-        saveSession({email:data.user.email,name:data.user.name||name});
+        saveSession({id:data.user.id,email:data.user.email,name:data.user.name||name});
         if(freeMode||exampleMode){window.location.assign('/');break;}
         toast('가입했어요. 새 글을 만들어 볼까요?');
         await afterAuth(data.user.name||name); break;
@@ -2310,7 +2335,7 @@ document.addEventListener('click',async e=>{
         const {res,data}=await apiFetch('/api/auth/account',{method:'PUT',body:JSON.stringify({name,email,currentPassword:cur,newPassword:pass})});
         if(!res.ok||!data||!data.ok){UI.authErr=(data&&data.error)||'계정 저장에 실패했어요';b.disabled=false;render();break;}
         UI.authErr='';
-        saveSession({email:data.user.email,name:data.user.name||''});
+        saveSession({id:data.user.id,email:data.user.email,name:data.user.name||''});
         applyMemberShopName(data.user.name||name, prevName);
         stampAccount();
         persist(true);
@@ -2442,7 +2467,7 @@ document.addEventListener('click',async e=>{
     case 'excl': { const m=M[v]; m.excluded=!m.excluded; if(m.excluded)m.pinned=false; saveMat(m); render(); break; }
     case 'unarchive': { const m=M[v]; m.archived=false; m.lastUsed=Date.now(); if(m.ends&&new Date(m.ends).getTime()<Date.now())m.ends=null; saveMat(m); render(); break; }
     case 'delMat': UI.delAsk=v; UI.libMore=null; UI.modal='delMat'; render(); break;
-    case 'confirmDelMat': { const id=UI.delAsk; if(!id||!M[id]){UI.modal=null; UI.delAsk=null; render(); break;} UI.modal=null; UI.delAsk=null; await deleteMat(id); render(); toast(USE_RDS&&AUTH.user?'자료를 지웠어요. RDS에서도 삭제돼요':'자료를 지웠어요'); break; }
+    case 'confirmDelMat': { const id=UI.delAsk; if(!id||(!M[id]&&!AUTH.user)){UI.modal=null; UI.delAsk=null; render(); break;} UI.modal=null; UI.delAsk=null; const deleted=await deleteMat(id); render(); if(deleted)toast(USE_RDS&&AUTH.user?'자료를 지웠어요. RDS에서도 삭제돼요':'자료를 지웠어요'); break; }
     case 'saveStore': { const ok=await persist(true); toast(ok===false?'클라우드 저장에 실패했어요':'가게 정보를 저장했어요'); break; }
     case 'tone': S.profile.tone=v; persist(); render(); break;
     case 'addMenu': { const n=$('#mName').value.trim(),pr=parseMenuPrice($('#mPrice').value); if(!n||pr===null){toast('메뉴 이름과 올바른 원 단위 가격을 적어주세요');break;} S.profile.menu=applyMenuImport(S.profile.menu,[{name:n,price:String(pr),ok:true}]).menu; S.example=false; persist(true); render(); break; }

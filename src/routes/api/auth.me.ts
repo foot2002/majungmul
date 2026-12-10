@@ -15,7 +15,7 @@ export const Route = createFileRoute("/api/auth/me")({
           return json({
             ok: Boolean(user),
             db: true,
-            user: user ? { email: user.email, name: user.name } : null,
+            user: user ? { id: user.id, email: user.email, name: user.name } : null,
             admin: Boolean(user && isQuotaAdmin(user.email)),
           });
         } catch {

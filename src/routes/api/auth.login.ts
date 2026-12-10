@@ -39,7 +39,7 @@ export const Route = createFileRoute("/api/auth/login")({
           }
           const { token } = await createSession(String(user["id"]));
           return json(
-            { ok: true, admin: isQuotaAdmin(email), user: { email: user["email"], name: user["name"] || "" } },
+            { ok: true, admin: isQuotaAdmin(email), user: { id: user["id"], email: user["email"], name: user["name"] || "" } },
             { headers: { "set-cookie": sessionCookieValue(token) } },
           );
         } catch (error) {
