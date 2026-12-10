@@ -44,6 +44,10 @@ sudo systemctl restart majungmul-prod
 서버 DB 비밀번호를 로컬 파일에 복사하지 않는다.
 설정 항목은 [AI 연결 안내](../../docs/ai-integration.md)를 참고한다.
 
+같은 개발 DB의 SNS 계정을 사용하려면 로컬 `.env_dev`와 서버 개발 환경의
+`CHANNEL_CREDENTIAL_KEY`가 같아야 한다. 기존 키를 안전하게 전달하고 값은 로그나
+Git에 남기지 않는다. 서로 다른 키를 새로 만들면 저장된 계정을 복호화할 수 없다.
+
 서버에서는 systemd가 지정된 파일을 읽는다. 두 앱 모두 `NODE_ENV=production`이며
 `APP_ENV=prod` / `APP_ENV=dev`로 환경을 구분한다. 화면에는 환경 안내 배너를 표시하지 않는다.
 응답의 `X-Majungmul-Environment` 헤더로 환경을 확인할 수 있다.
@@ -244,7 +248,9 @@ curl --fail http://127.0.0.1:3001/ -o /dev/null
 
 엔드포인트 예: `majungmuldb.cav6wiwhibh6.ap-northeast-3.rds.amazonaws.com:5432`
 
-스키마는 환경별 데이터베이스에 적용한다. 운영은 `majungmul`, 개발은 `majungmul_dev`.
+스키마는 환경별 데이터베이스에 **테이블 소유자 계정으로 배포 전에** 적용한다.
+운영은 `majungmul`, 개발은 `majungmul_dev`다. 회원 권한 조회·가게 저장·관리자 API는
+스키마를 변경하지 않으며, 실행용 DB 계정에 테이블 소유권을 부여할 필요가 없다.
 
 ```sh
 sudo dnf install -y postgresql15

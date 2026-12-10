@@ -3,7 +3,6 @@ import type { getDb } from "./db";
 import { updateFreeLimit } from "./free-quota";
 import {
   asGrant,
-  ensurePermissionSchema,
   parseGrantInput,
   periodStart,
   postLabel,
@@ -44,7 +43,6 @@ function countInPeriod(rows: { createdAt: Date }[], period: PostGrant["period"],
 }
 
 export async function adminOverview(db: Sql) {
-  await ensurePermissionSchema(db);
   const [members, posts, services, recent] = await Promise.all([
     db`select count(*)::int as count from users`,
     db`select count(*)::int as count from member_post_ledger`,
@@ -69,7 +67,6 @@ export async function adminOverview(db: Sql) {
 }
 
 export async function listMembers(db: Sql, query: string) {
-  await ensurePermissionSchema(db);
   const q = query.trim().slice(0, 80);
   const like = `%${q.replace(/[%_]/g, "")}%`;
   const rows = await db`
@@ -98,7 +95,6 @@ export async function listMembers(db: Sql, query: string) {
 }
 
 export async function memberDetail(db: Sql, userId: string) {
-  await ensurePermissionSchema(db);
   if (!isUuid(userId)) return null;
   const users = await db`
     select u.id, u.email, u.name, u.created_at, s.state,
@@ -184,7 +180,6 @@ export async function saveMemberGrant(db: Sql, userId: string, grant: PostGrant)
 }
 
 export async function listPosts(db: Sql, query: string) {
-  await ensurePermissionSchema(db);
   const q = query.trim().slice(0, 80).toLowerCase();
   const rows = await db`
     select u.id as user_id, u.email, u.name, s.state
@@ -273,7 +268,6 @@ export async function deleteMemberPost(db: ReturnType<typeof getDb>, userId: str
 }
 
 export async function readSettings(db: Sql) {
-  await ensurePermissionSchema(db);
   const defaults = await db`select status, period, create_limit, edit_limit from site_member_defaults where id = 1`;
   const free = await db`select create_limit from free_use_policy where id = 1`;
   const services = await db`
@@ -294,7 +288,6 @@ export async function readSettings(db: Sql) {
 }
 
 export async function saveDefaults(db: Sql, grant: PostGrant) {
-  await ensurePermissionSchema(db);
   await db`
     insert into site_member_defaults (id, status, period, create_limit, edit_limit, updated_at)
     values (1, ${grant.status}, ${grant.period}, ${grant.createLimit}, ${grant.editLimit}, now())
@@ -329,7 +322,6 @@ export async function saveService(
   id: string | null,
   service: { name: string; description: string } & PostGrant,
 ) {
-  await ensurePermissionSchema(db);
   if (id) {
     if (!isUuid(id)) return null;
     const rows = await db`
@@ -356,14 +348,12 @@ export async function saveService(
 
 export async function deleteService(db: Sql, id: string) {
   if (!isUuid(id)) return false;
-  await ensurePermissionSchema(db);
   const rows = await db`delete from services where id = ${id}::uuid returning id`;
   return Boolean(rows[0]);
 }
 
 export async function setEntitlement(db: Sql, userId: string, serviceId: string, active: boolean) {
   if (!isUuid(userId) || !isUuid(serviceId)) return null;
-  await ensurePermissionSchema(db);
   const services = await db`
     select status, period, create_limit, edit_limit
     from services
