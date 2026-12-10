@@ -229,8 +229,9 @@ function shopBelongsToUser(){
 function persist(immediate){
   if(exampleMode) return true;
   stampAccount();
-  try{workspaceStorage().setItem(stateKey,JSON.stringify(S));}catch(_){}
-  if(guestMode) return true;
+  let localSaved=true;
+  try{workspaceStorage().setItem(stateKey,JSON.stringify(S));}catch(_){localSaved=false;}
+  if(guestMode) return localSaved;
   clearTimeout(saveT);
   if(immediate) return saveState();
   saveT=setTimeout(saveState,600);
@@ -1855,7 +1856,7 @@ function aiConnected(){return !!cap.sample;}
 function promotionContext(f){
   const brief=promotionBrief(f,M,S.profile),key=promotionImageKey(brief),accountId=!guestMode&&!exampleMode&&AUTH.user?AUTH.user.id:null;
   const accountMode=guestMode?'guest':exampleMode?'example':'member';
-  return {flow:f,brief,accountId,example:exampleMode,persist:()=>persistFlow(),isCurrent:()=>UI.flow===f&&UI.view==='create'&&f.stage==='review'&&(guestMode?'guest':exampleMode?'example':'member')===accountMode&&(!guestMode&&!exampleMode&&AUTH.user?AUTH.user.id:null)===accountId&&promotionImageKey(promotionBrief(f,M,S.profile))===key};
+  return {flow:f,brief,accountId,example:exampleMode,auto:!f.fellBack,persist:()=>persistFlow(true),isCurrent:()=>UI.flow===f&&UI.view==='create'&&f.stage==='review'&&(guestMode?'guest':exampleMode?'example':'member')===accountMode&&(!guestMode&&!exampleMode&&AUTH.user?AUTH.user.id:null)===accountId&&promotionImageKey(promotionBrief(f,M,S.profile))===key};
 }
 function createReview(f){
   const td=todos(f);const c=f.tab,ch=CHMAP[c],d=f.drafts[c]||{body:''},quality=f.fellBack?[]:photoDraftQuality(f.drafts);
@@ -2753,7 +2754,7 @@ async function doGenerate(exampleOnly=false){
     const drafts={};DRAFT_CH.forEach(c=>{const x=r[c]||{};drafts[c]={title:x.title||'',body:String(x.body||'')};});
     f.drafts=drafts;f.fellBack=exampleOnly||aiUnavailable;f.generatedBy=exampleOnly||aiUnavailable?'':PROVIDER_LABELS[provider];f.genMsg='가격·영업시간·금지 표현을 확인하고 있어요';render();
     await autoFixAll(f,false);if(!current())return;
-    f.orig=JSON.parse(JSON.stringify(f.drafts));f.stage='review';f.tab=exampleMode?'insta':'blog';f.startedAt=Date.now();f.generateError='';UI.aiError='';freeKept=!aiUnavailable;await persistFlow(true);render();window.scrollTo(0,0);if(USE_RDS&&AUTH.user&&!freeMode&&!exampleMode&&!aiUnavailable)toast('초안을 만들었어요. RDS에도 임시 저장돼요');
+    f.orig=JSON.parse(JSON.stringify(f.drafts));delete f.promotionImages;f.stage='review';f.tab=exampleMode?'insta':'blog';f.startedAt=Date.now();f.generateError='';UI.aiError='';freeKept=!aiUnavailable;await persistFlow(true);render();window.scrollTo(0,0);if(USE_RDS&&AUTH.user&&!freeMode&&!exampleMode&&!aiUnavailable)toast('초안을 만들었어요. RDS에도 임시 저장돼요');
   }catch(e){
     if(!current())return;
     if(e&&['not_configured','not_granted','no_sample'].includes(e.code)){

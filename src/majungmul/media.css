@@ -25,6 +25,10 @@
 .promo-image-card.selected {
   border-color: var(--accent);
 }
+.promo-image-card:only-child {
+  width: 100%;
+  max-width: 360px;
+}
 .promo-image-card > img {
   display: block;
   width: 100%;
