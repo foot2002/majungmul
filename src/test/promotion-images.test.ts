@@ -4,9 +4,17 @@ import { webcrypto } from "node:crypto";
 import {
   promotionImagePrompt,
   promotionImageRequestSchema,
+  promotionImagePlanSchema,
+  promotionImagePlanPrompt,
 } from "@/lib/ai/promotion-image-contracts";
-import { generatePromotionImage } from "@/lib/ai/promotion-image-service.server";
-import { requestPromotionImage } from "@/lib/ai/promotion-image-functions";
+import {
+  generatePromotionImage,
+  planPromotionImages,
+} from "@/lib/ai/promotion-image-service.server";
+import {
+  requestPromotionImage,
+  requestPromotionImagePlan,
+} from "@/lib/ai/promotion-image-functions";
 import { uploadMemberFile, memberFileUrl } from "@/lib/member-media-client";
 import {
   handlePromotionImageAction,
@@ -22,11 +30,12 @@ import { NaverPanel } from "@/majungmul/naver-publish";
 import { SocialPanel } from "@/majungmul/social-publish";
 import type { NaverClient } from "@/lib/sns/naver-client";
 import type { SocialClient } from "@/lib/sns/social-client";
-import type { MediaBrief } from "@/majungmul/media";
+import { loadMediaImage, type MediaBrief } from "@/majungmul/media";
 
 vi.mock("@/lib/ai/promotion-image-functions", () => ({
   getPromotionImageConfiguration: vi.fn(async () => ({ ready: true })),
   requestPromotionImage: vi.fn(),
+  requestPromotionImagePlan: vi.fn(),
 }));
 vi.mock("@/lib/member-media-client", () => ({ uploadMemberFile: vi.fn(), memberFileUrl: vi.fn() }));
 vi.mock("@/majungmul/member-media-library", () => ({ refreshMemberMediaLibrary: vi.fn() }));
@@ -65,6 +74,15 @@ const env = {
   OPENAI_API_KEY: "private-test-key",
   LLM_IMAGE_MODEL: "configured-image-model",
 };
+const plan = (count = 3) => ({
+  summary: `서로 다른 정보를 ${count}장에 담습니다.`,
+  images: Array.from({ length: count }, (_, i) => ({
+    sourceIndex: 0,
+    role: `홍보 역할 ${i + 1}`,
+    title: `창가의 이야기 ${i + 1}`,
+    direction: `사진에서 보이는 ${i === 0 ? "공간" : "소품"}의 조명과 구도를 다듬는다.`,
+  })),
+});
 let panels: Array<NaverPanel | SocialPanel> = [];
 beforeEach(() => {
   vi.clearAllMocks();
@@ -82,6 +100,7 @@ beforeEach(() => {
     ok: true,
     value: { image: `data:image/jpeg;base64,${btoa("ai-" + data.slot)}` },
   }));
+  vi.mocked(requestPromotionImagePlan).mockResolvedValue({ ok: true, value: plan() });
 });
 afterEach(() => {
   panels.forEach((p) => p.detach());
@@ -175,7 +194,7 @@ it("makes three distinct cards from one photo and shares exactly the selected pr
 });
 it("supports two images, retains partial success and retries only the missing image", async () => {
   const { act, ctx, flow } = setup();
-  await act("promoCount", "2");
+  vi.mocked(requestPromotionImagePlan).mockResolvedValue({ ok: true, value: plan(2) });
   vi.mocked(requestPromotionImage)
     .mockResolvedValueOnce({ ok: true, value: { image: "data:image/jpeg;base64,YQ==" } })
     .mockResolvedValueOnce({ ok: false, error: "일시 오류" });
@@ -185,6 +204,7 @@ it("supports two images, retains partial success and retries only the missing im
   expect(document.body.textContent).toContain("일시 오류");
   await act("promoGenerate");
   expect(requestPromotionImage).toHaveBeenCalledTimes(3);
+  expect(requestPromotionImagePlan).toHaveBeenCalledTimes(1);
   expect(promotionPublishMedia(flow, ctx.brief).photos).toHaveLength(2);
   expect(promotionPublishMedia(flow, ctx.brief).photos[0]).toBe(first);
 });
@@ -218,7 +238,7 @@ it("does not reuse previous-photo cards, create AI in example mode, or persist m
   vi.mocked(uploadMemberFile).mockResolvedValue({ id: "saved-file" } as Awaited<
     ReturnType<typeof uploadMemberFile>
   >);
-  await act("promoCount", "2");
+  vi.mocked(requestPromotionImagePlan).mockResolvedValue({ ok: true, value: plan(2) });
   await act("promoGenerate");
   expect(uploadMemberFile).toHaveBeenCalledTimes(2);
   expect(uploadMemberFile).toHaveBeenCalledWith(
@@ -229,7 +249,8 @@ it("does not reuse previous-photo cards, create AI in example mode, or persist m
   expect(serializePromotionImages(flow.promotionImages)?.cards[0]).not.toHaveProperty("src");
   const changed = { ...ctx.brief, photos: [{ ...brief.photos[0]!, id: "replacement" }] };
   expect(promotionImageKey(changed)).not.toBe(flow.promotionImages?.key);
-  expect(promotionPublishMedia(flow, changed).photos).toEqual([brief.photos[0]!.src]);
+  expect(promotionPublishMedia(flow, changed).photos).toEqual([]);
+  expect(promotionPublishMedia(flow, changed).mediaError).toContain("자동");
   const example = setup();
   example.ctx.example = true;
   await example.act("promoGenerate");
@@ -312,3 +333,185 @@ it.each(["naver", "instagram", "threads", "facebook"] as const)(
     expect(client.publish.mock.calls[0]![0]).toMatchObject({ photos: expected });
   },
 );
+
+it.each([1, 2, 3])(
+  "automatically generates exactly the LLM-planned %i images once, without count or start controls",
+  async (count) => {
+    const { ctx, flow, render: baseRender } = setup();
+    ctx.brief.post = "실제 사진과 함께 소개할 완성된 홍보 글";
+    vi.mocked(requestPromotionImagePlan).mockResolvedValue({ ok: true, value: plan(count) });
+    const render = () => {
+      baseRender();
+      mountPromotionImages(ctx, render);
+    };
+    render();
+    mountPromotionImages(ctx, render);
+    mountPromotionImages(ctx, render);
+    expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([]);
+    await waitFor(() => expect(flow.promotionImages?.phase).toBe("ready"));
+    expect(requestPromotionImagePlan).toHaveBeenCalledTimes(1);
+    expect(requestPromotionImagePlan).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ post: ctx.brief.post, images: expect.any(Array) }),
+      }),
+    );
+    expect(requestPromotionImage).toHaveBeenCalledTimes(count);
+    expect(promotionPublishMedia(flow, ctx.brief).photos).toHaveLength(count);
+    expect(document.querySelector("[data-act=promoCount],[data-act=promoGenerate]")).toBeNull();
+    expect(requestPromotionImage).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ plan: plan(count).images[0] }) }),
+    );
+    render();
+    render();
+    expect(requestPromotionImagePlan).toHaveBeenCalledTimes(1);
+    const restored = setup();
+    restored.flow.promotionImages = structuredClone(flow.promotionImages!);
+    restored.render();
+    mountPromotionImages(restored.ctx, restored.render);
+    expect(requestPromotionImage).toHaveBeenCalledTimes(count);
+  },
+);
+it("calls the configured LLM with photos and post for a minimum image plan, without a fixed count fallback", async () => {
+  const inputPlan = {
+    images: [input.image],
+    topic: input.topic,
+    name: "",
+    area: "",
+    post: "사진 속 공간 소개",
+  };
+  const response = (value: unknown) =>
+    Response.json({
+      choices: [{ finish_reason: "stop", message: { content: JSON.stringify(value) } }],
+    });
+  const fetcher = vi.fn().mockImplementation(async () => response(plan(1)));
+  const config = { ...env, LLM_DEFAULT_PROVIDER: "openai", LLM_OPENAI_MODEL: "test-vision-model" };
+  const result = await planPromotionImages(inputPlan, config, fetcher);
+  expect(result).toEqual({ ok: true, value: plan(1) });
+  const [url, init] = fetcher.mock.calls[0]!;
+  expect(url).toContain("/chat/completions");
+  const request = JSON.parse(init.body);
+  expect(request.response_format).toMatchObject({
+    type: "json_schema",
+    json_schema: { name: "promotionImagePlan", strict: true },
+  });
+  expect(request.messages[1].content).toContainEqual({
+    type: "image_url",
+    image_url: { url: input.image },
+  });
+  expect(promotionImagePlanPrompt(inputPlan)).toContain("기본은 1장");
+  expect(promotionImagePlanSchema.safeParse({ summary: "없음", images: [] }).success).toBe(false);
+  fetcher.mockImplementation(async () =>
+    response({ ...plan(1), images: [{ ...plan(1).images[0], sourceIndex: 2 }] }),
+  );
+  expect((await planPromotionImages(inputPlan, config, fetcher)).ok).toBe(false);
+});
+it("plans through Claude's supported schema and rejects more than three images before generation", async () => {
+  const config = {
+    ...env,
+    ANTHROPIC_API_KEY: "test-key",
+    LLM_ANTHROPIC_MODEL: "claude-sonnet-5-5",
+  };
+  const inputPlan = {
+    images: [input.image],
+    topic: input.topic,
+    name: "",
+    area: "",
+    post: "공간 소개",
+  };
+  let output = plan(2);
+  const fetcher = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body));
+    if (JSON.stringify(body.output_config.format.schema).includes('"maxItems"'))
+      return Response.json({ error: { message: "Unsupported array constraint" } }, { status: 400 });
+    return Response.json({
+      stop_reason: "end_turn",
+      content: [{ type: "text", text: JSON.stringify(output) }],
+    });
+  });
+  expect(await planPromotionImages(inputPlan, config, fetcher)).toEqual({
+    ok: true,
+    value: output,
+  });
+  output = plan(4);
+  expect((await planPromotionImages(inputPlan, config, fetcher)).ok).toBe(false);
+  expect(requestPromotionImage).not.toHaveBeenCalled();
+});
+it("does not automatically retry failed planning or resume a persisted billable request on reload", async () => {
+  const { ctx, flow, render: baseRender } = setup();
+  vi.mocked(requestPromotionImagePlan).mockResolvedValue({ ok: false, error: "계획 응답 실패" });
+  const render = () => {
+    baseRender();
+    mountPromotionImages(ctx, render);
+  };
+  render();
+  await waitFor(() => expect(flow.promotionImages?.phase).toBe("error"));
+  render();
+  render();
+  expect(requestPromotionImagePlan).toHaveBeenCalledTimes(1);
+  expect(requestPromotionImage).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain("계획 응답 실패");
+  expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([]);
+  const restored = setup();
+  restored.flow.promotionImages = {
+    key: promotionImageKey(restored.ctx.brief),
+    count: 2,
+    mode: "ai",
+    phase: "generating",
+    plan: plan(2),
+    cards: [],
+  };
+  restored.render();
+  mountPromotionImages(restored.ctx, restored.render);
+  expect(restored.flow.promotionImages.phase).toBe("error");
+  expect(requestPromotionImage).not.toHaveBeenCalled();
+  expect(requestPromotionImagePlan).toHaveBeenCalledTimes(1);
+});
+it("never starts automatic generation for examples or fallback text", () => {
+  for (const example of [true, false]) {
+    const { ctx, render } = setup();
+    ctx.example = example;
+    ctx.auto = false;
+    render();
+    mountPromotionImages(ctx, render);
+  }
+  expect(requestPromotionImagePlan).not.toHaveBeenCalled();
+  expect(requestPromotionImage).not.toHaveBeenCalled();
+});
+it("uses the LLM-selected reference photo and title rather than rotating through inputs", async () => {
+  const { ctx, flow, act } = setup();
+  ctx.brief.photos.push({ ...brief.photos[0]!, id: "second", src: "data:image/jpeg;base64,dHdv" });
+  const planned = plan(1);
+  planned.images[0]!.sourceIndex = 1;
+  vi.mocked(requestPromotionImagePlan).mockResolvedValue({ ok: true, value: planned });
+  await act("promoGenerate");
+  expect(loadMediaImage).toHaveBeenNthCalledWith(3, ctx.brief.photos[1]!.src);
+  expect(flow.promotionImages?.cards[0]?.title).toBe(planned.images[0]!.title);
+  expect(requestPromotionImage).toHaveBeenCalledTimes(1);
+});
+it("recovers a completed persisted set without a false interruption or new provider calls", () => {
+  const { ctx, flow, render } = setup();
+  flow.promotionImages = {
+    key: promotionImageKey(ctx.brief),
+    count: 1,
+    plan: plan(1),
+    mode: "ai",
+    phase: "generating",
+    cards: [{ id: "completed", slot: 0, src: brief.photos[0]!.src, title: "완성", selected: true }],
+  };
+  render();
+  mountPromotionImages(ctx, render);
+  expect(flow.promotionImages.phase).toBe("ready");
+  expect(flow.promotionImages.error).toBeUndefined();
+  expect(requestPromotionImagePlan).not.toHaveBeenCalled();
+  expect(requestPromotionImage).not.toHaveBeenCalled();
+});
+it("does not charge when the initial progress marker cannot be saved", async () => {
+  const { ctx, flow, persist, act } = setup();
+  persist.mockReturnValue(false);
+  await act("promoGenerate");
+  expect(flow.promotionImages?.phase).toBe("error");
+  expect(flow.promotionImages?.error).toContain("저장하지 못했어요");
+  mountPromotionImages(ctx, () => {});
+  expect(requestPromotionImagePlan).not.toHaveBeenCalled();
+  expect(requestPromotionImage).not.toHaveBeenCalled();
+});

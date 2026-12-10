@@ -19,6 +19,24 @@ const draft = (title: boolean, description: string) =>
 // Use the common OpenAI/Claude JSON Schema subset. Length and photo-index
 // completeness are still checked by the original Zod contract after decoding.
 export function promotionOutputSchema(input: GenerateInput): JsonSchema | undefined {
+  if (input.task === "promotionImagePlan")
+    return object({
+      summary: string("사용자에게 보여줄 최종 이미지 구성 설명 한 문장, 120자 이내"),
+      images: {
+        type: "array",
+        minItems: 1,
+        // Claude's structured schema supports minItems 0/1 only. Enforce the
+        // 1–3 bound in the prompt and Zod decoder before any image is generated.
+        description:
+          "홍보에 필요한 최소 장수. 1장이 충분하면 1개만. 중복된 정보로 2~3장을 채우지 않는다.",
+        items: object({
+          sourceIndex: { type: "integer", enum: input.images.map((_, i) => i) },
+          role: string("이미지의 홍보 역할, 20자 이내"),
+          title: string("확인된 사실만 담은 한국어 홍보 문구, 24자 이내"),
+          direction: string("실제 사진을 보완할 조명·색감·구도 지시, 600자 이내"),
+        }),
+      },
+    });
   if (!["photoPromotion", "photoPreparation", "drafts"].includes(input.task)) return undefined;
   const drafts = object({
     blog: draft(true, "600~900자, 사실이 부족하면 더 짧게, 최대 1100자."),

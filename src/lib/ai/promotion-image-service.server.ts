@@ -5,10 +5,48 @@ import {
   promotionImageRequestSchema,
   type PromotionImageRequest,
 } from "./promotion-image-contracts";
+import {
+  promotionImagePlanPrompt,
+  promotionImagePlanSchema,
+  promotionImagePlanRequestSchema,
+  type PromotionImagePlanRequest,
+} from "./promotion-image-contracts";
+import { generateJson, getAiStatus } from "./service.server";
 
 const acquire = createSceneBudget();
 type Environment = Record<string, string | undefined>;
 const fail = (error: string) => ({ ok: false as const, error });
+
+export async function planPromotionImages(
+  input: PromotionImagePlanRequest,
+  env: Environment = process.env,
+  fetcher: typeof fetch = fetch,
+) {
+  if (!promotionImagePlanRequestSchema.safeParse(input).success)
+    return fail("사진과 글 내용을 확인해 주세요.");
+  if (!sceneConfiguration(env).image) return fail("AI 홍보이미지를 만들 OpenAI 연결이 필요해요.");
+  const status = getAiStatus(env);
+  const provider =
+    status.providers.find((p) => p.id === status.defaultProvider && p.configured) ||
+    status.providers.find((p) => p.configured);
+  if (!provider) return fail("이미지 구성을 판단할 AI 연결이 필요해요.");
+  const result = await generateJson(
+    {
+      provider: provider.id,
+      task: "promotionImagePlan",
+      prompt: promotionImagePlanPrompt(input),
+      images: input.images,
+      modelTier: "default",
+    },
+    env,
+    fetcher,
+  );
+  if (!result.ok) return fail(result.error.message);
+  const plan = promotionImagePlanSchema.safeParse(JSON.parse(result.json));
+  if (!plan.success || plan.data.images.some((p) => p.sourceIndex >= input.images.length))
+    return fail("이미지 구성을 확인하지 못했어요. 다시 시도해 주세요.");
+  return { ok: true as const, value: plan.data };
+}
 
 export async function generatePromotionImage(
   input: PromotionImageRequest,

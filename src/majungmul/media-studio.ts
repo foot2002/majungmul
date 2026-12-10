@@ -83,6 +83,7 @@ export function promotionBrief(
     area: profile.area,
     hours: profile.hours,
     captions: flow.drafts["shorts"]?.body || "",
+    post: flow.drafts["blog"]?.body || flow.drafts["insta"]?.body || "",
     photos,
     menus: (profile.menu || []).map((item) => item.name),
   };
@@ -139,7 +140,7 @@ export function mediaStudioHtml(brief: MediaBrief, promotionImages?: string): st
           : "아직 완성된 AI 동영상이 없어요. 위에서 연출 사진을 만든 뒤 ‘이 사진을 6초 AI 영상으로’를 눌러 장면을 완성해 주세요.";
   const resultKind = video?.kind === "ai" ? "AI장면포함" : "사진편집";
   return `<section class="media-studio card stack" aria-labelledby="mediaTitle">
-    <div class="row between"><div class="stack" style="gap:4px"><span class="media-eyebrow">오늘의 홍보 이미지 & 영상 · 선택</span><h2 id="mediaTitle">보여주면, 더 가고 싶어져요</h2><p class="small muted">고른 사진을 바탕으로 홍보이미지와 영상을 만들어요. 사진 한 장으로도 서로 다른 홍보이미지 2~3장을 준비할 수 있어요.</p></div><button class="btn sm" data-act="openPicker">사진 더 고르기</button></div>
+    <div class="row between"><div class="stack" style="gap:4px"><span class="media-eyebrow">오늘의 홍보 이미지 & 영상 · 선택</span><h2 id="mediaTitle">보여주면, 더 가고 싶어져요</h2><p class="small muted">사진과 글에 필요한 홍보이미지는 AI가 자동으로 준비해요. 영상은 원하는 설정으로 별도 제작할 수 있어요.</p></div><button class="btn sm" data-act="openPicker">사진 더 고르기</button></div>
     ${shortsStudioHtml(sourceBrief)}
     <!-- AI 장면 추가 기능 임시 숨김
     <details class="media-advanced"><summary>추가 기능 · 음식·손님이 움직이는 AI 장면</summary>${aiScenesHtml(sourceBrief)}</details>

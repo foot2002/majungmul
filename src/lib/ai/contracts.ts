@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { shortsScriptSchema } from "./shorts-contracts";
+import { promotionImagePlanSchema } from "./promotion-image-contracts";
 
 export const providerSchema = z.enum(["anthropic", "openai"]);
 export type AiProvider = z.infer<typeof providerSchema>;
@@ -64,6 +65,7 @@ const fact = z.union([
 
 // Validate model output before legacy rendering and post-processing use it.
 export const outputSchemas = {
+  promotionImagePlan: promotionImagePlanSchema,
   shortsScript: shortsScriptSchema,
   drafts: channelDrafts,
   photoPromotion: photoPromotionSchema,
@@ -114,6 +116,7 @@ export const generateSchema = z
   .object({
     provider: providerSchema,
     task: z.enum([
+      "promotionImagePlan",
       "shortsScript",
       "drafts",
       "photoPromotion",
@@ -139,7 +142,9 @@ export const generateSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    const photoTask = ["photoPromotion", "photoPreparation"].includes(value.task);
+    const photoTask = ["photoPromotion", "photoPreparation", "promotionImagePlan"].includes(
+      value.task,
+    );
     if ((photoTask && value.images.length < 1) || (!photoTask && value.images.length > 1)) {
       ctx.addIssue({
         code: "custom",
