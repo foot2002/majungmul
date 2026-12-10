@@ -12,7 +12,14 @@ const mocks = vi.hoisted(() => ({
   poll: vi.fn(),
   provider: vi.fn(),
   download: vi.fn(),
+  member: vi.fn(),
+  saveFile: vi.fn(),
 }));
+vi.mock("../lib/member-media-client", () => ({
+  mediaAccount: mocks.member,
+  uploadMemberFile: mocks.saveFile,
+}));
+vi.mock("../majungmul/member-media-library", () => ({ refreshMemberMediaLibrary: vi.fn() }));
 vi.mock("../majungmul/shorts-video", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../majungmul/shorts-video")>()),
   cacheShortsVideo: mocks.download,
@@ -75,6 +82,8 @@ const script = {
   })),
 };
 beforeEach(() => {
+  mocks.member.mockReset().mockReturnValue(null);
+  mocks.saveFile.mockReset().mockResolvedValue({ id: "stored-file" });
   vi.resetModules();
   mocks.closeAudio.mockReset().mockResolvedValue(undefined);
   mocks.prepareAudio
@@ -374,5 +383,32 @@ describe("one-click shorts generation", () => {
     expect(mocks.speech).not.toHaveBeenCalled();
     expect(mocks.record).not.toHaveBeenCalled();
     expect(document.querySelector('[role="alert"]')?.textContent).toContain("음성을 시작하지");
+  });
+  it("automatically saves a member's finished short without changing guest behavior", async () => {
+    mocks.member.mockReturnValue("fixture-member");
+    const { act } = await setup();
+    await act("shortsGenerate");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("내 자료함에 저장했어요"));
+    expect(mocks.saveFile).toHaveBeenCalledTimes(1);
+    expect(mocks.saveFile.mock.calls[0]![1]).toMatchObject({
+      role: "video",
+      mode: "narration",
+      duration: 15,
+      sourceIds: ["a", "b"],
+    });
+    expect(mocks.saveFile.mock.calls[0]![2]).toBe("fixture-member");
+  });
+  it("retries only storage with the same request ID after a save failure", async () => {
+    mocks.member.mockReturnValue("fixture-member");
+    mocks.saveFile.mockRejectedValueOnce(new Error("저장 연결 실패"));
+    const { act } = await setup();
+    await act("shortsGenerate");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("자료함 저장 다시 시도"));
+    const requestId = mocks.saveFile.mock.calls[0]![1].requestId;
+    await act("shortsSave");
+    expect(mocks.saveFile.mock.calls[1]![1].requestId).toBe(requestId);
+    expect(mocks.record).toHaveBeenCalledTimes(1);
+    expect(mocks.script).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain("내 자료함에 저장했어요");
   });
 });

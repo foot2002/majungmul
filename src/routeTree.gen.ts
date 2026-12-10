@@ -21,6 +21,7 @@ import { Route as ApiFreeQuotaRouteImport } from './routes/api/free.quota'
 import { Route as ApiHealthDbRouteImport } from './routes/api/health.db'
 import { Route as ApiPostQuotaRouteImport } from './routes/api/post.quota'
 import { Route as ApiShopMaterialsRouteImport } from './routes/api/shop.materials'
+import { Route as ApiShopMediaRouteImport } from './routes/api/shop.media'
 import { Route as ApiShopStateRouteImport } from './routes/api/shop.state'
 import { Route as ApiShortsVideoRouteImport } from './routes/api/shorts.video'
 import { Route as ApiSnsMemberTicketRouteImport } from './routes/api/sns.member-ticket'
@@ -87,6 +88,11 @@ const ApiShopMaterialsRoute = ApiShopMaterialsRouteImport.update({
   path: '/api/shop/materials',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiShopMediaRoute = ApiShopMediaRouteImport.update({
+  id: '/api/shop/media',
+  path: '/api/shop/media',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiShopStateRoute = ApiShopStateRouteImport.update({
   id: '/api/shop/state',
   path: '/api/shop/state',
@@ -126,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
+  '/api/shop/media': typeof ApiShopMediaRoute
   '/api/shop/state': typeof ApiShopStateRoute
   '/api/shorts/video': typeof ApiShortsVideoRoute
   '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
@@ -145,6 +152,7 @@ export interface FileRoutesByTo {
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
+  '/api/shop/media': typeof ApiShopMediaRoute
   '/api/shop/state': typeof ApiShopStateRoute
   '/api/shorts/video': typeof ApiShortsVideoRoute
   '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
+  '/api/shop/media': typeof ApiShopMediaRoute
   '/api/shop/state': typeof ApiShopStateRoute
   '/api/shorts/video': typeof ApiShortsVideoRoute
   '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
@@ -186,6 +195,7 @@ export interface FileRouteTypes {
     | '/api/health/db'
     | '/api/post/quota'
     | '/api/shop/materials'
+    | '/api/shop/media'
     | '/api/shop/state'
     | '/api/shorts/video'
     | '/api/sns/member-ticket'
@@ -205,6 +215,7 @@ export interface FileRouteTypes {
     | '/api/health/db'
     | '/api/post/quota'
     | '/api/shop/materials'
+    | '/api/shop/media'
     | '/api/shop/state'
     | '/api/shorts/video'
     | '/api/sns/member-ticket'
@@ -224,6 +235,7 @@ export interface FileRouteTypes {
     | '/api/health/db'
     | '/api/post/quota'
     | '/api/shop/materials'
+    | '/api/shop/media'
     | '/api/shop/state'
     | '/api/shorts/video'
     | '/api/sns/member-ticket'
@@ -244,6 +256,7 @@ export interface RootRouteChildren {
   ApiHealthDbRoute: typeof ApiHealthDbRoute
   ApiPostQuotaRoute: typeof ApiPostQuotaRoute
   ApiShopMaterialsRoute: typeof ApiShopMaterialsRoute
+  ApiShopMediaRoute: typeof ApiShopMediaRoute
   ApiShopStateRoute: typeof ApiShopStateRoute
   ApiShortsVideoRoute: typeof ApiShortsVideoRoute
   ApiSnsMemberTicketRoute: typeof ApiSnsMemberTicketRoute
@@ -337,6 +350,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiShopMaterialsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/shop/media': {
+      id: '/api/shop/media'
+      path: '/api/shop/media'
+      fullPath: '/api/shop/media'
+      preLoaderRoute: typeof ApiShopMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/shop/state': {
       id: '/api/shop/state'
       path: '/api/shop/state'
@@ -388,6 +408,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHealthDbRoute: ApiHealthDbRoute,
   ApiPostQuotaRoute: ApiPostQuotaRoute,
   ApiShopMaterialsRoute: ApiShopMaterialsRoute,
+  ApiShopMediaRoute: ApiShopMediaRoute,
   ApiShopStateRoute: ApiShopStateRoute,
   ApiShortsVideoRoute: ApiShortsVideoRoute,
   ApiSnsMemberTicketRoute: ApiSnsMemberTicketRoute,

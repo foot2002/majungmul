@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getUserFromRequest, json } from "@/server/auth";
 import { getDb, hasDatabaseUrl } from "@/server/db";
+import { mediaFileService } from "@/server/media-files";
 
 export const Route = createFileRoute("/api/shop/materials")({
   server: {
@@ -78,7 +79,7 @@ export const Route = createFileRoute("/api/shop/materials")({
           const id = String(url.searchParams.get("id") || "").trim();
           if (!id) return json({ ok: false, error: "id required" }, { status: 400 });
           const db = getDb();
-          await db`delete from materials where user_id = ${user.id}::uuid and id = ${id}`;
+          await mediaFileService(db).removeMaterial(user.id, id);
           return json({ ok: true });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);

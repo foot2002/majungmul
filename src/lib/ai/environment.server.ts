@@ -24,6 +24,12 @@ export function developmentEnvironment(directory: string): Record<string, string
           "SESSION_SECRET",
           "CHANNEL_CREDENTIAL_KEY",
           "APP_ENV",
+          "S3_MEDIA_BUCKET",
+          "AWS_REGION",
+          "AWS_PROFILE",
+          "AWS_ACCESS_KEY_ID",
+          "AWS_SECRET_ACCESS_KEY",
+          "AWS_SESSION_TOKEN",
         ].includes(key),
     ),
   );

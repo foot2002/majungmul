@@ -22,12 +22,15 @@
     "ai:models": "node --env-file=.env_dev scripts/list-ai-models.mjs",
     "sns:connector": "npm --prefix tools/sns-connector start",
     "sns:connector:dev": "SNS_APP_ORIGINS=https://16.208.56.91:8443 npm run sns:connector",
-    "sns:test": "npm --prefix tools/sns-connector test"
+    "sns:test": "npm --prefix tools/sns-connector test",
+    "db:media:dev": "node --env-file=.env_dev scripts/migrate-media.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1188.0",
+    "@aws-sdk/s3-request-presigner": "^3.1188.0",
     "@hookform/resolvers": "^5.2.2",
     "@radix-ui/react-accordion": "^1.2.12",
     "@radix-ui/react-alert-dialog": "^1.1.15",

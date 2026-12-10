@@ -673,3 +673,6 @@ body.landing main{max-width:none;padding:0;gap:0}
   .stt-task{align-items:flex-start}
   .stt-record,.stt-summary,.stt-split{grid-template-columns:1fr}
 }
+.member-file-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px; }
+#member-media-library { margin:24px 0; }
+#member-media-library video, #member-media-library img { width:100%; object-fit:contain; border-radius:12px; }
