@@ -206,49 +206,6 @@ export function postLabel(post: PostSnap) {
   return "제목 없음";
 }
 
-export async function ensurePermissionSchema(db: Sql) {
-  await db`
-      CREATE TABLE IF NOT EXISTS site_member_defaults (
-        id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
-        period TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day', 'week', 'month', 'year')),
-        create_limit INTEGER NOT NULL DEFAULT 1 CHECK (create_limit >= 0),
-        edit_limit INTEGER NOT NULL DEFAULT 3 CHECK (edit_limit >= 0),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )
-    `;
-    await db`INSERT INTO site_member_defaults (id) VALUES (1) ON CONFLICT (id) DO NOTHING`;
-    await db`
-      CREATE TABLE IF NOT EXISTS services (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        name TEXT NOT NULL,
-        description TEXT NOT NULL DEFAULT '',
-        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
-        period TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day', 'week', 'month', 'year')),
-        create_limit INTEGER NOT NULL DEFAULT 1 CHECK (create_limit >= 0),
-        edit_limit INTEGER NOT NULL DEFAULT 3 CHECK (edit_limit >= 0),
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )
-    `;
-    await db`
-      CREATE TABLE IF NOT EXISTS member_service_grants (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        service_id UUID NOT NULL REFERENCES services(id) ON DELETE CASCADE,
-        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
-        period TEXT NOT NULL CHECK (period IN ('day', 'week', 'month', 'year')),
-        create_limit INTEGER NOT NULL CHECK (create_limit >= 0),
-        edit_limit INTEGER NOT NULL CHECK (edit_limit >= 0),
-        granted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        UNIQUE (user_id, service_id)
-      )
-    `;
-    await db`CREATE INDEX IF NOT EXISTS member_service_grants_user_idx ON member_service_grants (user_id)`;
-    await db`ALTER TABLE member_post_ledger ADD COLUMN IF NOT EXISTS grant_source TEXT NOT NULL DEFAULT 'base'`;
-  await db`ALTER TABLE member_post_ledger ADD COLUMN IF NOT EXISTS service_grant_id UUID`;
-}
-
 function createdAtOf(post: PostSnap, now: Date) {
   const at = Number(post.at);
   if (!Number.isFinite(at) || at <= 0 || at > now.getTime()) return now;
@@ -296,7 +253,8 @@ export class PostQuotaError extends Error {
 }
 
 async function lockGrant(db: Sql, userId: string): Promise<PostGrant> {
-  await ensurePermissionSchema(db);
+  // Tables/defaults are installed by deploy/rds/schema.sql with the schema owner.
+  // Request handlers use the application role and must not run owner-only DDL.
   await db`
     insert into member_post_grants (user_id, status, period, create_limit, edit_limit)
     select ${userId}::uuid, status, period, create_limit, edit_limit
