@@ -8,6 +8,9 @@ import {
   type HeadObjectCommandOutput,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { fromInstanceMetadata } from "@smithy/credential-provider-imds";
+
+const instanceCredentials = fromInstanceMetadata({ timeout: 2000, maxRetries: 2 });
 
 export class MediaStorageError extends Error {
   constructor(
@@ -31,9 +34,11 @@ function client() {
       "파일 보관 연결을 준비 중이에요. 다운로드로 먼저 저장해 주세요.",
       503,
     );
-  // Default credential chain: local AWS profile / EC2 IAM role. No browser credentials.
+  // Local AWS profile / explicit EC2 IAM role. No browser credentials.
   return new S3Client({
     region: config.region,
+    // EC2 uses its role directly; local development retains the CLI credential chain.
+    ...(process.env["S3_USE_INSTANCE_ROLE"] === "1" ? { credentials: instanceCredentials } : {}),
     requestChecksumCalculation: "WHEN_REQUIRED",
     requestHandler: { connectionTimeout: 5000, requestTimeout: 30000 },
   });
