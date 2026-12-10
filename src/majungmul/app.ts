@@ -4,6 +4,7 @@
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { mountNaverPublish } from './naver-publish';
 import { mountSocialPublish } from './social-publish';
+import { promotionImagesHtml, mountPromotionImages, handlePromotionImageAction, promotionPublishMedia, serializePromotionImages, promotionImageKey } from './promotion-images';
 import { createAiSample, getAiConfiguration, resolveAiProvider, saveAiPreference } from '@/lib/ai/client';
 import { buildPhotoPreparationPrompt, applyPreparationText } from '@/lib/ai/photo-preparation';
 import { PROVIDER_LABELS } from '@/lib/ai/contracts';
@@ -243,6 +244,7 @@ function serializeFlow(f){
   delete copy.busy;
   delete copy.genMsg;
   delete copy.preparing;
+  if(copy.promotionImages)copy.promotionImages=serializePromotionImages(copy.promotionImages);
   return copy;
 }
 function restoreFlow(raw){
@@ -1850,6 +1852,11 @@ function createInput(f){
   </div>`;
 }
 function aiConnected(){return !!cap.sample;}
+function promotionContext(f){
+  const brief=promotionBrief(f,M,S.profile),key=promotionImageKey(brief),accountId=!guestMode&&!exampleMode&&AUTH.user?AUTH.user.id:null;
+  const accountMode=guestMode?'guest':exampleMode?'example':'member';
+  return {flow:f,brief,accountId,example:exampleMode,persist:()=>persistFlow(),isCurrent:()=>UI.flow===f&&UI.view==='create'&&f.stage==='review'&&(guestMode?'guest':exampleMode?'example':'member')===accountMode&&(!guestMode&&!exampleMode&&AUTH.user?AUTH.user.id:null)===accountId&&promotionImageKey(promotionBrief(f,M,S.profile))===key};
+}
 function createReview(f){
   const td=todos(f);const c=f.tab,ch=CHMAP[c],d=f.drafts[c]||{body:''},quality=f.fellBack?[]:photoDraftQuality(f.drafts);
   return `
@@ -1858,7 +1865,7 @@ function createReview(f){
   ${exampleMode&&f.fellBack?`<div class="banner warn"><span>직접 선택한 예시 문구예요. LLM이 생성한 결과가 아닙니다.</span></div>`:f.fellBack?`<div class="banner warn"><span>AI에 연결되지 않아 테스트 문구로 준비했어요. 연결되면 같은 버튼으로 다시 만들 수 있어요.</span></div>`:`<div class="banner good"><span><b>${esc(f.generatedBy||'AI')}로 6개 채널 홍보물을 만들었어요.</b> 사진 ${f.analyzedPhotos||0}장과 ${guestMode?'직접 입력한 설명':'가게 기본 정보'}를 함께 사용했어요.</span></div>`}
   ${f.autoNote?`<div class="banner good"><span>${ic('check',16)} ${esc(f.autoNote)} 그대로 올려도 돼요.</span></div>`:''}
   ${quality.length?`<details class="banner warn"><summary>게시 전 문구 확인 ${quality.length}개</summary><ul>${quality.map(q=>`<li>${esc(q)}</li>`).join('')}</ul><p class="small">아래 해당 채널 탭에서 직접 고치거나 ‘더 짧게’ 등을 눌러 다듬을 수 있어요.</p></details>`:''}
-  ${mediaStudioHtml(promotionBrief(f,M,S.profile))}
+  ${mediaStudioHtml(promotionBrief(f,M,S.profile),promotionImagesHtml(promotionContext(f)))}
   ${aiConnected()&&td.length?todoCard(td):''}
   ${(f.paceDropped||[]).length?`<div class="banner info"><span>${f.paceDropped.map(x=>CHMAP[x].name).join('·')}은 오늘 이미 올려서 이번 글에선 뺐어요. 몰아서 올리면 노출이 떨어질 수 있어요.</span><button class="btn sm" data-act="when" data-v="tom">하루 뒤로 미루고 넣기</button></div>`:''}
   <div class="card stack" style="padding:14px"><div class="row between"><span class="lbl">이번 글에 쓴 자료</span><button class="btn sm" data-act="openPicker">자료 바꾸고 다시 쓰기</button></div>${usedStrip(f,false)}</div>
@@ -2220,15 +2227,15 @@ function render(){
   if(v==='landing') initLanding(); else stopLanding();
   if(v==='login'||v==='signup'||v==='account') setTimeout(()=>{const el=$('#authEmail')||$('#acctEmail');el&&el.focus();},0);
   $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='photoSrc'?photoSourceModal():UI.modal==='libAdd'?libAddModal():UI.modal==='delMat'?delMatModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():UI.modal==='channelCred'?channelCredModal():'';
-  if(v==='create'&&UI.flow?.stage==='review')mountMediaCards(render);
+  if(v==='create'&&UI.flow?.stage==='review'){mountMediaCards(render);mountPromotionImages(promotionContext(UI.flow),render);}
   mountNaverPublish(!exampleMode&&v==='create'&&UI.flow?.stage==='review'&&UI.flow.tab==='blog'?{
     account:!guestMode&&AUTH.user?AUTH.user.email:'guest',flow:UI.flow,
-    getDraft:()=>{syncInputs();const f=UI.flow;return {title:f.drafts.blog.title||'',text:f.drafts.blog.body||'',photos:promotionBrief(f,M,S.profile).photos.map(photo=>photo.src)};}
+    getDraft:()=>{syncInputs();const f=UI.flow;return {title:f.drafts.blog.title||'',text:f.drafts.blog.body||'',...promotionPublishMedia(f,promotionBrief(f,M,S.profile))};}
   }:null);
   mountSocialPublish(!exampleMode&&v==='create'&&UI.flow?.stage==='review'&&['insta','threads','facebook','shorts'].includes(UI.flow.tab)?{
     platform:({insta:'instagram',threads:'threads',facebook:'facebook',shorts:'youtube'})[UI.flow.tab],
     account:!guestMode&&AUTH.user?AUTH.user.email:'guest',flow:UI.flow,
-    getDraft:()=>{syncInputs();const f=UI.flow,d=f.drafts[f.tab]||{};return {title:d.title||f.topic||'',text:d.body||'',photos:promotionBrief(f,M,S.profile).photos.map(photo=>photo.src)};}
+    getDraft:()=>{syncInputs();const f=UI.flow,d=f.drafts[f.tab]||{};return {title:d.title||f.topic||'',text:d.body||'',...promotionPublishMedia(f,promotionBrief(f,M,S.profile))};}
   }:null);
   mountMemberMediaLibrary(v==='library'&&!guestMode&&!exampleMode&&AUTH.user?document.getElementById('member-media-library'):null);
   if(v==='create'&&UI.flow?.stage==='input')mountCover();
@@ -2322,6 +2329,7 @@ document.addEventListener('click',async e=>{
   if(b.dataset.act==='closeModal'&&e.target.closest('[data-stop]')&&!e.target.closest('button'))return;
   if(b.tagName==='INPUT')return;
   const a=b.dataset.act,v=b.dataset.v;syncInputs();
+  if(UI.flow?.stage==='review'&&await handlePromotionImageAction(a,v,promotionContext(UI.flow),render))return;
   if(['saveMediaCard','makeMediaVideo','makePhotoVideo','cancelMediaVideo'].includes(a)&&UI.flow?.stage==='review')mediaStudioHtml(promotionBrief(UI.flow,M,S.profile));
   if(await handleMediaAction(a,v,render,toast))return;
   if(a!=='libMore') UI.libMore=null;

@@ -3,7 +3,7 @@ import type { NaverJob, NaverPost, NaverStatus } from "@/lib/sns/naver-client";
 import "./naver-publish.css";
 import { NaverRemoteAuth } from "./naver-remote-auth";
 
-type Draft = { title: string; text: string; photos: string[] };
+type Draft = { title: string; text: string; photos: string[]; mediaError?: string };
 type Context = { account: string; flow: object; getDraft: () => Draft };
 type Receipt = { requestId: string; jobId?: string; signature: string };
 const escape = (value: string) =>
@@ -149,10 +149,17 @@ export class NaverPanel {
     const serverBusy = this.client.isRemote && this.info?.capacity?.busy && !busy;
     const draft = this.context.getDraft();
     const canStart =
-      !this.loading && !locked && !serverBusy && draft.title.trim() && draft.text.trim();
+      !this.loading &&
+      !locked &&
+      !serverBusy &&
+      !draft.mediaError &&
+      draft.title.trim() &&
+      draft.text.trim();
     host.innerHTML = `<div class="stack naver-publish">
       <h2>네이버 블로그에 공개 발행</h2>
       <p class="small muted">블로그 제목·본문과 사진 ${draft.photos.length}장을 전체 공개로 올려요. 글 입력·사진 첨부·발행은 창 없이 백그라운드에서 진행해요.</p>
+      ${draft.mediaError ? `<p class="banner info small" role="status">${escape(draft.mediaError)}</p>` : ""}
+      ${draft.photos.length ? `<div class="sns-photo-preview" aria-label="네이버에 첨부할 이미지">${draft.photos.map((src, i) => `<img src="${escape(src)}" alt="발행 이미지 ${i + 1}">`).join("")}</div>` : ""}
       ${
         this.info?.saved
           ? `<div class="row between"><span class="chip good">저장된 네이버 계정: ${escape(this.info.username)}</span><button type="button" class="btn sm" data-naver="forget" ${busy ? "disabled" : ""}>연결 해제</button></div>`
@@ -301,6 +308,7 @@ export class NaverPanel {
     this.draw();
     let sent = false;
     try {
+      if (draft.mediaError) throw new Error(draft.mediaError);
       this.info = await this.client.status();
       if (this.client.isRemote && this.info.capacity?.busy)
         throw new Error(

@@ -134,3 +134,16 @@
     min-width: 560px;
   }
 }
+.sns-photo-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sns-photo-preview img {
+  width: min(28%, 100px);
+  aspect-ratio: 4 / 5;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--chip);
+}
