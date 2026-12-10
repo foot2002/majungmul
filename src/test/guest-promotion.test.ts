@@ -5,6 +5,10 @@ import type { AiStatus } from "@/lib/ai/contracts";
 import { SHELL_HTML } from "@/majungmul/shell";
 
 vi.mock("@/lib/ai/functions", () => ({ getAiConfiguration: vi.fn(), requestAiJson: vi.fn() }));
+vi.mock("@/lib/member-media-client", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/member-media-client")>(),
+  uploadMemberFile: vi.fn(async () => ({ id: "fixture-file" })),
+}));
 vi.mock("@/majungmul/media-studio", () => ({
   clearMediaStudio: vi.fn(),
   handleMediaAction: async () => false,
@@ -51,6 +55,20 @@ const promotion = (faces = false) => ({
     drafts,
   }),
 });
+const preparation = {
+  topic: "테이블 위 음료 한 잔",
+  topics: ["테이블 위 음료 한 잔", "유리잔에 담긴 한 잔", "사진으로 보는 오늘의 음료"],
+  description: "테이블 위 유리잔에 음료가 담겨 있어요. 잔의 색과 테이블 배치를 소개해요.",
+  audiences: ["음료가 궁금한 분", "동네 이웃", "처음 방문할 분"],
+  reasons: ["음료 사진 소개", "한 잔의 모습", "오늘의 한 장"],
+  questions: ["이 음료의 이름은 무엇인가요?", "이 음료에 관해 더 알릴 내용이 있나요?"],
+  photos: [{ index: 0, summary: "테이블 위 음료 한 잔", kind: "메뉴", storePhoto: true, faces: false, menu: [] }],
+};
+const prepReply = (result = preparation) => ({ ok: true as const, provider: "openai" as const, model: "test", json: JSON.stringify(result) });
+const promotionCalls = () => vi.mocked(requestAiJson).mock.calls.filter(([request]) => request.data.task !== "photoPreparation");
+function mockGeneration(...replies: ReturnType<typeof promotion>[]) {
+  vi.mocked(requestAiJson).mockImplementation(async ({ data }) => data.task === "photoPreparation" ? prepReply() : replies.length > 1 ? replies.shift()! : replies[0]!);
+}
 const el = <T extends Element = HTMLElement>(selector: string) =>
   document.querySelector<T>(selector)!;
 function deferred<T>() {
@@ -67,7 +85,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   window.history.replaceState(null, "", "/?mode=guest");
   vi.mocked(getAiConfiguration).mockResolvedValue(aiStatus);
-  vi.mocked(requestAiJson).mockResolvedValue(promotion());
+  mockGeneration(promotion());
   vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(
     JSON.stringify(String(url).includes("/api/free/quota")
       ? { ok: true, quota: { used: 0, limit: 10, remaining: 10 } }
@@ -214,16 +232,17 @@ it("creates guest promotion with one click and keeps saved store data private", 
   await uploadPhoto();
   await chooseOptions();
   expect(el<HTMLButtonElement>("[data-act=generate]").disabled).toBe(false);
-  expect(requestAiJson).not.toHaveBeenCalled();
+  expect(promotionCalls()).toHaveLength(0);
   fireEvent.click(el("[data-act=generate]"));
   await expectReview();
-  expect(requestAiJson).toHaveBeenCalledTimes(1);
-  const request = vi.mocked(requestAiJson).mock.calls[0]![0].data;
+  expect(promotionCalls()).toHaveLength(1);
+  const request = promotionCalls()[0]![0].data;
   expect(request.task).toBe("photoPromotion");
   expect(request.provider).toBe("openai");
   expect(request.images).toEqual(["data:image/jpeg;base64,YWJj"]);
   expect(request.prompt).toContain("오늘 준비한 음료를 소개해요");
   expect(request.prompt).not.toMatch(/PRIVATE_|77777|09:00|22:00/);
+  for(const [call] of vi.mocked(requestAiJson).mock.calls)expect(call.data.prompt).not.toMatch(/PRIVATE_|77777|09:00|22:00/);
   expect(el<HTMLTextAreaElement>("#dBody").value).toContain("잔에 담긴 음료예요.");
   expect(localStorage.getItem("gk2-state")).toBe(savedState);
   expect(localStorage.getItem("gk2-mats")).toBe(savedMaterials);
@@ -247,7 +266,7 @@ it("waits for AI configuration after a single click and prevents duplicate gener
   connection.resolve(aiStatus);
   await expectReview();
   expect(getAiConfiguration).toHaveBeenCalledTimes(1);
-  expect(requestAiJson).toHaveBeenCalledTimes(1);
+  expect(promotionCalls()).toHaveLength(1);
 });
 
 it("does not start generation when a pending connection check is cancelled", async () => {
@@ -268,13 +287,15 @@ it("does not start generation when a pending connection check is cancelled", asy
   expect(document.querySelector('#coverSlot canvas, img[alt="대표 사진"]')).toBeInTheDocument();
   fireEvent.click(el("[data-act=generate]"));
   await expectReview();
-  expect(requestAiJson).toHaveBeenCalledTimes(1);
+  expect(promotionCalls()).toHaveLength(1);
 });
 
 it("shows generation errors, preserves the photo and choices, and allows an explicit retry", async () => {
-  vi.mocked(requestAiJson).mockResolvedValueOnce({
-    ok: false,
-    error: { code: "timeout", message: "AI 응답 시간이 길어지고 있어요. 다시 시도해 주세요." },
+  let failed = false;
+  vi.mocked(requestAiJson).mockImplementation(async ({data}) => {
+    if(data.task === "photoPreparation")return prepReply();
+    if(!failed){failed=true;return {ok:false,error:{code:"timeout",message:"AI 응답 시간이 길어지고 있어요. 다시 시도해 주세요."}};}
+    return promotion();
   });
   await startGuest();
   await uploadPhoto();
@@ -287,20 +308,20 @@ it("shows generation errors, preserves the photo and choices, and allows an expl
   expect(document.querySelector('#coverSlot canvas, img[alt="대표 사진"]')).toBeInTheDocument();
   expect(el<HTMLInputElement>("#fNote").value).toBe("오늘 준비한 음료를 소개해요");
   expect(el('[data-act=setFlowInd][data-v="restaurant"]')).toHaveAttribute("aria-pressed", "true");
-  expect(requestAiJson).toHaveBeenCalledTimes(1);
+  expect(promotionCalls()).toHaveLength(1);
   fireEvent.click(el("[data-act=generate]"));
   await expectReview();
-  expect(requestAiJson).toHaveBeenCalledTimes(2);
+  expect(promotionCalls()).toHaveLength(2);
 });
 
 it("shows the consent action when photo analysis requires approval", async () => {
-  vi.mocked(requestAiJson).mockResolvedValue(promotion(true));
+  mockGeneration(promotion(true));
   await startGuest();
   await uploadPhoto();
   fireEvent.click(el("[data-act=generate]"));
   await waitFor(() => expect(el("[role=alert]")).toHaveTextContent("얼굴 사용 동의"));
   expect(document.querySelector("#dBody")).not.toBeInTheDocument();
-  expect(requestAiJson).toHaveBeenCalledTimes(1);
+  expect(promotionCalls()).toHaveLength(1);
   fireEvent.click(el("[data-act=approvePhotoFaces]"));
   await waitFor(() =>
     expect(document.querySelector("[data-act=approvePhotoFaces]")).not.toBeInTheDocument(),
@@ -337,4 +358,104 @@ it("keeps example review simulated and never connects to the local SNS publisher
   expect(requestAiJson).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
   expect(localStorage.getItem("gk2-state")).toBeNull();
+});
+
+it("analyzes an uploaded photo before generation and fills editable preparation suggestions without using a free post", async () => {
+  await startGuest();
+  await uploadPhoto();
+  await waitFor(() => expect(el<HTMLInputElement>('#fTopic').value).toBe(preparation.topic));
+  expect(el<HTMLTextAreaElement>('#fNote').value).toBe(preparation.description);
+  expect([...document.querySelectorAll('[data-act=setTopic]')].map(button=>button.textContent)).toEqual(preparation.topics);
+  expect(el('#prepMore')).toHaveTextContent(preparation.questions[0]!);
+  expect(el<HTMLInputElement>('#pq0').value).toBe('');
+  expect(el<HTMLInputElement>('#pq1').value).toBe('');
+  expect([...document.querySelectorAll('[data-act=tglAud]')].map(button=>button.textContent)).toEqual(preparation.audiences);
+  expect([...document.querySelectorAll('[data-act=tglWhy]')].map(button=>button.textContent)).toEqual(preparation.reasons);
+  expect(promotionCalls()).toHaveLength(0);
+  expect(vi.mocked(fetch).mock.calls.some(([url,init])=>String(url).includes('/api/free/quota')&&init?.method==='POST')).toBe(false);
+  fireEvent.click(el('[data-act=tglAud]'));
+  fireEvent.click(el('[data-act=tglWhy]'));
+  fireEvent.input(el('#pq0'),{target:{value:'직접 확인한 음료 이름'}});
+  fireEvent.click(el('[data-act=generate]'));
+  await expectReview();
+  const request=promotionCalls()[0]![0].data;
+  expect(request.prompt).toContain(preparation.description);
+  expect(request.prompt).toContain('직접 확인한 음료 이름');
+  expect(request.prompt).toContain(preparation.audiences[0]);
+  expect(request.prompt).toContain(preparation.reasons[0]);
+});
+
+it("keeps manual topic and description edits when photo preparation finishes late", async () => {
+  const pending=deferred<ReturnType<typeof prepReply>>();
+  vi.mocked(requestAiJson).mockImplementation(async({data})=>data.task==='photoPreparation'?pending.promise:promotion());
+  await startGuest();
+  await uploadPhoto();
+  await waitFor(()=>expect(requestAiJson).toHaveBeenCalled());
+  fireEvent.input(el('#fTopic'),{target:{value:'내가 정한 주제'}});
+  fireEvent.input(el('#fNote'),{target:{value:'직접 적은 설명'}});
+  pending.resolve(prepReply());
+  await waitFor(()=>expect(document.querySelector('#prepMore')).toBeInTheDocument());
+  expect(el<HTMLInputElement>('#fTopic').value).toBe('내가 정한 주제');
+  expect(el<HTMLTextAreaElement>('#fNote').value).toBe('직접 적은 설명');
+});
+
+it("discards the old preparation when another upload starts", async () => {
+  const old=deferred<ReturnType<typeof prepReply>>();
+  let calls=0;
+  const latest={...preparation,topic:'새 사진의 주제',description:'새 사진 설명'};
+  vi.mocked(requestAiJson).mockImplementation(async({data})=>data.task==='photoPreparation'?(++calls===1?old.promise:prepReply(latest)):promotion());
+  await startGuest();
+  await uploadPhoto();
+  await waitFor(()=>expect(calls).toBe(1));
+  await uploadPhoto();
+  await waitFor(()=>expect(el<HTMLInputElement>('#fTopic').value).toBe(latest.topic));
+  old.resolve(prepReply());
+  await new Promise(resolve=>setTimeout(resolve,0));
+  expect(el<HTMLInputElement>('#fTopic').value).toBe(latest.topic);
+  expect(el<HTMLTextAreaElement>('#fNote').value).toBe(latest.description);
+});
+
+it("keeps the photo and permits preparation retry after a model failure", async () => {
+  let calls=0;
+  vi.mocked(requestAiJson).mockImplementation(async({data})=>{
+    if(data.task!=='photoPreparation')return promotion();
+    if(++calls===1)return {ok:false,error:{code:'timeout',message:'사진 분석 응답이 늦어지고 있어요.'}};
+    return prepReply();
+  });
+  await startGuest();
+  await uploadPhoto();
+  await waitFor(()=>expect(el('[data-prep-error]')).toHaveTextContent('사진 분석 응답'));
+  expect(el<HTMLButtonElement>('[data-act=generate]').disabled).toBe(false);
+  expect(document.querySelector('#coverSlot canvas, img[alt="대표 사진"]')).toBeInTheDocument();
+  fireEvent.click(el('[data-act=retryPhotoPreparation]'));
+  await waitFor(()=>expect(el<HTMLInputElement>('#fTopic').value).toBe(preparation.topic));
+  expect(document.querySelector('[data-prep-error]')).toBeNull();
+  expect(calls).toBe(2);
+});
+
+
+it("fills the member preparation form using that member's store information", async () => {
+  window.history.replaceState(null, "", "/");
+  const user={id:"e7356bc6-2263-409b-b95a-64cb8d44c1f0",email:"member@example.invalid",name:"회원 검증"};
+  const state={seenLanding:true,setupDone:true,accountEmail:user.email,profile:{industry:"cafe",industryPicked:true,name:"회원 카페",area:"테스트동",hours:"",menu:[],strengths:[],tone:"warm",banned:[],extra:{},fields:{}},posts:[]};
+  vi.mocked(fetch).mockImplementation(async(url)=>{
+    const path=String(url);
+    const body=path.includes('/api/auth/me')?{ok:true,db:true,user}
+      :path.includes('/api/shop/state')?{ok:true,state}
+      :path.includes('/api/shop/materials')?{ok:true,materials:{}}
+      :path.includes('/api/channels/credentials')?{ok:true,channels:{}}
+      :path.includes('/api/post/quota')?{ok:true,quota:{status:'active',createLimit:10,remaining:10,created:0,period:'day'}}
+      :{ok:true};
+    return Response.json(body);
+  });
+  document.body.innerHTML=SHELL_HTML;
+  const {startMajungmul}=await import('@/majungmul/app');startMajungmul();
+  await waitFor(()=>expect(vi.mocked(fetch).mock.calls.some(([url])=>String(url).includes('/api/channels/credentials'))).toBe(true));
+  fireEvent.click(el('[data-act=nav][data-v=create]'));
+  await waitFor(()=>expect(el('h1')).toHaveTextContent('글 준비'));
+  await uploadPhoto();
+  await waitFor(()=>expect(el<HTMLInputElement>('#fTopic').value).toBe(preparation.topic));
+  expect(el<HTMLTextAreaElement>('#prepMore #fNote').value).toBe(preparation.description);
+  const request=vi.mocked(requestAiJson).mock.calls.find(([call])=>call.data.task==='photoPreparation')![0].data;
+  expect(request.prompt).toContain('회원 카페');expect(request.prompt).toContain('테스트동');
 });
