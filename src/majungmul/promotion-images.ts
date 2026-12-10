@@ -216,7 +216,7 @@ export async function finishPromotionCard(
     {
       ...brief,
       topic: title,
-      photos: [{ id: "promotion", src: image, caption: title, example: false, aiEnhanced: true }],
+      photos: [{ id: "promotion", src: image, caption: title, example: false }],
     },
     0,
   );

@@ -8,7 +8,6 @@ export type MediaPhoto = {
   caption: string;
   example: boolean;
   aiStaged?: boolean;
-  aiEnhanced?: boolean;
   clip?: string;
 };
 export type MediaBrief = {
@@ -185,7 +184,6 @@ function typography(
   example: boolean,
   entrance = 1,
   aiStaged = false,
-  aiEnhanced = false,
 ) {
   const { width: w, height: h } = ctx.canvas;
   const pad = w * 0.085;
@@ -205,16 +203,14 @@ function typography(
   ctx.textAlign = "left";
   ctx.font = `600 ${w * 0.03}px "Noto Sans KR", sans-serif`;
   ctx.fillText(textLines(ctx, name, w - pad * 2, 1)[0] || "", pad, h * 0.065);
-  if (example || aiStaged || aiEnhanced) {
+  if (example || aiStaged) {
     ctx.font = `500 ${w * 0.021}px "Noto Sans KR", sans-serif`;
     ctx.fillText(
-      aiEnhanced
-        ? "AI 보완 이미지"
-        : aiStaged
-          ? example
-            ? "AI 연출 · 예시 매장"
-            : "AI 연출 장면"
-          : "AI 예시 이미지 · 실제 매장 아님",
+      aiStaged
+        ? example
+          ? "AI 연출 · 예시 매장"
+          : "AI 연출 장면"
+        : "AI 예시 이미지 · 실제 매장 아님",
       pad,
       h * 0.1,
     );
@@ -258,7 +254,6 @@ export async function paintCard(
     photo.example,
     1,
     photo.aiStaged,
-    photo.aiEnhanced,
   );
 }
 
