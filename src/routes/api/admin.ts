@@ -10,19 +10,21 @@ import {
   readSettings,
   saveDefaults,
   saveFreeLimit,
+  saveMemberGrade,
   saveMemberGrant,
   saveService,
   setEntitlement,
 } from "@/server/admin";
-import { getUserFromRequest, json } from "@/server/auth";
+import { getUserFromRequest, isAdminGrade, json } from "@/server/auth";
 import { getDb, hasDatabaseUrl } from "@/server/db";
-import { isQuotaAdmin, parseGrantInput } from "@/server/post-quota";
+import { listFreeUseMonitoring, setFreeIpBlock } from "@/server/free-quota";
+import { parseGrantInput } from "@/server/post-quota";
 
 async function requireAdmin(request: Request) {
   if (!hasDatabaseUrl()) return json({ ok: false, error: "DATABASE_URL missing" }, { status: 503 });
   const user = await getUserFromRequest(request);
   if (!user) return json({ ok: false, error: "로그인해 주세요" }, { status: 401 });
-  if (!isQuotaAdmin(user.email)) {
+  if (!isAdminGrade(user.grade)) {
     return json({ ok: false, error: "관리자만 볼 수 있어요" }, { status: 403 });
   }
   return user;
@@ -51,6 +53,7 @@ export const Route = createFileRoute("/api/admin")({
             return json({ ok: true, posts: await listPosts(db, url.searchParams.get("q") || "") });
           }
           if (section === "settings") return json({ ok: true, ...(await readSettings(db)) });
+          if (section === "freeUse") return json({ ok: true, ...(await listFreeUseMonitoring(db)) });
           return json({ ok: false, error: "알 수 없는 화면이에요" }, { status: 400 });
         } catch (error) {
           console.error("[admin GET]", error instanceof Error ? error.message : String(error));
@@ -64,6 +67,12 @@ export const Route = createFileRoute("/api/admin")({
         const section = String(body["section"] || "");
         try {
           const db = getDb();
+          if (section === "grade") {
+            const saved = await saveMemberGrade(db, String(body["userId"] || ""), String(body["grade"] || ""));
+            if (!saved) return json({ ok: false, error: "회원 등급을 저장하지 못했어요" }, { status: 400 });
+            if ("error" in saved) return json({ ok: false, error: saved.error }, { status: 400 });
+            return json({ ok: true, grade: saved.grade });
+          }
           if (section === "grant") {
             const parsed = parseGrantInput(body);
             if (!parsed.grant) return json({ ok: false, error: parsed.error }, { status: 400 });
@@ -92,6 +101,16 @@ export const Route = createFileRoute("/api/admin")({
             );
             if (!saved) return json({ ok: false, error: "서비스 권한을 부여하지 못했어요" }, { status: 404 });
             return json({ ok: true, entitlement: saved });
+          }
+          if (section === "freeBlock") {
+            const saved = await setFreeIpBlock(
+              db,
+              String(body["ip"] || ""),
+              body["blocked"] !== false,
+              admin.id,
+            );
+            if (!saved) return json({ ok: false, error: "차단할 IP 주소를 확인해 주세요" }, { status: 400 });
+            return json({ ok: true, block: saved });
           }
           if (section === "free") {
             const createLimit = Number(body["createLimit"]);

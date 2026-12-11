@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getUserFromRequest, json } from "@/server/auth";
+import { getUserFromRequest, isAdminGrade, json } from "@/server/auth";
 import { hasDatabaseUrl } from "@/server/db";
-import { isQuotaAdmin } from "@/server/post-quota";
 
 export const Route = createFileRoute("/api/auth/me")({
   server: {
@@ -16,7 +15,7 @@ export const Route = createFileRoute("/api/auth/me")({
             ok: Boolean(user),
             db: true,
             user: user ? { id: user.id, email: user.email, name: user.name } : null,
-            admin: Boolean(user && isQuotaAdmin(user.email)),
+            admin: Boolean(user && isAdminGrade(user.grade)),
           });
         } catch {
           return json({ ok: false, user: null, db: false }, { status: 500 });

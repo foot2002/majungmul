@@ -1,4 +1,5 @@
 import type { TransactionSql } from "postgres";
+import { memberGrade, type MemberGrade } from "./auth";
 import type { getDb } from "./db";
 import { updateFreeLimit } from "./free-quota";
 import {
@@ -70,7 +71,7 @@ export async function listMembers(db: Sql, query: string) {
   const q = query.trim().slice(0, 80);
   const like = `%${q.replace(/[%_]/g, "")}%`;
   const rows = await db`
-    select u.id, u.email, u.name, u.created_at, s.state,
+    select u.id, u.email, u.name, u.grade, u.created_at, s.state,
            g.status, g.period, g.create_limit, g.edit_limit,
            (select count(*)::int from member_service_grants e
              where e.user_id = u.id and e.status = 'active') as service_count
@@ -85,6 +86,7 @@ export async function listMembers(db: Sql, query: string) {
     id: String(row["id"]),
     email: String(row["email"]),
     name: String(row["name"] || ""),
+    grade: memberGrade(row["grade"]),
     shopName: shopNameOf(row["state"]),
     createdAt: new Date(row["created_at"] as string | Date).toISOString(),
     grant: row["status"]
@@ -97,7 +99,7 @@ export async function listMembers(db: Sql, query: string) {
 export async function memberDetail(db: Sql, userId: string) {
   if (!isUuid(userId)) return null;
   const users = await db`
-    select u.id, u.email, u.name, u.created_at, s.state,
+    select u.id, u.email, u.name, u.grade, u.created_at, s.state,
            g.status, g.period, g.create_limit, g.edit_limit
     from users u
     left join member_post_grants g on g.user_id = u.id
@@ -154,6 +156,7 @@ export async function memberDetail(db: Sql, userId: string) {
       id: String(user["id"]),
       email: String(user["email"]),
       name: String(user["name"] || ""),
+      grade: memberGrade(user["grade"]),
       shopName: shopNameOf(user["state"]),
       createdAt: new Date(user["created_at"] as string | Date).toISOString(),
     },
@@ -169,6 +172,30 @@ export async function memberDetail(db: Sql, userId: string) {
       status: String(row["status"]),
     })),
   };
+}
+
+export async function saveMemberGrade(
+  db: Sql,
+  userId: string,
+  grade: string,
+): Promise<{ grade: MemberGrade } | { error: string } | null> {
+  if (!isUuid(userId) || (grade !== "admin" && grade !== "member")) return null;
+  const current = await db`select grade from users where id = ${userId}::uuid limit 1`;
+  if (!current[0]) return null;
+  if (grade === "member" && current[0]["grade"] === "admin") {
+    const admins = await db`select count(*)::int as count from users where grade = 'admin'`;
+    if (Number(admins[0]?.["count"] || 0) <= 1) {
+      return { error: "마지막 관리자는 일반회원으로 바꿀 수 없어요" };
+    }
+  }
+  const rows = await db`
+    update users set grade = ${grade}
+    where id = ${userId}::uuid
+    returning grade
+  `;
+  const saved = rows[0];
+  if (!saved) return null;
+  return { grade: memberGrade(saved["grade"]) };
 }
 
 export async function saveMemberGrant(db: Sql, userId: string, grant: PostGrant) {

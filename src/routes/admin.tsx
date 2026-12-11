@@ -8,7 +8,7 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-type Section = "home" | "members" | "permissions" | "posts" | "settings";
+type Section = "home" | "members" | "permissions" | "posts" | "settings" | "freeUse";
 type Grant = {
   status: "active" | "inactive";
   period: "day" | "week" | "month" | "year";
@@ -19,6 +19,7 @@ type Member = {
   id: string;
   email: string;
   name: string;
+  grade: "admin" | "member";
   shopName: string;
   createdAt: string;
   grant: Grant | null;
@@ -26,12 +27,32 @@ type Member = {
 };
 type Service = Grant & { id: string; name: string; description: string };
 type Entitlement = Grant & { id: string; serviceId: string; serviceName: string; created: number; remaining: number };
+type FreeIp = {
+  ip: string;
+  reserved: number;
+  limited: number;
+  blockedAttempts: number;
+  browsers: number;
+  lastAt: string;
+  blocked: boolean;
+  suspicious: boolean;
+};
+type FreeEvent = {
+  id: string;
+  browserKey: string;
+  ip: string;
+  userAgent: string;
+  acceptLanguage: string;
+  result: string;
+  createdAt: string;
+};
 
 const NAV: { id: Section; label: string }[] = [
   { id: "home", label: "메인" },
   { id: "members", label: "회원관리" },
   { id: "permissions", label: "권한설정" },
   { id: "posts", label: "글 관리" },
+  { id: "freeUse", label: "무료사용 로그" },
   { id: "settings", label: "사이트 설정" },
 ];
 const PERIODS: { id: Grant["period"]; label: string }[] = [
@@ -41,6 +62,22 @@ const PERIODS: { id: Grant["period"]; label: string }[] = [
   { id: "year", label: "1년" },
 ];
 
+function freeResultLabel(result: string) {
+  if (result === "reserved") return "생성";
+  if (result === "limited") return "한도 초과";
+  if (result === "blocked") return "차단됨";
+  return result;
+}
+function shortKey(value: string) {
+  return value.length > 13 ? `${value.slice(0, 8)}…` : value || "-";
+}
+function clip(value: string, size: number) {
+  if (!value) return "-";
+  return value.length > size ? `${value.slice(0, size)}…` : value;
+}
+function gradeLabel(grade: string) {
+  return grade === "admin" ? "관리자" : "일반회원";
+}
 function periodLabel(period: string) {
   return PERIODS.find((item) => item.id === period)?.label || period;
 }
@@ -106,6 +143,7 @@ function AdminPage() {
   const [selectedId, setSelectedId] = useState("");
   const [detail, setDetail] = useState<{ user: Member; grant: Grant & { created: number; remaining: number }; entitlements: Entitlement[]; services: { id: string; name: string }[] } | null>(null);
   const [grant, setGrant] = useState<Grant>({ status: "active", period: "day", createLimit: 1, editLimit: 3 });
+  const [grade, setGrade] = useState<"admin" | "member">("member");
   const [serviceId, setServiceId] = useState("");
   const [posts, setPosts] = useState<{ userId: string; email: string; name: string; shopName: string; postId: string; title: string; createdAt: string; editCount: number; source: string }[]>([]);
   const [postQuery, setPostQuery] = useState("");
@@ -114,6 +152,8 @@ function AdminPage() {
   const [services, setServices] = useState<Service[]>([]);
   const [draft, setDraft] = useState<Service>({ id: "", name: "", description: "", status: "active", period: "month", createLimit: 10, editLimit: 5 });
   const [loaded, setLoaded] = useState<Section | "">("");
+  const [freeIps, setFreeIps] = useState<FreeIp[]>([]);
+  const [freeEvents, setFreeEvents] = useState<FreeEvent[]>([]);
 
   const load = useCallback(async (next: Section, extra = "") => {
     setError("");
@@ -126,6 +166,11 @@ function AdminPage() {
       setDefaults(settings.defaults);
       setFreeLimit(settings.freeLimit);
       setServices(settings.services);
+    }
+    if (next === "freeUse") {
+      const usage = data as { ips: FreeIp[]; events: FreeEvent[] };
+      setFreeIps(usage.ips || []);
+      setFreeEvents(usage.events || []);
     }
     setLoaded(next);
   }, []);
@@ -164,6 +209,7 @@ function AdminPage() {
       const data = await api(`/api/admin?section=member&userId=${encodeURIComponent(id)}`);
       const next = data as unknown as NonNullable<typeof detail>;
       setDetail(next);
+      setGrade(next.user.grade === "admin" ? "admin" : "member");
       setGrant({ status: next.grant.status, period: next.grant.period, createLimit: next.grant.createLimit, editLimit: next.grant.editLimit });
       setServiceId(next.services[0]?.id || "");
     } catch (reason) {
@@ -234,11 +280,12 @@ function AdminPage() {
             </form>
             <div className="admin-table">
               <table>
-                <thead><tr><th>회원</th><th>가게</th><th>기본 권한</th><th>서비스</th><th>가입</th></tr></thead>
+                <thead><tr><th>회원</th><th>등급</th><th>가게</th><th>기본 권한</th><th>서비스</th><th>가입</th></tr></thead>
                 <tbody>
                   {members.map((member) => (
                     <tr key={member.id}>
                       <td><button className="admin-link" type="button" onClick={() => openMember(member.id)}>{member.name || member.email}</button><div className="xs muted">{member.email}</div></td>
+                      <td>{gradeLabel(member.grade)}</td>
                       <td>{member.shopName || "-"}</td>
                       <td>{member.grant ? `${member.grant.status === "active" ? "사용" : "중지"} · ${periodLabel(member.grant.period)} ${member.grant.createLimit}건` : "기본값"}</td>
                       <td>{member.serviceCount}</td>
@@ -274,7 +321,15 @@ function AdminPage() {
               <>
                 <article className="card stack">
                   <h2>{detail.user.shopName || detail.user.name || detail.user.email}</h2>
-                  <p className="muted">{detail.user.email} · 이번 기간 기본 권한 {detail.grant.created}/{detail.grant.createLimit}건</p>
+                  <p className="muted">{detail.user.email} · {gradeLabel(detail.user.grade)} · 이번 기간 기본 권한 {detail.grant.created}/{detail.grant.createLimit}건</p>
+                  <label className="stack" style={{ gap: 6 }}>
+                    <span className="lbl">회원 등급</span>
+                    <select className="inp" value={grade} onChange={(event) => setGrade(event.target.value === "admin" ? "admin" : "member")}>
+                      <option value="member">일반회원</option>
+                      <option value="admin">관리자</option>
+                    </select>
+                  </label>
+                  <button className="btn dark" type="button" onClick={() => save({ section: "grade", userId: detail.user.id, grade }, () => openMember(detail.user.id))}>등급 저장</button>
                   <GrantFields value={grant} onChange={setGrant} />
                   <button className="btn dark" type="button" onClick={() => save({ section: "grant", userId: detail.user.id, ...grant }, () => openMember(detail.user.id))}>기본 권한 저장</button>
                 </article>
@@ -332,6 +387,58 @@ function AdminPage() {
                 </tbody>
               </table>
               {loaded === "posts" && !posts.length ? <p className="muted">표시할 글이 없어요.</p> : null}
+            </div>
+          </section>
+        ) : null}
+        {section === "freeUse" ? (
+          <section className="stack">
+            <h1>무료사용 로그</h1>
+            <p className="muted">글을 만들 때 브라우저 키, IP, 브라우저 정보를 남깁니다. 브라우저 수가 3개 이상이거나 생성 횟수가 20회 이상이면 같은 환경에서 키를 바꿔 쓰는 경우로 표시합니다. 차단하면 그 IP에서는 무료 글 만들기가 거절됩니다.</p>
+            <h2>IP별 사용</h2>
+            <div className="admin-table">
+              <table>
+                <thead><tr><th>IP</th><th>생성</th><th>브라우저</th><th>한도 초과</th><th>차단 시도</th><th>최근</th><th>상태</th><th></th></tr></thead>
+                <tbody>
+                  {freeIps.map((item) => (
+                    <tr key={item.ip}>
+                      <td>{item.ip}</td>
+                      <td>{item.reserved}</td>
+                      <td>{item.browsers}</td>
+                      <td>{item.limited}</td>
+                      <td>{item.blockedAttempts}</td>
+                      <td>{when(item.lastAt)}</td>
+                      <td>{item.blocked ? "차단" : item.suspicious ? "사용량 많음" : "정상"}</td>
+                      <td>
+                        <button className="btn sm" type="button" onClick={() => {
+                          const next = !item.blocked;
+                          if (!window.confirm(next ? `${item.ip} 에서 무료 사용을 차단할까요?` : `${item.ip} 차단을 해제할까요?`)) return;
+                          save({ section: "freeBlock", ip: item.ip, blocked: next }, () => load("freeUse"));
+                        }}>{item.blocked ? "해제" : "차단"}</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {loaded === "freeUse" && !freeIps.length ? <p className="muted">아직 기록된 IP가 없어요.</p> : null}
+            </div>
+            <h2>최근 생성 기록</h2>
+            <div className="admin-table">
+              <table>
+                <thead><tr><th>시각</th><th>IP</th><th>브라우저 키</th><th>브라우저</th><th>언어</th><th>결과</th></tr></thead>
+                <tbody>
+                  {freeEvents.map((item) => (
+                    <tr key={item.id}>
+                      <td>{when(item.createdAt)}</td>
+                      <td>{item.ip || "확인 안 됨"}</td>
+                      <td title={item.browserKey}>{shortKey(item.browserKey)}</td>
+                      <td title={item.userAgent}>{clip(item.userAgent, 72)}</td>
+                      <td>{item.acceptLanguage || "-"}</td>
+                      <td>{freeResultLabel(item.result)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {loaded === "freeUse" && !freeEvents.length ? <p className="muted">아직 생성 기록이 없어요.</p> : null}
             </div>
           </section>
         ) : null}

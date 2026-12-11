@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtemp, rm, readFile, readdir } from "node:fs/promises";
+import { mkdtemp, readFile, readdir } from "node:fs/promises";
+import { closeServer, removeFixture } from "./fixture-cleanup.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { By } from "selenium-webdriver";
@@ -25,16 +26,13 @@ const photo =
 const platforms = ["instagram", "threads", "facebook", "youtube"];
 async function setup(t) {
   const root = await mkdtemp(join(tmpdir(), "remote-social-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeFixture(root));
   return root;
 }
 async function listen(t, handler) {
   const server = createServer(handler);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => {
-    server.closeAllConnections();
-    return new Promise((resolve) => server.close(resolve));
-  });
+  t.after(() => closeServer(server));
   return `http://127.0.0.1:${server.address().port}`;
 }
 async function until(check) {
