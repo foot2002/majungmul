@@ -8,7 +8,7 @@ const normalize = (text) =>
     .replace(/\s+/g, " ")
     .trim();
 const names = {
-  create: ["만들기", "새 게시물", "Create", "New post", "Create new post"],
+  create: ["만들기", "새 게시물", "새로운 게시물", "Create", "New post", "Create new post"],
   next: ["다음", "Next"],
   share: ["공유", "Share"],
   post: ["게시", "게시하기", "Post", "Publish"],
@@ -98,7 +98,15 @@ export class SocialBrowser extends SeleniumBrowser {
     return context.driver.wait(
       async () => {
         check();
-        return fn();
+        try {
+          return await fn();
+        } catch (error) {
+          // Login and composer navigation can replace the elements being read.
+          // Retry the bounded observation, never the final publication click.
+          if (["StaleElementReferenceError", "NoSuchElementError", "NoSuchFrameError"].includes(error?.name))
+            return false;
+          throw error;
+        }
       },
       timeout,
       "SNS 화면 확인 시간 초과",
@@ -164,18 +172,40 @@ export class SocialBrowser extends SeleniumBrowser {
                 : true)
             );
           }
-          return u.pathname.replace(/\/$/, "").toLowerCase() === expected.toLowerCase();
+          const allowedHosts = platform === "instagram"
+            ? ["www.instagram.com", "instagram.com"]
+            : ["www.threads.com", "threads.com", "www.threads.net", "threads.net"];
+          return u.protocol === "https:" && !u.port && allowedHosts.includes(u.hostname) &&
+            u.pathname.replace(/\/$/, "").toLowerCase() === expected.toLowerCase();
+        };
+        const accountNavigation = (a) => {
+          if (a.closest('main, article, [role="main"], [role="article"]')) return false;
+          if (a.closest('nav, [role="navigation"]')) return true;
+          // Instagram's desktop sidebar uses plain divs and an avatar-only link.
+          // Require a separate navigation container, not a profile link in a feed.
+          for (let parent = a.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+            if (parent.querySelector('main, article, [role="main"], [role="article"]')) return false;
+            const routes = new Set([...parent.querySelectorAll('a[href]')].filter(shown).map(link => {
+              const url = new URL(link.href);
+              return ["www.instagram.com", "instagram.com"].includes(url.hostname) ? url.pathname : "";
+            }));
+            if (routes.has("/") && ["/explore/", "/reels/", "/direct/inbox/"].some(path => routes.has(path))) return true;
+          }
+          return false;
         };
         return anchors.some(
           (a) =>
             isTarget(a) &&
+            (platform !== "instagram" || accountNavigation(a)) &&
             (/^(프로필|내 프로필|Profile|Your profile)$/i.test(
               (a.getAttribute("aria-label") || a.innerText || "").trim(),
             ) ||
               [...a.querySelectorAll("svg, img")].some((e) =>
-                /^(프로필|내 프로필|Profile|Your profile)$/i.test(
-                  e.getAttribute("aria-label") || e.getAttribute("alt") || "",
-                ),
+                /^(프로필|내 프로필|Profile|Your profile)$/i.test(e.getAttribute("aria-label") || e.getAttribute("alt") || "") ||
+                (platform === "instagram" && [
+                  `${target.toLowerCase()}님의 프로필 사진`,
+                  `${target.toLowerCase()}'s profile picture`,
+                ].includes((e.getAttribute("alt") || "").trim().toLowerCase())),
               ) ||
               (platform === "facebook" &&
                 a.closest('[role="navigation"]') &&
@@ -332,6 +362,17 @@ export class SocialBrowser extends SeleniumBrowser {
     }
     if (paths.length && !context.attached) {
       // Never click "select files" (OS picker); send paths directly to the file input.
+      if (this.platform === "instagram") {
+        // The dialog appears before its upload input. Other page inputs belong
+        // to profile-photo editing and must never receive the post's images.
+        await this.wait(context, async () => {
+          const current = await visible(d, '[role="dialog"]');
+          if (!current || !(await current.findElements(By.css('input[type="file"]'))).length)
+            return false;
+          dialog = current;
+          return true;
+        }, check);
+      }
       const fileInput = await dialog.findElements(By.css('input[type="file"]'));
       if (!fileInput.length && this.platform !== "instagram")
         await clickLabel(
@@ -339,7 +380,7 @@ export class SocialBrowser extends SeleniumBrowser {
           ["사진/동영상", "Photo/video", "첨부", "Attach media", "미디어 첨부", "Attach"],
           dialog,
         );
-      await upload(d, paths, Boolean(input.mediaId), this.platform === "instagram" ? null : dialog);
+      await upload(d, paths, Boolean(input.mediaId), dialog);
       context.attached = true;
     }
     if (this.platform === "instagram") {

@@ -233,6 +233,9 @@ export class SocialConnector {
       if (!url) throw new Error("Unverified publication URL");
       await this.update(job, "done", `${this.label}에 공개 게시했어요.`, { url });
     } catch (error) {
+      const failurePhase = job.status;
+      const errorCode = ["TimeoutError", "StaleElementReferenceError", "NoSuchElementError", "NoSuchFrameError", "NoSuchWindowError", "InvalidSessionIdError", "ElementClickInterceptedError", "ElementNotInteractableError"].includes(error?.name)
+        ? error.name : error instanceof UserError ? "user_error" : "unexpected_error";
       await this.update(
         job,
         publishing ? "uncertain" : this.cancelled.has(job.id) ? "cancelled" : "failed",
@@ -240,7 +243,10 @@ export class SocialConnector {
           ? "게시 결과를 확인하지 못했어요. 중복 게시를 막기 위해 해당 채널에서 먼저 확인해 주세요. 자동 재시도하지 않아요."
           : error instanceof UserError
             ? error.message
-            : "로그인 또는 편집기 상태를 확인하지 못했어요. SNS 연결 상태를 확인해 주세요.",
+            : ["logging_in", "needs_auth"].includes(failurePhase)
+              ? `${this.label} 로그인 확인 단계에서 중단됐어요. 다시 연결해 주세요.`
+              : "로그인 또는 편집기 상태를 확인하지 못했어요. SNS 연결 상태를 확인해 주세요.",
+        { failurePhase, errorCode },
       ).catch(() => {});
     } finally {
       this.cancelled.delete(job.id);
