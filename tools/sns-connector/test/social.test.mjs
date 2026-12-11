@@ -152,6 +152,23 @@ test("additional authentication waits; cancellation prevents any public click", 
   assert.equal(browser.clicks, 0);
   assert.equal(browser.released, 1);
 });
+test("failed login keeps a diagnostic phase and safe error code without exposing page details", async (t) => {
+  const browser = driver({ async login() {
+    throw Object.assign(new Error("private-login-page-secret"), { name: "StaleElementReferenceError" });
+  } });
+  const { connector: c, root } = await setup(t, browser);
+  const guest = owner("diagnostic-guest");
+  const job = await c.create(guest, input());
+  await finish(c);
+  const result = c.get(guest, job.id);
+  assert.equal(result.status, "failed");
+  assert.equal(result.errorCode, "StaleElementReferenceError");
+  assert.match(result.message, /로그인 확인 단계/);
+  const saved = await readFile(join(root, "threads/jobs.json"), "utf8");
+  assert.equal(JSON.parse(saved)[0].failurePhase, "logging_in");
+  assert.equal(saved.includes("private-login-page-secret"), false);
+  assert.equal(browser.clicks, 0);
+});
 test("editor error can resume existing request without another login or double publish", async (t) => {
   let attempts = 0,
     logins = 0;
