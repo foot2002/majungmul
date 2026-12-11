@@ -13,6 +13,7 @@ beforeEach(() => {
     id: "fixture-member",
     email: "member@example.com",
     name: "테스트",
+    grade: "member",
   });
 });
 const issue = (url: string, headers: Record<string, string>) =>

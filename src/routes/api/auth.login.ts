@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createSession, json, sessionCookieValue, verifyPassword } from "@/server/auth";
+import { createSession, isAdminGrade, json, memberGrade, sessionCookieValue, verifyPassword } from "@/server/auth";
 import { getDb, hasDatabaseUrl } from "@/server/db";
-import { isQuotaAdmin } from "@/server/post-quota";
 
 function validEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -28,7 +27,7 @@ export const Route = createFileRoute("/api/auth/login")({
         try {
           const db = getDb();
           const rows = await db`
-            select id, email, name, password_hash
+            select id, email, name, password_hash, grade
             from users
             where email = ${email}
             limit 1
@@ -37,9 +36,10 @@ export const Route = createFileRoute("/api/auth/login")({
           if (!user || !verifyPassword(password, String(user["password_hash"]))) {
             return json({ ok: false, error: "이메일 또는 비밀번호가 맞지 않아요" }, { status: 401 });
           }
+          const grade = memberGrade(user["grade"]);
           const { token } = await createSession(String(user["id"]));
           return json(
-            { ok: true, admin: isQuotaAdmin(email), user: { id: user["id"], email: user["email"], name: user["name"] || "" } },
+            { ok: true, admin: isAdminGrade(grade), user: { id: user["id"], email: user["email"], name: user["name"] || "", grade } },
             { headers: { "set-cookie": sessionCookieValue(token) } },
           );
         } catch (error) {

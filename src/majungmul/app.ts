@@ -2383,6 +2383,7 @@ document.addEventListener('click',async e=>{
         authGen++;
         USE_RDS=true;
         saveSession({id:data.user.id,email:data.user.email,name:data.user.name||name});
+        AUTH.admin=false;
         if(freeMode||exampleMode){window.location.assign('/');break;}
         toast('가입했어요. 새 글을 만들어 볼까요?');
         await afterAuth(data.user.name||name); break;
