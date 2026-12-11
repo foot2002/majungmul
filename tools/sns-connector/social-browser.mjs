@@ -10,7 +10,8 @@ const normalize = (text) =>
 const names = {
   create: ["만들기", "새 게시물", "새로운 게시물", "Create", "New post", "Create new post"],
   next: ["다음", "Next"],
-  share: ["공유", "Share"],
+  // "공유" is also the cross-posting settings accordion in the Korean composer.
+  share: ["공유하기", "Share"],
   post: ["게시", "게시하기", "Post", "Publish"],
 };
 export async function visible(driver, selector, scope = null) {
@@ -383,25 +384,16 @@ export class SocialBrowser extends SeleniumBrowser {
       await upload(d, paths, Boolean(input.mediaId), dialog);
       context.attached = true;
     }
+    let editor;
     if (this.platform === "instagram") {
-      for (let i = 0; i < 4; i++) {
-        check();
-        const caption = await visible(
-          d,
-          'textarea[aria-label], [contenteditable="true"][role="textbox"]',
-          dialog,
-        );
-        if (caption) break;
-        await this.wait(context, () => labelled(d, names.next, dialog), check, 60000);
-        await clickLabel(d, names.next, dialog);
-        dialog = await this.wait(context, () => visible(d, '[role="dialog"]'), check);
-      }
+      ({ dialog, editor } = await this.instagramCaption(context, check));
+    } else {
+      editor = await this.wait(
+        context,
+        () => visible(d, '[contenteditable="true"][role="textbox"], textarea', dialog),
+        check,
+      );
     }
-    const editor = await this.wait(
-      context,
-      () => visible(d, '[contenteditable="true"][role="textbox"], textarea', dialog),
-      check,
-    );
     await fill(d, editor, input.text);
     if (paths.length)
       await this.wait(
@@ -437,6 +429,41 @@ export class SocialBrowser extends SeleniumBrowser {
     context.editor = editor;
     context.dialog = dialog;
     context.phase = "ready";
+  }
+  async instagramCaption(context, check) {
+    const d = context.driver;
+    let previous = null;
+    for (let step = 0; step <= 4; step++) {
+      const current = await this.wait(context, async () => {
+        // Instagram can update the same dialog or replace it between crop,
+        // filter and caption. Observe BOTH possible destinations on every poll.
+        const dialog = await visible(d, '[role="dialog"]');
+        if (!dialog) return false;
+        const editor = await visible(
+          d, 'textarea[aria-label], [contenteditable="true"][role="textbox"]', dialog,
+        );
+        if (editor) return { dialog, editor };
+        const next = await labelled(d, names.next, dialog);
+        if (!next) return false;
+        const heading = await d.executeScript(el =>
+          [...el.querySelectorAll('h1, h2, h3, [role="heading"]')]
+            .filter(e => e.getClientRects().length > 0)
+            .map(e => e.textContent.trim()).join("\n"), dialog);
+        const id = await next.getId();
+        // A still-visible old Next button does not mean the transition finished.
+        if (previous && (previous.heading && heading
+          ? previous.heading === heading
+          : previous.id === id)) return false;
+        return { dialog, next, id, heading };
+      }, check, 60000);
+      if (current.editor) return current;
+      if (step === 4) break;
+      check();
+      // Mutations stay outside the observation retry loop.
+      await current.next.click();
+      previous = current;
+    }
+    throw new UserError("인스타그램 캡션 입력 화면으로 이동하지 못했어요.");
   }
   async prepareYouTube(context, input, paths, check) {
     const d = context.driver,

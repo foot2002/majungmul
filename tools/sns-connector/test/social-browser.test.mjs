@@ -50,6 +50,72 @@ test("social observations recover from replaced login elements and still honor c
   assert.equal(checks, 2);
   await assert.rejects(browser.wait(context, () => true, () => { throw new Error("cancelled"); }), /cancelled/);
 });
+for (const replaceDialog of [false, true])
+  test(`Instagram waits for delayed crop/filter/caption transitions (${replaceDialog ? "replaced" : "reused"} dialog) and clicks 공유하기 once`,
+    { skip: !enabled, timeout: 60000 }, async (t) => {
+      const d = await new Builder().forBrowser("chrome")
+        .setChromeOptions(new chrome.Options().addArguments("--headless=new", "--lang=ko-KR")).build();
+      t.after(() => d.quit());
+      const fixture = `<!doctype html><meta charset="utf-8">
+        <nav><a href="https://www.instagram.com/shop/" aria-label="Profile">Profile</a></nav>
+        <section role="dialog"><h1>자르기</h1><button id="next">다음</button><div id="stage"></div><img src="${image}" width="30" height="30"></section>
+        <script>
+          window.nextClicks=0;window.duplicateClicks=0;window.settingsClicks=0;window.commits=0;
+          let changing=false;
+          function next(){
+            if(changing){window.duplicateClicks++;return;}
+            changing=true;window.nextClicks++;
+            // Keep the old active Next button during crop -> filter, then remove
+            // it before the final caption appears. Both patterns occur in React.
+            if(window.nextClicks===2) document.getElementById('next').remove();
+            if(${replaceDialog} && window.nextClicks===1) setTimeout(()=>{
+              // A React re-render of the old step must not count as advancing.
+              const old=document.querySelector('[role=dialog]');old.replaceWith(old.cloneNode(true));
+              document.getElementById('next').onclick=next;
+            },100);
+            setTimeout(()=>{
+              let dialog=document.querySelector('[role=dialog]');
+              if(${replaceDialog}){const replacement=dialog.cloneNode(true);dialog.replaceWith(replacement);dialog=replacement;}
+              dialog.querySelector('h1').textContent=window.nextClicks===1?'편집':'새 게시물 만들기';
+              if(window.nextClicks===1) document.getElementById('next').onclick=next;
+              else {
+                document.getElementById('stage').innerHTML='<div role="textbox" contenteditable="true" aria-label="캡션 추가..." style="min-height:50px;border:1px solid"></div><input aria-label="위치 추가"><div role="button" tabindex="0" id="settings">공유</div><div role="button" tabindex="0" id="commit">공유하기</div>';
+                document.getElementById('settings').onclick=()=>window.settingsClicks++;
+                document.getElementById('commit').onclick=()=>{
+                  window.commits++;
+                  window.caption=document.querySelector('[role=textbox]').innerText;
+                  dialog.remove();
+                  const article=document.createElement('article');
+                  article.innerHTML='<a href="https://www.instagram.com/p/ABC123/">View post</a>';
+                  article.append(document.createTextNode(window.caption));document.body.append(article);
+                };
+              }
+              changing=false;
+            },750);
+          }
+          document.getElementById('next').onclick=next;
+        </script>`;
+      await d.get("data:text/html;charset=utf-8," + encodeURIComponent(fixture));
+      d.getCurrentUrl = async () => "https://www.instagram.com/shop/";
+      d.get = async () => {};
+      const browser = new SocialBrowser("unused-fixture", "instagram");
+      const context = { driver: d, target: "shop", started: true, attached: true, headless: true, beforeUrls: new Set() };
+      const input = { text, target: "shop" };
+      await browser.prepare(context, input, ["already-attached.png"], () => {});
+      assert.deepEqual(await d.executeScript("return [window.nextClicks,window.duplicateClicks,window.settingsClicks,window.commits]"), [2, 0, 0, 0]);
+      assert.equal(await browser.publish(context, input), "https://www.instagram.com/p/ABC123/");
+      assert.equal((await d.executeScript("return window.caption")).replace(/\s+/g, " ").trim(), text.replace(/\s+/g, " ").trim());
+      assert.deepEqual(await d.executeScript("return [window.settingsClicks,window.commits]"), [0, 1]);
+    });
+test("Instagram does not mistake 공유 settings for a missing publish button", { skip: !enabled, timeout: 60000 }, async (t) => {
+  const d = await new Builder().forBrowser("chrome")
+    .setChromeOptions(new chrome.Options().addArguments("--headless=new")).build();
+  t.after(() => d.quit());
+  await d.get("data:text/html;charset=utf-8," + encodeURIComponent('<section role="dialog"><div role="textbox" contenteditable="true" style="min-height:50px"></div><div role="button" onclick="window.clicked=true">공유</div></section>'));
+  const browser = new SocialBrowser("unused-fixture", "instagram");
+  await assert.rejects(browser.prepare({ driver: d, target: "shop", started: true }, { text }, [], () => {}), /게시 준비가 완료된 버튼/);
+  assert.equal(await d.executeScript("return Boolean(window.clicked)"), false);
+});
 for (const platform of ["instagram", "threads", "facebook", "youtube"])
   test(
     `Selenium ${platform}: native Korean/emoji text, file-input upload, checked destination and single commit`,
