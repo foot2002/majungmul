@@ -4,6 +4,22 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { UserError, postUrl } from "./protocol.mjs";
 
+// Crashpad keeps CrashpadMetrics-active.pma mapped after quit, so Windows cannot
+// delete the profile and the next Chrome start waits on that lock.
+const chromeProfileArgs = ["--disable-breakpad", "--disable-crash-reporter", "--disable-features=Crashpad"];
+
+export async function quitDriver(driver) {
+  if (!driver) return;
+  await Promise.race([
+    driver.quit().catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 8000)),
+  ]);
+}
+
+export function removeTree(path) {
+  return rm(path, { recursive: true, force: true, maxRetries: 12, retryDelay: 150 });
+}
+
 export const SELECTORS = {
   login: '#loginBtn_row, #loginBtn_column, [id="log.login"], button.btn_login',
   title: '.se-documentTitle .se-text-paragraph, .se-documentTitle [contenteditable="true"]',
@@ -183,6 +199,7 @@ export class SeleniumBrowser {
       `--user-data-dir=${profile}`,
       "--lang=ko-KR",
       "--window-size=1280,900",
+      ...chromeProfileArgs,
     ).setUserPreferences({
       // --lang alone does not set navigator.language or Accept-Language in
       // headless Linux Chrome, including existing member profiles.
@@ -198,7 +215,7 @@ export class SeleniumBrowser {
       await driver.sendDevToolsCommand("Emulation.setLocaleOverride", { locale: "ko_KR" });
       return driver;
     } catch (error) {
-      await driver.quit().catch(() => {});
+      await quitDriver(driver);
       throw error;
     }
   }
@@ -280,7 +297,7 @@ export class SeleniumBrowser {
         if (previous.headless === false) await this.changeMode(previous, true);
         return previous;
       } catch {
-        await previous.driver.quit().catch(() => {});
+        await quitDriver(previous.driver);
         this.drivers.delete(key);
       }
     }
@@ -629,29 +646,29 @@ export class SeleniumBrowser {
   async close(job) {
     const context = this.drivers.get(job.id);
     if (!context) return;
-    await context.driver.quit().catch(() => {});
+    await quitDriver(context.driver);
     this.drivers.delete(job.id);
-    await rm(context.profile, { recursive: true, force: true });
+    await removeTree(context.profile);
   }
   async forget(owner) {
     const context = this.drivers.get(owner);
     if (context) {
-      await context.driver.quit().catch(() => {});
+      await quitDriver(context.driver);
       this.drivers.delete(owner);
     }
-    await rm(join(this.root, "profiles", owner), { recursive: true, force: true });
+    await removeTree(join(this.root, "profiles", owner));
   }
   async release(job, remember) {
     if (!remember) return this.close(job);
     const context = this.drivers.get(job.owner);
     // Keep a member's background session, but do not leave a cancelled/failed auth window open.
     if (context?.headless === false) {
-      await context.driver.quit().catch(() => {});
+      await quitDriver(context.driver);
       this.drivers.delete(job.owner);
     }
   }
   async shutdown() {
-    await Promise.allSettled([...this.drivers.values()].map((c) => c.driver.quit()));
+    await Promise.allSettled([...this.drivers.values()].map((c) => quitDriver(c.driver)));
     this.drivers.clear();
   }
 }

@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
+import { closeServer, removeFixture } from "./fixture-cleanup.mjs";
+import { quitDriver } from "../browser.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RemoteBrowser } from "../remote-browser.mjs";
@@ -21,9 +23,9 @@ test("manual click observations distinguish enabled, disabled and removed button
   });
   await new Promise(resolve => server.listen(0, resolve));
   t.after(async () => {
-    await browser.shutdown(); server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
-    await rm(root, { recursive: true, force: true });
+    await browser.shutdown();
+    await closeServer(server);
+    await removeFixture(root);
   });
   const job = { id: "cross-process-observation", status: "needs_auth" };
   const context = await browser.open(job, false), driver = context.driver;
@@ -100,11 +102,8 @@ test("embedded manual controls preserve screenshot coordinates and native clicks
   const browser = new RemoteBrowser(root);
   t.after(async () => {
     await browser.shutdown();
-    for (const server of [parent, child]) {
-      server.closeAllConnections();
-      await new Promise(resolve => server.close(resolve));
-    }
-    await rm(root, { recursive: true, force: true });
+    for (const server of [parent, child]) await closeServer(server);
+    await removeFixture(root);
   });
   const job = { id: "embedded-controls", status: "needs_auth" };
   const context = await browser.open(job, false), driver = context.driver;
@@ -154,10 +153,9 @@ test("remote keyboard controls perform native editing and confirmation; scrollin
   });
   let driver;
   t.after(async () => {
-    await driver?.quit();
-    server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
-    await rm(root, { recursive: true, force: true });
+    await quitDriver(driver);
+    await closeServer(server);
+    await removeFixture(root);
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const browser = new RemoteBrowser(root);
