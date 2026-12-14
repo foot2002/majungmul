@@ -46,15 +46,6 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 // Both a connection and a transaction expose the tagged query API used below.
 type Sql = ReturnType<typeof getDb> | TransactionSql;
 
-export function isQuotaAdmin(email: string) {
-  const raw = process.env["ADMIN_EMAILS"] || "";
-  const allowed = raw
-    .split(",")
-    .map((item) => item.trim().toLowerCase())
-    .filter(Boolean);
-  return allowed.includes(email.trim().toLowerCase());
-}
-
 export function periodStart(period: Period, now: Date) {
   const seoul = new Date(now.getTime() + KST_OFFSET_MS);
   const y = seoul.getUTCFullYear();

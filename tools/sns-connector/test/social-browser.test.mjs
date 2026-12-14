@@ -2,10 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Builder } from "selenium-webdriver";
 import chrome from "selenium-webdriver/chrome.js";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { SocialBrowser, labelled } from "../social-browser.mjs";
+import { quitDriver } from "../browser.mjs";
+import { removeFixture } from "./fixture-cleanup.mjs";
+
+const chromeArgs = ["--headless=new", "--disable-breakpad", "--disable-crash-reporter"];
 
 const enabled = process.env.SNS_BROWSER_TEST === "1";
 const text = "따뜻한 한 끼 🌿\n오늘도 편히 들러 주세요.";
@@ -13,8 +17,8 @@ const image =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF1cAAAAASUVORK5CYII=";
 test("Instagram recognizes the signed-in avatar in the sidebar, not a requested account in the feed", { skip: !enabled, timeout: 60000 }, async (t) => {
   const d = await new Builder().forBrowser("chrome")
-    .setChromeOptions(new chrome.Options().addArguments("--headless=new")).build();
-  t.after(() => d.quit());
+    .setChromeOptions(new chrome.Options().addArguments(...chromeArgs)).build();
+  t.after(() => quitDriver(d));
   const browser = new SocialBrowser("unused-fixture", "instagram");
   const context = { driver: d, target: "shop" };
   const avatar = (name, label, host = "www.instagram.com") =>
@@ -54,8 +58,8 @@ for (const replaceDialog of [false, true])
   test(`Instagram waits for delayed crop/filter/caption transitions (${replaceDialog ? "replaced" : "reused"} dialog) and clicks 공유하기 once`,
     { skip: !enabled, timeout: 60000 }, async (t) => {
       const d = await new Builder().forBrowser("chrome")
-        .setChromeOptions(new chrome.Options().addArguments("--headless=new", "--lang=ko-KR")).build();
-      t.after(() => d.quit());
+        .setChromeOptions(new chrome.Options().addArguments(...chromeArgs, "--lang=ko-KR")).build();
+      t.after(() => quitDriver(d));
       const fixture = `<!doctype html><meta charset="utf-8">
         <nav><a href="https://www.instagram.com/shop/" aria-label="Profile">Profile</a></nav>
         <section role="dialog"><h1>자르기</h1><button id="next">다음</button><div id="stage"></div><img src="${image}" width="30" height="30"></section>
@@ -109,8 +113,8 @@ for (const replaceDialog of [false, true])
     });
 test("Instagram does not mistake 공유 settings for a missing publish button", { skip: !enabled, timeout: 60000 }, async (t) => {
   const d = await new Builder().forBrowser("chrome")
-    .setChromeOptions(new chrome.Options().addArguments("--headless=new")).build();
-  t.after(() => d.quit());
+    .setChromeOptions(new chrome.Options().addArguments(...chromeArgs)).build();
+  t.after(() => quitDriver(d));
   await d.get("data:text/html;charset=utf-8," + encodeURIComponent('<section role="dialog"><div role="textbox" contenteditable="true" style="min-height:50px"></div><div role="button" onclick="window.clicked=true">공유</div></section>'));
   const browser = new SocialBrowser("unused-fixture", "instagram");
   await assert.rejects(browser.prepare({ driver: d, target: "shop", started: true }, { text }, [], () => {}), /게시 준비가 완료된 버튼/);
@@ -124,11 +128,11 @@ for (const platform of ["instagram", "threads", "facebook", "youtube"])
       const root = await mkdtemp(join(tmpdir(), "social-browser-"));
       const d = await new Builder()
         .forBrowser("chrome")
-        .setChromeOptions(new chrome.Options().addArguments("--headless=new", "--lang=ko-KR"))
+        .setChromeOptions(new chrome.Options().addArguments(...chromeArgs, "--lang=ko-KR"))
         .build();
       t.after(async () => {
-        await d.quit();
-        await rm(root, { recursive: true, force: true });
+        await quitDriver(d);
+        await removeFixture(root);
       });
       const target =
         platform === "facebook"
@@ -227,9 +231,9 @@ test(
   async (t) => {
     const d = await new Builder()
       .forBrowser("chrome")
-      .setChromeOptions(new chrome.Options().addArguments("--headless=new"))
+      .setChromeOptions(new chrome.Options().addArguments(...chromeArgs))
       .build();
-    t.after(() => d.quit());
+    t.after(() => quitDriver(d));
     await d.get(
       "data:text/html," +
         encodeURIComponent(

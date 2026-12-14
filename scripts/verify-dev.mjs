@@ -9,7 +9,9 @@ const checks = [
   [process.execPath, ["--test", "--test-concurrency=1", "tools/sns-connector/test/remote-controls.test.mjs", "tools/sns-connector/test/remote.test.mjs", "tools/sns-connector/test/remote-auth-trace.test.mjs", "tools/sns-connector/test/remote-social.test.mjs", "tools/sns-connector/test/social-browser.test.mjs"], { SNS_BROWSER_TEST: "1" }],
 ];
 for (const [command, args, extra] of checks) {
-  const result = spawnSync(command, args, {
+  // cmd.exe splits an unquoted path at the space in "C:\Program Files".
+  const executable = command.includes(" ") ? `"${command}"` : command;
+  const result = spawnSync(executable, args, {
     stdio: "inherit", env: { ...process.env, ...extra }, shell: process.platform === "win32",
   });
   if (result.error || result.status !== 0) process.exit(result.status || 1);

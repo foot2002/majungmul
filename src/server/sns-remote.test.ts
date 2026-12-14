@@ -35,6 +35,7 @@ beforeEach(() => {
     id: "member-id",
     email: "member@example.com",
     name: "member",
+    grade: "member",
   });
   vi.stubGlobal(
     "fetch",

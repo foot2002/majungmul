@@ -4,7 +4,16 @@ import { getDb } from "./db";
 export const SESSION_COOKIE = "mj_session";
 const SESSION_DAYS = 30;
 
-export type AuthUser = { id: string; email: string; name: string };
+export type MemberGrade = "admin" | "member";
+export type AuthUser = { id: string; email: string; name: string; grade: MemberGrade };
+
+export function memberGrade(value: unknown): MemberGrade {
+  return value === "admin" ? "admin" : "member";
+}
+
+export function isAdminGrade(grade: string | null | undefined) {
+  return grade === "admin";
+}
 
 function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -79,7 +88,7 @@ export async function getUserFromRequest(request: Request): Promise<AuthUser | n
   if (!token) return null;
   const db = getDb();
   const rows = await db`
-    select u.id, u.email, u.name
+    select u.id, u.email, u.name, u.grade
     from sessions s
     join users u on u.id = s.user_id
     where s.token_hash = ${hashToken(token)}
@@ -88,7 +97,12 @@ export async function getUserFromRequest(request: Request): Promise<AuthUser | n
   `;
   const row = rows[0];
   if (!row) return null;
-  return { id: String(row["id"]), email: String(row["email"]), name: String(row["name"] || "") };
+  return {
+    id: String(row["id"]),
+    email: String(row["email"]),
+    name: String(row["name"] || ""),
+    grade: memberGrade(row["grade"]),
+  };
 }
 
 export function json(data: unknown, init: ResponseInit = {}) {

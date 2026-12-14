@@ -19,6 +19,36 @@ export class FreeQuotaError extends Error {
 }
 
 export type FreeQuota = { limit: number; used: number; remaining: number };
+export type FreeUseResult = "reserved" | "limited" | "blocked";
+export type FreeUseContext = { ip: string; userAgent: string; acceptLanguage: string };
+
+const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+
+export function normalizeIp(value: string) {
+  let ip = value.trim().replace(/^::ffff:/i, "");
+  if (ip.startsWith("[") && ip.endsWith("]")) ip = ip.slice(1, -1);
+  if (IPV4.test(ip)) return ip;
+  if (ip.includes(":") && ip.length <= 45 && /^[0-9a-f:]+$/i.test(ip)) return ip.toLowerCase();
+  return "";
+}
+
+export function clientAddress(request: Request) {
+  const real = normalizeIp(request.headers.get("x-real-ip") || "");
+  if (real) return real;
+  const forwarded = (request.headers.get("x-forwarded-for") || "")
+    .split(",")
+    .map((item) => normalizeIp(item))
+    .filter(Boolean);
+  return forwarded[forwarded.length - 1] || "";
+}
+
+export function freeUseContext(request: Request): FreeUseContext {
+  return {
+    ip: clientAddress(request),
+    userAgent: (request.headers.get("user-agent") || "").trim().slice(0, 400),
+    acceptLanguage: (request.headers.get("accept-language") || "").trim().slice(0, 160),
+  };
+}
 
 export function isFreeKey(value: string) {
   return FREE_KEY_RE.test(value);
@@ -88,6 +118,83 @@ export async function releaseFreeGeneration(db: Sql, key: string) {
     where browser_key = ${key}
   `;
   return readFreeQuota(db, key);
+}
+
+export async function isFreeIpBlocked(db: Sql, ip: string) {
+  if (!ip) return false;
+  const rows = await db`select ip from free_use_ip_block where ip = ${ip} limit 1`;
+  return Boolean(rows[0]);
+}
+
+export async function recordFreeUse(db: Sql, key: string, context: FreeUseContext, result: FreeUseResult) {
+  await db`
+    insert into free_use_event (browser_key, ip, user_agent, accept_language, result)
+    values (${key}, ${context.ip}, ${context.userAgent}, ${context.acceptLanguage}, ${result})
+  `;
+}
+
+export async function listFreeUseMonitoring(db: Sql) {
+  const ips = await db`
+    select e.ip,
+           count(*) filter (where e.result = 'reserved')::int as reserved,
+           count(*) filter (where e.result = 'limited')::int as limited,
+           count(*) filter (where e.result = 'blocked')::int as blocked_attempts,
+           count(distinct e.browser_key)::int as browsers,
+           max(e.created_at) as last_at,
+           exists(select 1 from free_use_ip_block b where b.ip = e.ip) as blocked
+    from free_use_event e
+    where e.ip <> ''
+    group by e.ip
+    order by reserved desc, browsers desc, last_at desc
+    limit 100
+  `;
+  const events = await db`
+    select id, browser_key, ip, user_agent, accept_language, result, created_at
+    from free_use_event
+    order by created_at desc
+    limit 200
+  `;
+  return {
+    ips: ips.map((row) => {
+      const reserved = Number(row["reserved"] || 0);
+      const browsers = Number(row["browsers"] || 0);
+      return {
+        ip: String(row["ip"]),
+        reserved,
+        limited: Number(row["limited"] || 0),
+        blockedAttempts: Number(row["blocked_attempts"] || 0),
+        browsers,
+        lastAt: new Date(row["last_at"] as string | Date).toISOString(),
+        blocked: Boolean(row["blocked"]),
+        suspicious: browsers >= 3 || reserved >= 20,
+      };
+    }),
+    events: events.map((row) => ({
+      id: String(row["id"]),
+      browserKey: String(row["browser_key"]),
+      ip: String(row["ip"] || ""),
+      userAgent: String(row["user_agent"] || ""),
+      acceptLanguage: String(row["accept_language"] || ""),
+      result: String(row["result"]),
+      createdAt: new Date(row["created_at"] as string | Date).toISOString(),
+    })),
+  };
+}
+
+export async function setFreeIpBlock(db: Sql, ip: string, blocked: boolean, blockedBy: string | null) {
+  const normalized = normalizeIp(ip);
+  if (!normalized) return null;
+  if (!blocked) {
+    await db`delete from free_use_ip_block where ip = ${normalized}`;
+    return { ip: normalized, blocked: false };
+  }
+  await db`
+    insert into free_use_ip_block (ip, note, blocked_by)
+    values (${normalized}, '', ${blockedBy}::uuid)
+    on conflict (ip) do update
+      set created_at = now(), blocked_by = excluded.blocked_by
+  `;
+  return { ip: normalized, blocked: true };
 }
 
 export async function updateFreeLimit(db: Sql, createLimit: number) {

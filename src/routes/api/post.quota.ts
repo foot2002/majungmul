@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getUserFromRequest, json } from "@/server/auth";
+import { getUserFromRequest, isAdminGrade, json } from "@/server/auth";
 import { getDb, hasDatabaseUrl } from "@/server/db";
 import {
-  isQuotaAdmin,
   parseGrantInput,
   parseStoredState,
   readPostQuota,
@@ -38,7 +37,7 @@ export const Route = createFileRoute("/api/post/quota")({
         try {
           const user = await getUserFromRequest(request);
           if (!user) return json({ ok: false, error: "unauthorized" }, { status: 401 });
-          if (!isQuotaAdmin(user.email)) {
+          if (!isAdminGrade(user.grade)) {
             return json(
               { ok: false, error: "권한을 바꿀 수 있는 관리자가 아니에요" },
               { status: 403 },

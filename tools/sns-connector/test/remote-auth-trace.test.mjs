@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
+import { closeServer, removeFixture } from "./fixture-cleanup.mjs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { By } from "selenium-webdriver";
@@ -68,9 +69,8 @@ for (const visibleAuthComparison of [false, true]) {
     t.after(async () => {
       trace?.stop();
       await browser.shutdown();
-      server.closeAllConnections();
-      await new Promise(resolve => server.close(resolve));
-      await rm(root, { recursive: true, force: true });
+      await closeServer(server);
+      await removeFixture(root);
     });
     const job = { id: `fixture-${mode}`, status: "needs_auth" };
     const context = await browser.open(job, false), driver = context.driver;

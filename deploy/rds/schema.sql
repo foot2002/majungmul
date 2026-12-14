@@ -9,8 +9,21 @@ CREATE TABLE IF NOT EXISTS users (
   email         TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   name          TEXT NOT NULL DEFAULT '',
+  -- 회원 등급. admin(관리자) | member(일반회원).
+  grade         TEXT NOT NULL DEFAULT 'member' CHECK (grade IN ('admin', 'member')),
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS grade TEXT NOT NULL DEFAULT 'member';
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'users_grade_check'
+  ) THEN
+    ALTER TABLE users
+      ADD CONSTRAINT users_grade_check CHECK (grade IN ('admin', 'member'));
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS sessions (
   id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -148,12 +161,37 @@ CREATE TABLE IF NOT EXISTS free_use_ledger (
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- 무료사용 생성 기록. 브라우저 키별 횟수는 그대로 두고, 같은 환경인지 나중에 볼 수 있게 남긴다.
+CREATE TABLE IF NOT EXISTS free_use_event (
+  id              BIGSERIAL PRIMARY KEY,
+  browser_key     TEXT NOT NULL,
+  ip              TEXT NOT NULL DEFAULT '',
+  user_agent      TEXT NOT NULL DEFAULT '',
+  accept_language TEXT NOT NULL DEFAULT '',
+  result          TEXT NOT NULL CHECK (result IN ('reserved', 'limited', 'blocked')),
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS free_use_event_created_idx ON free_use_event (created_at DESC);
+CREATE INDEX IF NOT EXISTS free_use_event_ip_idx ON free_use_event (ip, created_at DESC);
+
+-- 관리자가 막은 접속 IP. 이 주소에서는 무료 글 만들기를 거절한다.
+CREATE TABLE IF NOT EXISTS free_use_ip_block (
+  ip         TEXT PRIMARY KEY,
+  note       TEXT NOT NULL DEFAULT '',
+  blocked_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- 개발 DB 역할. 역할이 없으면 이 줄은 건너뛴다.
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'majungmul_dev') THEN
     GRANT SELECT, UPDATE ON free_use_policy TO majungmul_dev;
     GRANT SELECT, INSERT, UPDATE ON free_use_ledger TO majungmul_dev;
+    GRANT SELECT, INSERT ON free_use_event TO majungmul_dev;
+    GRANT USAGE, SELECT ON SEQUENCE free_use_event_id_seq TO majungmul_dev;
+    GRANT SELECT, INSERT, DELETE ON free_use_ip_block TO majungmul_dev;
     GRANT SELECT, INSERT, UPDATE, DELETE ON channel_credentials TO majungmul_dev;
     GRANT SELECT, UPDATE ON site_member_defaults TO majungmul_dev;
     GRANT SELECT, INSERT, UPDATE, DELETE ON services TO majungmul_dev;

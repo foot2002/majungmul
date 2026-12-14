@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { SeleniumBrowser, LOGIN_STEPS } from "./browser.mjs";
+import { SeleniumBrowser, LOGIN_STEPS, quitDriver } from "./browser.mjs";
 import { UserError } from "./protocol.mjs";
 import { RemoteAuthTrace } from "./remote-auth-trace.mjs";
 import { closeClickObserver, observeRemoteClick } from "./remote-click-observer.mjs";
@@ -302,7 +302,7 @@ export const withRemoteControls = (Base) => class extends Base {
     if (!remember) return super.close(job);
     const context = this.drivers.get(job.owner);
     if (context) {
-      await context.driver.quit().catch(() => {});
+      await quitDriver(context.driver);
       this.drivers.delete(job.owner);
     }
   }
