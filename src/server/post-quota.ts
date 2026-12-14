@@ -231,7 +231,7 @@ export function asGrant(row: Record<string, unknown> | undefined): PostGrant {
   return {
     status,
     period,
-    createLimit: Number(row?.["create_limit"] ?? 1),
+    createLimit: Number(row?.["create_limit"] ?? 1000),
     editLimit: Number(row?.["edit_limit"] ?? 3),
   };
 }

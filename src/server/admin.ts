@@ -11,6 +11,7 @@ import {
   type PostGrant,
   updateMemberGrant,
 } from "./post-quota";
+import { ensurePointSchema, parsePointAmount, readPointBalance } from "./points";
 
 type Sql = ReturnType<typeof getDb> | TransactionSql;
 
@@ -120,8 +121,11 @@ export async function memberDetail(db: Sql, userId: string) {
     grant.period,
     now,
   );
+  await ensurePointSchema(db);
+  const pointBalance = await readPointBalance(db, userId);
+  const pointsById = new Map(pointBalance.grants.map((item) => [item.id, item]));
   const entitlements = await db`
-    select g.id, g.service_id, g.status, g.period, g.create_limit, g.edit_limit, s.name
+    select g.id, g.service_id, g.status, g.period, g.create_limit, g.edit_limit, g.point_amount, s.name
     from member_service_grants g
     join services s on s.id = g.service_id
     where g.user_id = ${userId}::uuid
@@ -149,6 +153,9 @@ export async function memberDetail(db: Sql, userId: string) {
       ...item,
       created: used,
       remaining: Math.max(0, item.createLimit - used),
+      pointAmount: Number(row["point_amount"] || 0),
+      pointsRemaining: pointsById.get(String(row["id"]))?.remaining ?? 0,
+      pointsCharged: pointsById.get(String(row["id"]))?.charged ?? 0,
     });
   }
   return {
@@ -166,6 +173,7 @@ export async function memberDetail(db: Sql, userId: string) {
       remaining: Math.max(0, grant.createLimit - created),
     },
     entitlements: entitlementViews,
+    points: pointBalance,
     services: services.map((row) => ({
       id: String(row["id"]),
       name: String(row["name"]),
@@ -297,8 +305,9 @@ export async function deleteMemberPost(db: ReturnType<typeof getDb>, userId: str
 export async function readSettings(db: Sql) {
   const defaults = await db`select status, period, create_limit, edit_limit from site_member_defaults where id = 1`;
   const free = await db`select create_limit from free_use_policy where id = 1`;
+  await ensurePointSchema(db);
   const services = await db`
-    select id, name, description, status, period, create_limit, edit_limit
+    select id, name, description, status, period, create_limit, edit_limit, point_amount
     from services
     order by created_at desc
   `;
@@ -310,6 +319,7 @@ export async function readSettings(db: Sql) {
       name: String(row["name"]),
       description: String(row["description"] || ""),
       ...asGrant(row as Record<string, unknown>),
+      pointAmount: Number(row["point_amount"] || 0),
     })),
   };
 }
@@ -335,20 +345,29 @@ export function parseServiceInput(body: {
   period?: unknown;
   createLimit?: unknown;
   editLimit?: unknown;
+  pointAmount?: unknown;
 }) {
   const name = String(body.name || "").trim().slice(0, 60);
   const description = String(body.description || "").trim().slice(0, 300);
   if (!name) return { error: "서비스 이름이 필요해요" as const };
-  const parsed = parseGrantInput(body);
+  const parsed = parseGrantInput({
+    status: body.status,
+    period: body.period,
+    createLimit: body.createLimit ?? 0,
+    editLimit: body.editLimit ?? 3,
+  });
   if (!parsed.grant) return { error: parsed.error || "권한 값이 올바르지 않아요" };
-  return { service: { name, description, ...parsed.grant } };
+  const pointAmount = parsePointAmount(body.pointAmount);
+  if (pointAmount === null) return { error: "기간 안에 충전할 포인트를 확인해 주세요" };
+  return { service: { name, description, ...parsed.grant, pointAmount } };
 }
 
 export async function saveService(
   db: Sql,
   id: string | null,
-  service: { name: string; description: string } & PostGrant,
+  service: { name: string; description: string; pointAmount: number } & PostGrant,
 ) {
+  await ensurePointSchema(db);
   if (id) {
     if (!isUuid(id)) return null;
     const rows = await db`
@@ -359,6 +378,7 @@ export async function saveService(
           period = ${service.period},
           create_limit = ${service.createLimit},
           edit_limit = ${service.editLimit},
+          point_amount = ${service.pointAmount},
           updated_at = now()
       where id = ${id}::uuid
       returning id
@@ -366,8 +386,8 @@ export async function saveService(
     return rows[0] ? String(rows[0]["id"]) : null;
   }
   const rows = await db`
-    insert into services (name, description, status, period, create_limit, edit_limit)
-    values (${service.name}, ${service.description}, ${service.status}, ${service.period}, ${service.createLimit}, ${service.editLimit})
+    insert into services (name, description, status, period, create_limit, edit_limit, point_amount)
+    values (${service.name}, ${service.description}, ${service.status}, ${service.period}, ${service.createLimit}, ${service.editLimit}, ${service.pointAmount})
     returning id
   `;
   return rows[0] ? String(rows[0]["id"]) : null;
@@ -381,8 +401,9 @@ export async function deleteService(db: Sql, id: string) {
 
 export async function setEntitlement(db: Sql, userId: string, serviceId: string, active: boolean) {
   if (!isUuid(userId) || !isUuid(serviceId)) return null;
+  await ensurePointSchema(db);
   const services = await db`
-    select status, period, create_limit, edit_limit
+    select status, period, create_limit, edit_limit, point_amount
     from services
     where id = ${serviceId}::uuid
     limit 1
@@ -392,18 +413,32 @@ export async function setEntitlement(db: Sql, userId: string, serviceId: string,
   const users = await db`select id from users where id = ${userId}::uuid limit 1`;
   if (!users[0]) return null;
   const grant = asGrant(service as Record<string, unknown>);
+  const pointAmount = Number(service["point_amount"] || 0);
   const status = active ? "active" : "inactive";
   const rows = await db`
-    insert into member_service_grants (user_id, service_id, status, period, create_limit, edit_limit, granted_at)
-    values (${userId}::uuid, ${serviceId}::uuid, ${status}, ${grant.period}, ${grant.createLimit}, ${grant.editLimit}, now())
+    insert into member_service_grants (user_id, service_id, status, period, create_limit, edit_limit, point_amount, granted_at)
+    values (${userId}::uuid, ${serviceId}::uuid, ${status}, ${grant.period}, ${grant.createLimit}, ${grant.editLimit}, ${pointAmount}, now())
     on conflict (user_id, service_id) do update
       set status = excluded.status,
           period = excluded.period,
           create_limit = excluded.create_limit,
           edit_limit = excluded.edit_limit,
+          point_amount = excluded.point_amount,
           granted_at = now()
     returning id, status
   `;
+  if (active && rows[0]) {
+    const grantId = String(rows[0]["id"]);
+    const start = periodStart(grant.period, new Date());
+    await db`
+      insert into member_point_cycles (user_id, service_grant_id, period_start, charged, spent)
+      values (${userId}::uuid, ${grantId}::uuid, ${start}, ${pointAmount}, 0)
+      on conflict (service_grant_id, period_start) do update
+        set charged = excluded.charged,
+            spent = 0,
+            updated_at = now()
+    `;
+  }
   return rows[0] ? { id: String(rows[0]["id"]), status: String(rows[0]["status"]) } : null;
 }
 

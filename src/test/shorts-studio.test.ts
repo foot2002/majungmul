@@ -83,6 +83,15 @@ const script = {
 };
 beforeEach(() => {
   mocks.member.mockReset().mockReturnValue(null);
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    if (String(input).includes("/api/points")) {
+      return new Response(JSON.stringify({ ok: true, points: { balance: 1000, cost: 100, after: 900 } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return new Response("{}", { status: 404 });
+  });
   mocks.saveFile.mockReset().mockResolvedValue({ id: "stored-file" });
   vi.resetModules();
   mocks.closeAudio.mockReset().mockResolvedValue(undefined);

@@ -62,13 +62,13 @@ CREATE TABLE IF NOT EXISTS channel_credentials (
   PRIMARY KEY (user_id, channel)
 );
 
--- Per-member new-post permission. Defaults: 1 create / day, 3 edits / post.
+-- Per-member new-post permission. Defaults: no daily 1-post cap, 3 edits / post.
 -- status: active | inactive. period: day | week | month | year.
 CREATE TABLE IF NOT EXISTS member_post_grants (
   user_id      UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   period       TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day', 'week', 'month', 'year')),
-  create_limit INTEGER NOT NULL DEFAULT 1 CHECK (create_limit >= 0),
+  create_limit INTEGER NOT NULL DEFAULT 1000 CHECK (create_limit >= 0),
   edit_limit   INTEGER NOT NULL DEFAULT 3 CHECK (edit_limit >= 0),
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS site_member_defaults (
   id           INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   period       TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day', 'week', 'month', 'year')),
-  create_limit INTEGER NOT NULL DEFAULT 1 CHECK (create_limit >= 0),
+  create_limit INTEGER NOT NULL DEFAULT 1000 CHECK (create_limit >= 0),
   edit_limit   INTEGER NOT NULL DEFAULT 3 CHECK (edit_limit >= 0),
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS services (
   period       TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day', 'week', 'month', 'year')),
   create_limit INTEGER NOT NULL DEFAULT 1 CHECK (create_limit >= 0),
   edit_limit   INTEGER NOT NULL DEFAULT 3 CHECK (edit_limit >= 0),
+  point_amount INTEGER NOT NULL DEFAULT 0 CHECK (point_amount >= 0),
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -121,9 +122,24 @@ CREATE TABLE IF NOT EXISTS member_service_grants (
   period       TEXT NOT NULL CHECK (period IN ('day', 'week', 'month', 'year')),
   create_limit INTEGER NOT NULL CHECK (create_limit >= 0),
   edit_limit   INTEGER NOT NULL CHECK (edit_limit >= 0),
+  point_amount INTEGER NOT NULL DEFAULT 0 CHECK (point_amount >= 0),
   granted_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (user_id, service_id)
 );
+
+-- 기간 안에 충전된 포인트. 기간이 바뀌면 이전 행은 쓰지 않아 남은 포인트가 사라진다.
+CREATE TABLE IF NOT EXISTS member_point_cycles (
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id          UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  service_grant_id UUID NOT NULL REFERENCES member_service_grants(id) ON DELETE CASCADE,
+  period_start     TIMESTAMPTZ NOT NULL,
+  charged          INTEGER NOT NULL DEFAULT 0 CHECK (charged >= 0),
+  spent            INTEGER NOT NULL DEFAULT 0 CHECK (spent >= 0),
+  updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (service_grant_id, period_start)
+);
+
+CREATE INDEX IF NOT EXISTS member_point_cycles_user_idx ON member_point_cycles (user_id);
 
 CREATE INDEX IF NOT EXISTS member_service_grants_user_idx ON member_service_grants (user_id);
 
@@ -196,5 +212,6 @@ BEGIN
     GRANT SELECT, UPDATE ON site_member_defaults TO majungmul_dev;
     GRANT SELECT, INSERT, UPDATE, DELETE ON services TO majungmul_dev;
     GRANT SELECT, INSERT, UPDATE, DELETE ON member_service_grants TO majungmul_dev;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON member_point_cycles TO majungmul_dev;
   END IF;
 END $$;

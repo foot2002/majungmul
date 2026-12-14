@@ -57,7 +57,7 @@ it("uses the free-use industry chips on a member post and saves the choice to th
   startMajungmul();
   await waitFor(() => expect(getAiConfiguration).toHaveBeenCalled());
   fireEvent.click(document.querySelector("[data-act=nav][data-v=create]")!);
-  await waitFor(() => expect(document.querySelector("h1")).toHaveTextContent("글 준비"));
+  await waitFor(() => expect(document.querySelector("h1")).toHaveTextContent("1. 준비"));
 
   const story = [...document.querySelectorAll("section")].find((section) => section.textContent?.includes("어떤 이야기를 올릴까요?"));
   expect(story?.textContent).toContain("고르면 주제, 누구에게, 왜 지금이 바뀌어요.");

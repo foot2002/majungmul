@@ -25,8 +25,8 @@ type Member = {
   grant: Grant | null;
   serviceCount: number;
 };
-type Service = Grant & { id: string; name: string; description: string };
-type Entitlement = Grant & { id: string; serviceId: string; serviceName: string; created: number; remaining: number };
+type Service = Grant & { id: string; name: string; description: string; pointAmount: number };
+type Entitlement = Grant & { id: string; serviceId: string; serviceName: string; created: number; remaining: number; pointAmount: number; pointsRemaining: number; pointsCharged: number };
 type FreeIp = {
   ip: string;
   reserved: number;
@@ -141,7 +141,8 @@ function AdminPage() {
   const [members, setMembers] = useState<Member[]>([]);
   const [memberQuery, setMemberQuery] = useState("");
   const [selectedId, setSelectedId] = useState("");
-  const [detail, setDetail] = useState<{ user: Member; grant: Grant & { created: number; remaining: number }; entitlements: Entitlement[]; services: { id: string; name: string }[] } | null>(null);
+  const [detail, setDetail] = useState<{ user: Member; grant: Grant & { created: number; remaining: number }; entitlements: Entitlement[]; services: { id: string; name: string }[]; points?: { balance: number } } | null>(null);
+  const [topUp, setTopUp] = useState<Record<string, number>>({});
   const [grant, setGrant] = useState<Grant>({ status: "active", period: "day", createLimit: 1, editLimit: 3 });
   const [grade, setGrade] = useState<"admin" | "member">("member");
   const [serviceId, setServiceId] = useState("");
@@ -150,7 +151,7 @@ function AdminPage() {
   const [defaults, setDefaults] = useState<Grant>({ status: "active", period: "day", createLimit: 1, editLimit: 3 });
   const [freeLimit, setFreeLimit] = useState(10);
   const [services, setServices] = useState<Service[]>([]);
-  const [draft, setDraft] = useState<Service>({ id: "", name: "", description: "", status: "active", period: "month", createLimit: 10, editLimit: 5 });
+  const [draft, setDraft] = useState<Service>({ id: "", name: "", description: "", status: "active", period: "month", createLimit: 0, editLimit: 3, pointAmount: 1000 });
   const [loaded, setLoaded] = useState<Section | "">("");
   const [freeIps, setFreeIps] = useState<FreeIp[]>([]);
   const [freeEvents, setFreeEvents] = useState<FreeEvent[]>([]);
@@ -321,7 +322,7 @@ function AdminPage() {
               <>
                 <article className="card stack">
                   <h2>{detail.user.shopName || detail.user.name || detail.user.email}</h2>
-                  <p className="muted">{detail.user.email} · {gradeLabel(detail.user.grade)} · 이번 기간 기본 권한 {detail.grant.created}/{detail.grant.createLimit}건</p>
+                  <p className="muted">{detail.user.email} · {gradeLabel(detail.user.grade)} · 이번 기간 기본 권한 {detail.grant.created}/{detail.grant.createLimit}건 · 남은 포인트 {detail.points?.balance ?? 0}P</p>
                   <label className="stack" style={{ gap: 6 }}>
                     <span className="lbl">회원 등급</span>
                     <select className="inp" value={grade} onChange={(event) => setGrade(event.target.value === "admin" ? "admin" : "member")}>
@@ -339,10 +340,16 @@ function AdminPage() {
                     {detail.entitlements.map((item) => (
                       <li key={item.id}>
                         <b>{item.serviceName}</b>
-                        <span>{item.status === "active" ? "사용" : "중지"} · {periodLabel(item.period)} {item.created}/{item.createLimit}건</span>
+                        <span>{item.status === "active" ? "사용" : "중지"} · {periodLabel(item.period)} {item.pointAmount}P 충전 · 남은 {item.pointsRemaining}P</span>
                         <button className="btn sm" type="button" onClick={() => save({ section: "entitlement", userId: detail.user.id, serviceId: item.serviceId, active: item.status !== "active" }, () => openMember(detail.user.id))}>
                           {item.status === "active" ? "해제" : "다시 부여"}
                         </button>
+                        {item.status === "active" ? (
+                          <span className="row">
+                            <input className="inp" type="number" min={1} max={1000000} value={topUp[item.id] ?? 100} onChange={(event) => setTopUp({ ...topUp, [item.id]: Number(event.target.value) })} />
+                            <button className="btn sm" type="button" onClick={() => save({ section: "points", userId: detail.user.id, grantId: item.id, amount: topUp[item.id] ?? 100 }, () => openMember(detail.user.id))}>추가 충전</button>
+                          </span>
+                        ) : null}
                       </li>
                     ))}
                     {!detail.entitlements.length ? <li>부여한 서비스가 없어요.</li> : null}
@@ -461,19 +468,37 @@ function AdminPage() {
             </article>
             <article className="card stack">
               <h2>서비스 등록</h2>
-              <p className="muted">서비스마다 권한을 따로 둡니다. 회원이 그 서비스를 구매하면 이 권한을 기본 권한과 나눠 부여할 수 있어요.</p>
+              <p className="muted">상품은 기간 안에 충전할 포인트로 설정합니다. 기간이 끝나면 남은 포인트는 사라지고, 다음 기간에 다시 충전돼요.</p>
               <label className="stack" style={{ gap: 6 }}><span className="lbl">이름</span><input className="inp" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
               <label className="stack" style={{ gap: 6 }}><span className="lbl">설명</span><input className="inp" value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
-              <GrantFields value={draft} onChange={(next) => setDraft({ ...draft, ...next })} />
+              <div className="admin-grid">
+                <label className="stack" style={{ gap: 6 }}>
+                  <span className="lbl">상태</span>
+                  <select className="inp" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as Grant["status"] })}>
+                    <option value="active">사용</option>
+                    <option value="inactive">중지</option>
+                  </select>
+                </label>
+                <label className="stack" style={{ gap: 6 }}>
+                  <span className="lbl">기간</span>
+                  <select className="inp" value={draft.period} onChange={(event) => setDraft({ ...draft, period: event.target.value as Grant["period"] })}>
+                    {PERIODS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  </select>
+                </label>
+                <label className="stack" style={{ gap: 6 }}>
+                  <span className="lbl">기간 내 충전 포인트</span>
+                  <input className="inp" type="number" min={0} max={1000000} value={draft.pointAmount} onChange={(event) => setDraft({ ...draft, pointAmount: Number(event.target.value) })} />
+                </label>
+              </div>
               <div className="row">
-                <button className="btn dark" type="button" onClick={() => save({ section: "service", id: draft.id || undefined, name: draft.name, description: draft.description, status: draft.status, period: draft.period, createLimit: draft.createLimit, editLimit: draft.editLimit }, async () => { setDraft({ id: "", name: "", description: "", status: "active", period: "month", createLimit: 10, editLimit: 5 }); await load("settings"); })}>서비스 저장</button>
-                {draft.id ? <button className="btn" type="button" onClick={() => setDraft({ id: "", name: "", description: "", status: "active", period: "month", createLimit: 10, editLimit: 5 })}>새로 입력</button> : null}
+                <button className="btn dark" type="button" onClick={() => save({ section: "service", id: draft.id || undefined, name: draft.name, description: draft.description, status: draft.status, period: draft.period, createLimit: draft.createLimit, editLimit: draft.editLimit, pointAmount: draft.pointAmount }, async () => { setDraft({ id: "", name: "", description: "", status: "active", period: "month", createLimit: 0, editLimit: 3, pointAmount: 1000 }); await load("settings"); })}>서비스 저장</button>
+                {draft.id ? <button className="btn" type="button" onClick={() => setDraft({ id: "", name: "", description: "", status: "active", period: "month", createLimit: 0, editLimit: 3, pointAmount: 1000 })}>새로 입력</button> : null}
               </div>
               <ul className="admin-list">
                 {services.map((service) => (
                   <li key={service.id}>
                     <b>{service.name}</b>
-                    <span>{service.status === "active" ? "판매" : "중지"} · {periodLabel(service.period)} {service.createLimit}건 · 수정 {service.editLimit}</span>
+                    <span>{service.status === "active" ? "판매" : "중지"} · {periodLabel(service.period)} {service.pointAmount}P 충전</span>
                     <button className="btn sm" type="button" onClick={() => setDraft(service)}>수정</button>
                     <button className="btn sm" type="button" onClick={() => {
                       if (!window.confirm(`${service.name} 서비스를 지울까요? 부여된 서비스 권한도 함께 사라져요.`)) return;
