@@ -11,6 +11,7 @@ import { PROVIDER_LABELS } from '@/lib/ai/contracts';
 import { buildPhotoPromotionPrompt, buildPhotoRevisionPrompt, photoDraftQuality, formatPhotoDrafts, createGenerationGate } from '@/lib/ai/photo-promotion';
 import { buildMenuImportPrompt, menuReviewItems, parseMenuPrice, applyMenuImport } from '@/lib/ai/menu-import';
 import { clearMediaStudio, handleMediaAction, mediaStudioHtml, mountMediaCards, promotionBrief } from './media-studio';
+import { shortsStudioHtml } from './shorts-studio';
 
 import { setMediaAccount, uploadMemberFile } from '@/lib/member-media-client';
 import { mountMemberMediaLibrary, refreshMemberMediaLibrary } from './member-media-library';
@@ -253,6 +254,7 @@ function restoreFlow(raw){
   const f=Object.assign(newFlow(''), raw);
   if(f.stage==='gen') f.stage=f.drafts?'review':'input';
   if(f.stage==='done') return null;
+  if(f.stage==='review'&&f.createStep!==3&&f.createStep!==4) f.createStep=2;
   f.busy=null; f.genMsg=null; f.preparing=false;
   if(f.photoMat&&M[f.photoMat]) f.photo=M[f.photoMat].thumb||null;
   else f.photo=null;
@@ -457,7 +459,8 @@ function quotaLine(){
   const label=PERIOD_LABEL[QUOTA.period]||'이 기간';
   const off=QUOTA.status!=='active'?' 기본 권한이 꺼져 있어요.':'';
   const extra=(QUOTA.serviceGrants||[]).filter(g=>g.status==='active').map(g=>`${esc(g.serviceName)} ${g.created}/${g.createLimit}`).join(' · ');
-  return `<p class="xs muted">${label} 새 글 ${QUOTA.created}/${QUOTA.createLimit}건 · 만든 글은 ${QUOTA.editLimit}번까지 고칠 수 있어요.${off}${extra?` · ${extra}`:''}</p>`;
+  const createText=QUOTA.createLimit>=1000?'새 글은 하루 개수 제한 없이 만들 수 있어요.':`${label} 새 글 ${QUOTA.created}/${QUOTA.createLimit}건`;
+  return `<p class="xs muted">${createText} · 만든 글은 ${QUOTA.editLimit}번까지 고칠 수 있어요.${off}${extra?` · ${extra}`:''}</p>`;
 }
 function dbStatusLabel(){
   if(DB_STATUS==='ok'||USE_RDS) return '';
@@ -1478,19 +1481,70 @@ function createFlow(topic,matIds,kind){
   if(!(matIds&&matIds.length)) applyCover(f);
   return f;
 }
+function resetCreateFlow(){
+  cancelPhotoPreparation();
+  generationGate.cancel();
+  uploadVersion++;
+  clearMediaStudio();
+  UI.prepOpen=false;
+  UI.moreQ=false;
+  UI.modal=null;
+  UI.photoBusy='';
+  S.coverPhoto=null;
+  S.coverOff=true;
+  S.lastAud=[];
+  const f=newFlow('');
+  f.aud=[];
+  f.answers={};
+  f.note='';
+  f.topic='';
+  f.why=[];
+  f.whyDetail='';
+  f.kind=null;
+  f.mats=[];
+  f.photo=null;
+  f.photoMat=null;
+  f.drafts=null;
+  f.orig=null;
+  f.preparation=null;
+  f.prepQuestions=[];
+  f.prepError='';
+  f.prepAutoNote='';
+  f.generateError='';
+  f.promotionImages=null;
+  f.createStep=1;
+  f.stage='input';
+  UI.flow=f;
+  UI.view='create';
+  S.draftFlow=null;
+  persist(true);
+  render();
+  window.scrollTo(0,0);
+}
 function prepSteps(current){
-  const items=['준비','글 확인','올리기'];
-  return `<div class="prep-steps" aria-label="진행 단계">${items.map((label,i)=>{
+  const items=['준비','글 생성','쇼츠 생성','올리기'];
+  return `<div class="flow-stepper prep-steps" aria-label="진행 단계">${items.map((label,i)=>{
     const n=i+1;
-    return `${i?`<div class="prep-line"></div>`:''}<div class="prep-step ${n===current?'on':''}"><div class="prep-dot">${n}</div><span>${label}</span></div>`;
+    const state=n<current?'done':n===current?'on':'';
+    return `${i?`<div class="flow-line prep-line"></div>`:''}<div class="flow-step prep-step ${state}"><span class="circle prep-dot">${n}</span><span>${label}</span></div>`;
   }).join('')}</div>`;
+}
+function flowCreateStep(f){
+  return f&&(f.createStep===3||f.createStep===4)?f.createStep:2;
 }
 function viewCreate(){
   const f=UI.flow||(UI.flow=newFlow(''));
   if(f.stage==='input')return createInput(f);
-  if(f.stage==='gen')return prepSteps(1)+`<div class="card stack" style="align-items:center;padding:44px 18px;text-align:center"><div class="spinner"></div><h2>${esc(f.genMsg||'사진과 기본 정보로 SNS를 만들고 있어요')}</h2><p class="muted small">${guestMode?'사진과 직접 입력한 설명을 읽고':'사진 속 내용과 가게 정보를 함께 읽고'} 6개 채널에 맞춰 써요. 보통 20~60초 걸려요.</p>${usedStrip(f,false)}<button class="btn" data-act="cancelGeneration">취소하고 사진 확인</button></div>`;
-  if(f.stage==='review')return prepSteps(2)+createReview(f);
-  if(f.stage==='done')return prepSteps(3)+createDone(f);
+  if(f.stage==='gen')return `<div class="create-flow">${prepSteps(2)}${createChrome('2. 글 생성','블로그와 SNS에 올릴 글을 만들고 있어요.')}<div class="mk-card"><div class="mk-body stack" style="align-items:center;text-align:center"><div class="spinner"></div><h2>${esc(f.genMsg||'사진과 기본 정보로 SNS를 만들고 있어요')}</h2><p class="muted small">${guestMode?'사진과 직접 입력한 설명을 읽고':'사진 속 내용과 가게 정보를 함께 읽고'} 채널에 맞춰 써요. 보통 20~60초 걸려요.</p>${usedStrip(f,false)}<button class="btn" data-act="cancelGeneration">취소하고 사진 확인</button></div></div></div>`;
+  if(f.stage==='review'){
+    const step=flowCreateStep(f);
+    if(step===2&&f.tab==='shorts') f.tab='blog';
+    return `<div class="create-flow">${prepSteps(step)}${step===3?createShorts(f):step===4?createPublish(f):createPosts(f)}</div>`;
+  }
+  if(f.stage==='done'){
+    const uploading=uploadInProgress(f);
+    return `<div class="create-flow">${prepSteps(4)}${createChrome('4. 올리기',uploading?'선택한 채널에 순서대로 올리고 있어요.':'선택한 채널 처리가 끝났어요.')}${createDone(f)}</div>`;
+  }
   return '';
 }
 function usedStrip(f,editable){
@@ -1578,7 +1632,7 @@ function fieldText(value){return String(value||'').trim();}
 function promotionBasicsReady(){return !!(fieldText(S.profile&&S.profile.name)&&fieldText(S.profile&&S.profile.area));}
 function canGenerate(f){return !!fieldText(f.topic)||selectedPhotoMats(f).length>0;}
 function generateLabel(f){return exampleMode?(fieldText(f.topic)||selectedPhotoMats(f).length?'예시 글로 보여주기':'사진을 올리거나 주제를 적어주세요'):selectedPhotoMats(f).length?(guestMode?'사진으로 SNS 만들기':'사진·기본 정보로 SNS 만들기'):fieldText(f.topic)?'AI로 채널별 글 만들기':'사진을 올리거나 주제를 적어주세요';}
-function updateGenerateButton(){const f=UI.flow,b=$('[data-act="generate"]');if(!f||!b)return;b.disabled=!!UI.photoBusy||!canGenerate(f);b.textContent=generateLabel(f);}
+function updateGenerateButton(){const f=UI.flow,b=$('[data-act="generate"]');if(!f||!b)return;b.disabled=!!UI.photoBusy||!canGenerate(f);b.textContent=f.stage==='input'?(UI.photoBusy?'사진 처리 중…':'다음: 글 생성 →'):generateLabel(f);}
 function generateNotices(f){
   const faces=selectedPhotoMats(f).filter(m=>m.faces&&!m.faceApproved);
   return `${f.generateError?`<div class="banner warn" role="alert"><span>${esc(f.generateError)} 사진과 입력 내용은 그대로 있어요.</span>${!cap.sample?'<button class="btn sm" data-act="refreshAi">연결 다시 확인</button>':''}</div>`:''}
@@ -1792,13 +1846,13 @@ function createInput(f){
   const showQ2=!!(prep||UI.moreQ||(f.answers[1]||'').trim());
   const q0=qs[0]||'이 사진에서 손님이 알았으면 하는 점은요?';
   const q1=qs[1]||'';
-  return `<div class="prep">
-  <div class="prep-intro">
-    <button class="prep-back" type="button" data-act="nav" data-v="home">‹ 오늘</button>
-    <h1>글 준비</h1>
-    <p class="prep-lead">${askShop?'가게 이름과 동네를 채우고 사진을 올려주세요. 사진을 보고 주제와 설명을 제안해 드려요.':'사진을 올리면 AI가 주제와 설명을 제안해요. 원하는 내용으로 바꾼 뒤 글을 만들어 보세요.'}</p>
-  </div>
+  return `<div class="create-flow prep">
   ${prepSteps(1)}
+  <div class="backtop">새 글 만들기</div>
+  <h1>1. 준비</h1>
+  <p class="lead">${askShop?'가게 이름과 동네를 채우고 사진을 올려주세요. 사진을 보고 주제와 설명을 제안해 드려요.':'이번 글에 사용할 사진과 내용을 확인하세요. 맞으면 다음 단계로 넘어가면 됩니다.'}</p>
+  <div class="page-toolbar"><button class="reset-btn" type="button" data-act="resetCreate">↻ 처음부터 다시하기</button></div>
+  <div class="create-inputs">
   ${miss.map(([t])=>`<div class="banner warn"><span>${t}</span><button class="btn sm" data-act="openSetup">채우러 가기</button></div>`).join('')}
   ${shopCard}
   <section class="card prep-card">
@@ -1848,8 +1902,9 @@ function createInput(f){
     <div class="prep-status"><span class="${photoOk?'ok':''}">${photoOk?'✓':'○'} 사진 선택</span><span id="stTopic" class="${topicOk?'ok':''}">${topicOk?'✓':'○'} 주제 입력</span><span>○ 더 알려주기는 선택사항</span></div>
     ${quotaLine()}
     ${generateNotices(f)}
-    <div class="prep-actions"><button class="btn" type="button" data-act="nav" data-v="home">취소</button><button class="btn primary" type="button" data-act="generate" ${UI.photoBusy||!canGenerate(f)?'disabled':''}>${UI.photoBusy?'사진 처리 중…':generateLabel(f)}</button></div>
   </div>
+  </div>
+  <div class="navbar prepare-navbar"><button class="btn" type="button" data-act="nav" data-v="home">취소</button><div class="right"><button class="btn next" type="button" data-act="generate" ${UI.photoBusy||!canGenerate(f)?'disabled':''}>${UI.photoBusy?'사진 처리 중…':'다음: 글 생성 →'}</button></div></div>
   </div>`;
 }
 function aiConnected(){return !!cap.sample;}
@@ -1858,38 +1913,98 @@ function promotionContext(f){
   const accountMode=guestMode?'guest':exampleMode?'example':'member';
   return {flow:f,brief,accountId,example:exampleMode,auto:!f.fellBack,persist:()=>persistFlow(true),isCurrent:()=>UI.flow===f&&UI.view==='create'&&f.stage==='review'&&(guestMode?'guest':exampleMode?'example':'member')===accountMode&&(!guestMode&&!exampleMode&&AUTH.user?AUTH.user.id:null)===accountId&&promotionImageKey(promotionBrief(f,M,S.profile))===key};
 }
-function createReview(f){
-  const td=todos(f);const c=f.tab,ch=CHMAP[c],d=f.drafts[c]||{body:''},quality=f.fellBack?[]:photoDraftQuality(f.drafts);
-  return `
-  <div class="row"><button class="btn sm ghost" data-act="backInput">${ic('back',16)}주제·자료</button></div>
-  <h1>${esc(f.topic)}</h1>
-  ${exampleMode&&f.fellBack?`<div class="banner warn"><span>직접 선택한 예시 문구예요. LLM이 생성한 결과가 아닙니다.</span></div>`:f.fellBack?`<div class="banner warn"><span>AI에 연결되지 않아 테스트 문구로 준비했어요. 연결되면 같은 버튼으로 다시 만들 수 있어요.</span></div>`:`<div class="banner good"><span><b>${esc(f.generatedBy||'AI')}로 6개 채널 홍보물을 만들었어요.</b> 사진 ${f.analyzedPhotos||0}장과 ${guestMode?'직접 입력한 설명':'가게 기본 정보'}를 함께 사용했어요.</span></div>`}
+function createChrome(title,lead,back){
+  return `<div class="backtop">${back||'콘텐츠 만들기'}</div><h1>${title}</h1><p class="lead">${lead}</p><div class="page-toolbar"><button class="reset-btn" type="button" data-act="resetCreate">↻ 처음부터 다시하기</button></div>`;
+}
+function createBanners(f){
+  const quality=f.fellBack?[]:photoDraftQuality(f.drafts);
+  return `${exampleMode&&f.fellBack?`<div class="banner warn"><span>직접 선택한 예시 문구예요. LLM이 생성한 결과가 아닙니다.</span></div>`:f.fellBack?`<div class="banner warn"><span>AI에 연결되지 않아 테스트 문구로 준비했어요. 연결되면 같은 버튼으로 다시 만들 수 있어요.</span></div>`:`<div class="banner good"><span><b>${esc(f.generatedBy||'AI')}로 채널별 홍보물을 만들었어요.</b> 사진 ${f.analyzedPhotos||0}장과 ${guestMode?'직접 입력한 설명':'가게 기본 정보'}를 함께 사용했어요.</span></div>`}
   ${f.autoNote?`<div class="banner good"><span>${ic('check',16)} ${esc(f.autoNote)} 그대로 올려도 돼요.</span></div>`:''}
-  ${quality.length?`<details class="banner warn"><summary>게시 전 문구 확인 ${quality.length}개</summary><ul>${quality.map(q=>`<li>${esc(q)}</li>`).join('')}</ul><p class="small">아래 해당 채널 탭에서 직접 고치거나 ‘더 짧게’ 등을 눌러 다듬을 수 있어요.</p></details>`:''}
-  ${mediaStudioHtml(promotionBrief(f,M,S.profile),promotionImagesHtml(promotionContext(f)))}
-  ${aiConnected()&&td.length?todoCard(td):''}
-  ${(f.paceDropped||[]).length?`<div class="banner info"><span>${f.paceDropped.map(x=>CHMAP[x].name).join('·')}은 오늘 이미 올려서 이번 글에선 뺐어요. 몰아서 올리면 노출이 떨어질 수 있어요.</span><button class="btn sm" data-act="when" data-v="tom">하루 뒤로 미루고 넣기</button></div>`:''}
-  <div class="card stack" style="padding:14px"><div class="row between"><span class="lbl">이번 글에 쓴 자료</span><button class="btn sm" data-act="openPicker">자료 바꾸고 다시 쓰기</button></div>${usedStrip(f,false)}</div>
-  <div class="tabs" role="tablist">${DRAFT_CH.map(x=>`<button class="tab" role="tab" aria-selected="${f.tab===x}" data-act="tab" data-v="${x}">${CHMAP[x].name}${exampleMode&&!f.selected.includes(x)?' <span class="muted xs">(안 올림)</span>':''}</button>`).join('')}</div>
-  <div class="review">
-    <section class="card stack">
-      <div class="row">${chMark(ch)}<b style="flex:1">${ch.name}</b>${exampleMode?`<label class="row small" style="gap:6px"><input type="checkbox" data-sel="${c}" ${f.selected.includes(c)?'checked':''} ${S.conn[c]||c==='daangn'?'':'disabled'}> 올리기</label>`:''}</div>
-      ${ch.title?`<label class="lbl" for="dTitle">제목</label><input id="dTitle" class="inp" data-draft="title" value="${esc(d.title||'')}">`:''}
-      <label class="lbl" for="dBody">${c==='shorts'?'15초 영상 자막 (가운데 세 장면 · 줄마다 3초)':'본문 · 바로 고쳐도 돼요'}</label>
-      <textarea id="dBody" class="inp" data-draft="body" rows="${c==='blog'?14:7}">${esc(d.body||'')}</textarea>
-      <div class="row">
-        <button class="btn sm primary" data-act="copyDraft">${ic('copy',14)}${c==='shorts'?'자막':'홍보 글'} 복사</button>
-        <button class="btn sm" data-act="rw" data-v="short" ${f.busy?'disabled':''}>더 짧게</button>
-        <button class="btn sm" data-act="rw" data-v="friendly" ${f.busy?'disabled':''}>더 친근하게</button>
-        <button class="btn sm" data-act="rw" data-v="detail" ${f.busy?'disabled':''}>우리 가게 이야기 더 넣기</button>
-        ${cap.dict?`<button class="btn sm mic ${dictTarget==='rwVoice'?'on':''}" data-act="dict" data-t="rwVoice">${ic('mic',16)}${dictTarget==='rwVoice'?'말씀하세요… 누르면 적용':'말로 고치기'}</button>`:''}
-        <button class="btn sm ghost" data-act="restore">처음 글로</button>
+  ${quality.length?`<details class="banner warn"><summary>게시 전 문구 확인 ${quality.length}개</summary><ul>${quality.map(q=>`<li>${esc(q)}</li>`).join('')}</ul><p class="small">아래 해당 채널에서 직접 고치거나 ‘더 짧게’ 등을 눌러 다듬을 수 있어요.</p></details>`:''}`;
+}
+function createPosts(f){
+  const POST_CH=DRAFT_CH.filter(c=>c!=='shorts');
+  if(!POST_CH.includes(f.tab)) f.tab=exampleMode?'insta':'blog';
+  const c=f.tab,ch=CHMAP[c],d=f.drafts[c]||{body:''};
+  return `${createChrome('2. 글 생성','블로그와 SNS에 올릴 글을 확인하고 필요한 부분만 고치세요.')}
+  ${createBanners(f)}
+  <div class="mk-card">
+    <div class="mk-head"><span class="num">1</span><h2>글 내용 확인</h2><small>직접 수정 가능</small></div>
+    <div class="mk-body">
+      <div class="guide">올릴 곳을 하나씩 눌러 글을 확인하세요. 필요한 부분만 고치고 저장하면 됩니다.</div>
+      <div class="post-tabs" role="tablist">${POST_CH.map(x=>`<button class="post-tab ${f.tab===x?'on':''}" role="tab" aria-selected="${f.tab===x}" data-act="tab" data-v="${x}">${CHMAP[x].name}${exampleMode&&!f.selected.includes(x)?' (안 올림)':''}</button>`).join('')}</div>
+      <div class="post-columns">
+        <div class="post-panel">
+          <h3>${chMark(ch)}${esc(ch.name)}</h3>
+          ${exampleMode?`<label class="row small" style="gap:6px"><input type="checkbox" data-sel="${c}" ${f.selected.includes(c)?'checked':''} ${S.conn[c]||c==='daangn'?'':'disabled'}> 올리기</label>`:''}
+          ${ch.title?`<div class="field"><div class="label"><label for="dTitle">제목</label><span>직접 수정</span></div><input id="dTitle" class="inp" data-draft="title" value="${esc(d.title||'')}"></div>`:''}
+          <div class="field"><div class="label"><label for="dBody">본문</label><span>직접 수정</span></div><textarea id="dBody" class="inp" data-draft="body" rows="${c==='blog'?12:7}">${esc(d.body||'')}</textarea></div>
+          <div class="smallbtns post-tools">
+            <button class="btn sm primary" type="button" data-act="copyDraft">${ic('copy',14)}홍보 글 복사</button>
+            <button class="btn sm" type="button" data-act="rw" data-v="short" ${f.busy?'disabled':''}>더 짧게</button>
+            <button class="btn sm" type="button" data-act="rw" data-v="friendly" ${f.busy?'disabled':''}>더 친근하게</button>
+            <button class="btn sm" type="button" data-act="rw" data-v="detail" ${f.busy?'disabled':''}>우리 가게 이야기 더 넣기</button>
+            ${cap.dict?`<button class="btn sm mic ${dictTarget==='rwVoice'?'on':''}" data-act="dict" data-t="rwVoice">${ic('mic',16)}${dictTarget==='rwVoice'?'말씀하세요… 누르면 적용':'말로 고치기'}</button>`:''}
+            <button class="btn sm ghost" type="button" data-act="restore">처음 글로</button>
+          </div>
+          <div class="post-save-row"><button class="btn sm primary" type="button" data-act="saveDraft">저장하기</button></div>
+          ${f.busy?`<div class="row small"><span class="spinner s"></span>${esc(f.busy)}</div>`:''}
+        </div>
+        <div class="post-panel post-preview">${previewHtml(c,d,f)}</div>
       </div>
-      ${f.busy?`<div class="row small"><span class="spinner s"></span>${esc(f.busy)}</div>`:''}
-    </section>
-    <aside class="sticky">${previewHtml(c,d,f)}</aside>
+    </div>
   </div>
-  ${publishPanel(f,td)}`;
+  <div class="mk-card"><div class="mk-body"><div class="row between"><span class="lbl">이번 글에 쓴 자료</span><button class="btn sm" type="button" data-act="openPicker">자료 바꾸고 다시 쓰기</button></div>${usedStrip(f,false)}</div></div>
+  <div class="navbar"><button class="btn" type="button" data-act="backInput">← 이전 단계</button><div class="right"><button class="btn next" type="button" data-act="createStep" data-v="3">다음: 쇼츠 생성 →</button></div></div>`;
+}
+function createShorts(f){
+  f.tab='shorts';
+  const studio=shortsStudioHtml(promotionBrief(f,M,S.profile));
+  return `${createChrome('3. 쇼츠 생성','사장님이 원하는 쇼츠 방식을 먼저 선택하세요. <b>내레이션 쇼츠</b> 또는 <b>영상 쇼츠</b> 중 하나를 고르면 필요한 설정만 보여드려요.')}
+  ${studio||`<div class="mk-card"><div class="mk-head"><span class="num">1</span><h2>쇼츠에 쓸 내용 확인</h2><small>생성 전 확인</small></div><div class="mk-body"><p class="small muted">사진을 올리면 15초 쇼츠를 만들 수 있어요.</p><button class="btn" type="button" data-act="uploadForPost">사진 추가</button></div></div>`}
+  <div class="mk-card promo-card"><div class="mk-body">${promotionImagesHtml(promotionContext(f))}</div></div>
+  <div class="navbar"><button class="btn" type="button" data-act="createStep" data-v="2">← 이전 단계</button><div class="right"><button class="btn skip" type="button" data-act="createStep" data-v="4">쇼츠 건너뛰기 →</button><button class="btn next" type="button" data-act="createStep" data-v="4">다음: 올리기 →</button></div></div>`;
+}
+function createPublish(f){
+  const td=todos(f);
+  const rows=CH.filter(c=>c.id!=='daangn').map(c=>{
+    const on=f.selected.includes(c.id);
+    const avail=c.id==='place'?!!S.conn.place:!!(S.conn[c.id]||exampleMode||c.id==='daangn');
+    let sub=c.how;
+    if(c.id==='blog'&&!S.pcOn)sub='매장 PC가 꺼져 있어요 · 켜지면 자동으로 올라가요';
+    if(c.id==='place')sub=S.conn.place?'블로그 글이 소식 탭에 하루 안에 떠요':'스마트플레이스에서 ‘블로그 새소식 연결’을 한 번 해주세요';
+    if(c.id==='shorts'&&!S.shortsAudited)sub='지금은 비공개로만 올라가요 (구글 심사 전)';
+    if(!avail)sub='연결 안 됨 · 우리 가게 › 채널 연결에서 켜요';
+    return `<div class="upload-channel ${f.tab===c.id?'on':''}"><span class="uc-icon" style="background:${c.color}">${esc(c.mark)}</span><button type="button" class="upload-pick" data-act="tab" data-v="${c.id}"><b>${esc(c.name)}</b><small>${esc(sub)}</small></button><button type="button" class="switch upload-switch ${on?'on':''}" role="switch" aria-checked="${on}" data-act="toggleSel" data-v="${c.id}" ${avail?'':'disabled'} aria-label="${esc(c.name)} 올리기"></button></div>`;
+  }).join('');
+  const times=[['now','지금'],['rec','추천 '+fmtTime(f.recAt)],['tom','하루 뒤']];
+  const n=f.selected.length;
+  return `${createChrome('4. 올리기','마지막 단계입니다. <b>올릴 곳 → 올릴 시간 → 올리기</b> 순서대로 진행하세요.')}
+  ${(f.paceDropped||[]).length?`<div class="banner info"><span>${f.paceDropped.map(x=>CHMAP[x].name).join('·')}은 오늘 이미 올려서 이번 글에선 뺐어요. 몰아서 올리면 노출이 떨어질 수 있어요.</span><button class="btn sm" data-act="when" data-v="tom">하루 뒤로 미루고 넣기</button></div>`:''}
+  <div class="mk-card">
+    <div class="mk-head"><span class="num">1</span><h2>어디에 올릴까요?</h2><small>오른쪽 버튼을 눌러 선택</small></div>
+    <div class="mk-body">
+      <div class="guide"><b>파란색으로 켜진 채널에만 글을 올립니다.</b> 여러 곳을 선택할 수 있어요. 채널 이름을 누르면 그곳의 올리기 화면이 열려요.</div>
+      ${exampleMode?`<p><span class="chip warn">시연: 실제로는 안 올라가요</span></p>`:''}
+      ${rows}
+      <div class="upload-summary">선택됨: ${n}개 채널</div>
+    </div>
+  </div>
+  <div class="mk-card">
+    <div class="mk-head"><span class="num">2</span><h2>언제 올릴까요?</h2><small>하나만 선택</small></div>
+    <div class="mk-body">
+      <div class="guide">잘 모르겠다면 <b>추천 시간</b>을 그대로 선택하세요.</div>
+      <div class="time-options">${times.map(([k,l])=>`<button type="button" class="time-choice ${f.whenMode===k?'on':''}" data-act="when" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="upload-note">추천 시간은 ${IND[S.profile.industry]?IND[S.profile.industry].label+'에 맞춘 기본 시간':'기본 시간'}이에요.</div>
+    </div>
+  </div>
+  ${aiConnected()&&td.length?todoCard(td):''}
+  ${exampleMode?`<section class="mk-card"><div class="mk-body stack"><div class="row between"><h2>선택한 채널에 올리기</h2><span class="chip warn">시연: 실제로는 안 올라가요</span></div>${aiConnected()&&td.length?`<button class="btn primary lg block" data-act="goTodo">위의 할 일 ${td.length}개만 하면 올릴 수 있어요 ↑</button>`:createLimitMessage()?`<button class="btn primary lg block" disabled>${esc(createLimitMessage())}</button>`:`<button class="btn primary lg block" data-act="approve" ${n?'':'disabled'}>${n?`승인하고 ${n}개 채널에 올리기`:'올릴 채널을 하나 이상 켜주세요'}</button>`}</div></section>`:publishPanel(f,td)}
+  <div class="navbar"><button class="btn" type="button" data-act="createStep" data-v="3">← 이전 단계</button><div class="right"><button class="btn dark" type="button" data-act="approve" ${n&&!createLimitMessage()?'':'disabled'}>선택한 채널에 올리기 →</button></div></div>`;
+}
+function createReview(f){
+  const step=flowCreateStep(f);
+  return step===3?createShorts(f):step===4?createPublish(f):createPosts(f);
 }
 function todoCard(td){
   return `<section id="todo" class="card stack" style="border:2px solid var(--accent)">
@@ -1908,7 +2023,9 @@ function publishPanel(f,td){
   if(exampleMode)return examplePublishPanel(f,td);
   if(['insta','threads','facebook','shorts'].includes(f.tab))return '<section id="social-publish-panel" class="card stack" aria-label="SNS 공개 게시"></section>';
   if(f.tab!=='blog')return '<section class="card stack"><h2>글 복사해서 올리기</h2><button class="btn primary" data-act="copyDraft">글 복사</button></section>';
-  return '<section id="naver-publish-panel" class="card stack" aria-label="네이버 블로그 공개 발행"></section>';
+  // 네이버 블로그에 공개 발행 임시 숨김
+  // return '<section id="naver-publish-panel" class="card stack" aria-label="네이버 블로그 공개 발행"></section>';
+  return '';
 }
 function examplePublishPanel(f,td){
   const rows=CH.map(c=>{const on=f.selected.includes(c.id);const avail=c.id==='daangn'||c.id==='place'||S.conn[c.id];
@@ -1924,10 +2041,55 @@ function examplePublishPanel(f,td){
         :`<button class="btn primary lg block" data-act="approve" ${n?'':'disabled'}>${n?`승인하고 ${n}개 채널에 올리기`:'올릴 채널을 하나 이상 켜주세요'}</button>`}
     </div></div></section>`;
 }
+function uploadChannels(f){
+  const p=S.posts.find(x=>x.id===f?.postId);
+  return p?p.channels.filter(c=>CHMAP[c]):[];
+}
+function uploadInProgress(f){
+  return !!f&&Number.isInteger(f.uploadStep)&&f.uploadStep<uploadChannels(f).length;
+}
 function createDone(f){
   const p=S.posts.find(x=>x.id===f.postId);if(!p)return '';
-  return `<div class="card stack" style="align-items:center;text-align:center;padding:30px 18px"><span class="sev ok" style="width:64px;height:64px;font-size:30px">✓</span><h1>${p.whenMode==='now'?'올렸어요':'예약했어요'} (시연)</h1><p class="muted">${esc(p.topic)} · ${fmtTime(p.when)}</p>${p.mats.length?`<p class="small">자료함에서 <b>${p.mats.length}개</b>를 썼어요. 다음 글에서는 다른 자료를 먼저 골라요.</p>`:''}</div>
-  ${statusList(p)}<div class="row"><button class="btn primary" data-act="nav" data-v="status">현황 보기</button><button class="btn" data-act="newPost">새 글 만들기</button></div>`;
+  const channels=uploadChannels(f);
+  const total=channels.length;
+  const running=uploadInProgress(f);
+  const step=running?f.uploadStep:total;
+  const shown=total?running?step+1:total:0;
+  const current=running?channels[step]:null;
+  const title=current?`${CHMAP[current].name}에 올리는 중`:'업로드 완료';
+  const bar=total?Math.round(shown/total*100):0;
+  const rows=channels.map((c,i)=>{
+    const done=!running||i<step;
+    const now=running&&i===step;
+    const state=done?'done':now?'now':'wait';
+    const label=done?'✓ 완료':now?'올리는 중...':'기다리는 중';
+    return `<div class="queue-row ${state}"><span class="queue-num">${i+1}</span><b>${esc(CHMAP[c].name)}</b><span class="queue-state ${state}">${label}</span></div>`;
+  }).join('');
+  return `<section class="mk-card upload-progress" aria-label="채널 올리기 진행">
+    <div class="mk-body">
+      <div class="progress-center">
+        <span>${running?'선택한 채널에 글을 올리고 있어요':'선택한 채널에 모두 올렸어요'}</span>
+        <div class="upload-counter" aria-label="올린 채널 ${shown}개, 선택한 채널 ${total}개">${shown}/${total}</div>
+        <h2>${esc(title)}</h2>
+        <p>${running?'사장님은 기다리기만 하시면 됩니다. 선택한 순서대로 하나씩 처리할게요.':`${esc(p.topic)} · ${fmtTime(p.when)}`}</p>
+      </div>
+      <div class="upload-bar" aria-hidden="true"><i style="width:${bar}%"></i></div>
+      <div class="upload-queue">${rows}</div>
+      ${running?'':`<div class="upload-done"><b>✓ 모두 처리했습니다</b><span>선택한 채널의 업로드가 끝났어요.</span></div>`}
+    </div>
+  </section>
+  <div class="navbar"><button class="btn" type="button" data-act="backChannels">← 채널 선택으로</button><div class="right">${running?'':`<button class="btn dark" type="button" data-act="nav" data-v="status">올린 글 확인하기 →</button>`}</div></div>`;
+}
+let uploadTimer=0;
+function armUploadProgress(){
+  const f=UI.flow;
+  if(UI.view!=='create'||!uploadInProgress(f)) return;
+  clearTimeout(uploadTimer);
+  uploadTimer=setTimeout(()=>{
+    if(UI.view!=='create'||UI.flow!==f||!uploadInProgress(f)) return;
+    f.uploadStep+=1;
+    render();
+  },900);
 }
 
 /* =========================================================
@@ -2228,18 +2390,21 @@ function render(){
   if(v==='landing') initLanding(); else stopLanding();
   if(v==='login'||v==='signup'||v==='account') setTimeout(()=>{const el=$('#authEmail')||$('#acctEmail');el&&el.focus();},0);
   $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='photoSrc'?photoSourceModal():UI.modal==='libAdd'?libAddModal():UI.modal==='delMat'?delMatModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():UI.modal==='channelCred'?channelCredModal():'';
-  if(v==='create'&&UI.flow?.stage==='review'){mountMediaCards(render);mountPromotionImages(promotionContext(UI.flow),render);}
-  mountNaverPublish(!exampleMode&&v==='create'&&UI.flow?.stage==='review'&&UI.flow.tab==='blog'?{
-    account:!guestMode&&AUTH.user?AUTH.user.email:'guest',flow:UI.flow,
-    getDraft:()=>{syncInputs();const f=UI.flow;return {title:f.drafts.blog.title||'',text:f.drafts.blog.body||'',...promotionPublishMedia(f,promotionBrief(f,M,S.profile))};}
-  }:null);
-  mountSocialPublish(!exampleMode&&v==='create'&&UI.flow?.stage==='review'&&['insta','threads','facebook','shorts'].includes(UI.flow.tab)?{
+  if(v==='create'&&UI.flow?.stage==='review'&&flowCreateStep(UI.flow)===3){mountMediaCards(render);mountPromotionImages(promotionContext(UI.flow),render);}
+  // 네이버 블로그에 공개 발행 임시 숨김
+  // mountNaverPublish(!exampleMode&&v==='create'&&UI.flow?.stage==='review'&&flowCreateStep(UI.flow)===4&&UI.flow.tab==='blog'?{
+  //   account:!guestMode&&AUTH.user?AUTH.user.email:'guest',flow:UI.flow,
+  //   getDraft:()=>{syncInputs();const f=UI.flow;return {title:f.drafts.blog.title||'',text:f.drafts.blog.body||'',...promotionPublishMedia(f,promotionBrief(f,M,S.profile))};}
+  // }:null);
+  mountNaverPublish(null);
+  mountSocialPublish(!exampleMode&&v==='create'&&UI.flow?.stage==='review'&&flowCreateStep(UI.flow)===4&&['insta','threads','facebook','shorts'].includes(UI.flow.tab)?{
     platform:({insta:'instagram',threads:'threads',facebook:'facebook',shorts:'youtube'})[UI.flow.tab],
     account:!guestMode&&AUTH.user?AUTH.user.email:'guest',flow:UI.flow,
     getDraft:()=>{syncInputs();const f=UI.flow,d=f.drafts[f.tab]||{};return {title:d.title||f.topic||'',text:d.body||'',...promotionPublishMedia(f,promotionBrief(f,M,S.profile))};}
   }:null);
   mountMemberMediaLibrary(v==='library'&&!guestMode&&!exampleMode&&AUTH.user?document.getElementById('member-media-library'):null);
   if(v==='create'&&UI.flow?.stage==='input')mountCover();
+  armUploadProgress();
 }
 function textModal(){return `<div class="modal-bg" data-act="closeModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="tmh" data-stop="1"><div class="row between"><h2 id="tmh">글·후기 붙여넣기</h2><button class="btn sm ghost" data-act="closeModal" aria-label="닫기">${ic('x',18)}</button></div><p class="small muted">예전에 쓴 블로그 글, 손님 후기, 공지 문구를 붙여넣으면 사실과 말투를 정리해 자료로 써요. 손님 실명·연락처는 지워주세요.</p><label class="sr" for="tmText">붙여넣을 글</label><textarea id="tmText" class="inp" rows="8"></textarea><div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="saveText">자료함에 넣기</button></div></div></div>`;}
 function libAddModal(){return `<div class="modal-bg" data-act="closeModal"><div class="modal prep-modal" role="dialog" aria-modal="true" aria-labelledby="lah" data-stop="1"><h2 id="lah">자료 추가</h2><p class="small muted">어떤 자료를 추가하시겠어요?</p><button class="prep-source" type="button" data-act="upload">사진·파일 선택</button><button class="prep-source" type="button" data-act="textMat">글 붙여넣기</button><div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" type="button" data-act="closeModal">닫기</button></div></div></div>`;}
@@ -2570,7 +2735,10 @@ document.addEventListener('click',async e=>{
     case 'cancelGeneration': generationGate.cancel();uploadVersion++;UI.flow.stage='input';UI.flow.generateError='';render();break;
     case 'approvePhotoFaces': selectedPhotoMats(UI.flow).filter(m=>m.faces).forEach(m=>{m.faceApproved=true;m.excluded=false;saveMat(m);S.inbox=S.inbox.filter(x=>!(x.type==='face'&&x.mat===m.id));});UI.flow.generateError='';persist();render();break;
     case 'copyDraft': {const d=UI.flow.drafts[UI.flow.tab];try{await navigator.clipboard.writeText((d.title?d.title+'\n\n':'')+d.body);toast('홍보 글을 복사했어요. SNS에 붙여넣으세요.');}catch(_){toast('복사가 허용되지 않았어요. 본문을 선택해 복사해 주세요.');}break;}
-    case 'backInput': UI.flow.stage='input'; persistFlow(); render(); break;
+    case 'backInput': UI.flow.stage='input'; UI.flow.createStep=2; persistFlow(); render(); break;
+    case 'createStep': { const n=Number(v); if(!UI.flow||UI.flow.stage!=='review'||![2,3,4].includes(n)) break; UI.flow.createStep=n; if(n===2&&UI.flow.tab==='shorts')UI.flow.tab=exampleMode?'insta':'blog'; if(n===3)UI.flow.tab='shorts'; if(n===4&&UI.flow.tab==='shorts')UI.flow.tab=exampleMode?'insta':'blog'; persistFlow(); render(); window.scrollTo(0,0); break; }
+    case 'saveDraft': persistFlow(true); toast('이 채널 글을 저장했어요.'); break;
+    case 'resetCreate': if(!window.confirm('작성 중인 사진, 글, 쇼츠를 모두 지우고 1단계부터 다시 할까요?')) break; resetCreateFlow(); break;
     case 'tab': UI.flow.tab=v; persistFlow(); render(); break;
     case 'toggleSel': toggleSel(v); break;
     case 'rw': await doRewrite({short:'핵심만 남겨 절반 길이로 줄여라',friendly:'더 친근하고 말하듯 바꿔라',detail:'이번 글 자료와 가게 이야기의 구체적인 디테일을 하나 더 넣어라'}[v]); break;
@@ -2589,6 +2757,17 @@ document.addEventListener('click',async e=>{
     case 'fixReplace': case 'fixDrop': { const f=UI.flow; const t=todos(f).find(x=>x.id===v); if(t){applyFix(f.drafts[t.ch],t.pb,a==='fixReplace'?'replace':'drop'); toast('고쳤어요');} render(); break; }
     case 'dropPhotoCh': { const f=UI.flow; f.selected=f.selected.filter(c=>!CHMAP[c].photo); toast('사진 없이 되는 채널만 남겼어요'); render(); break; }
     case 'approve': await doApprove(); break;
+    case 'backChannels': {
+      const f=UI.flow;
+      if(!f||f.stage!=='done') break;
+      clearTimeout(uploadTimer);
+      f.stage='review';
+      f.createStep=4;
+      f.uploadStep=null;
+      render();
+      window.scrollTo(0,0);
+      break;
+    }
     case 'newPost': if(blockNewPost()) break; UI.flow=createFlow(); S.draftFlow=null; persist(); render(); break;
     case 'copy': { const p=S.posts.find(x=>x.id===b.dataset.p); const d=p&&p.drafts[b.dataset.c==='place'?'blog':b.dataset.c]; if(!d)break; try{await navigator.clipboard.writeText((d.title?d.title+'\n\n':'')+d.body);toast('글을 복사했어요. 앱에 붙여넣고 사진을 넣어주세요');}catch(_){toast('복사가 막혀 있어요. 글을 길게 눌러 복사해 주세요');} break; }
     case 'retry': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'매장 PC가 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'매장 PC로 다시 보냈어요. RDS에도 반영돼요':'매장 PC로 다시 보냈어요 (시연)');} break; }
@@ -2755,14 +2934,14 @@ async function doGenerate(exampleOnly=false){
     const drafts={};DRAFT_CH.forEach(c=>{const x=r[c]||{};drafts[c]={title:x.title||'',body:String(x.body||'')};});
     f.drafts=drafts;f.fellBack=exampleOnly||aiUnavailable;f.generatedBy=exampleOnly||aiUnavailable?'':PROVIDER_LABELS[provider];f.genMsg='가격·영업시간·금지 표현을 확인하고 있어요';render();
     await autoFixAll(f,false);if(!current())return;
-    f.orig=JSON.parse(JSON.stringify(f.drafts));delete f.promotionImages;f.stage='review';f.tab=exampleMode?'insta':'blog';f.startedAt=Date.now();f.generateError='';UI.aiError='';freeKept=!aiUnavailable;await persistFlow(true);render();window.scrollTo(0,0);if(USE_RDS&&AUTH.user&&!freeMode&&!exampleMode&&!aiUnavailable)toast('초안을 만들었어요. RDS에도 임시 저장돼요');
+    f.orig=JSON.parse(JSON.stringify(f.drafts));delete f.promotionImages;f.stage='review';f.createStep=2;f.tab=exampleMode?'insta':'blog';f.startedAt=Date.now();f.generateError='';UI.aiError='';freeKept=!aiUnavailable;await persistFlow(true);render();window.scrollTo(0,0);if(USE_RDS&&AUTH.user&&!freeMode&&!exampleMode&&!aiUnavailable)toast('초안을 만들었어요. RDS에도 임시 저장돼요');
   }catch(e){
     if(!current())return;
     if(e&&['not_configured','not_granted','no_sample'].includes(e.code)){
       f.topic=f.topic||'우리 가게 소개';
       const sampleDrafts=fallbackDrafts(f),drafts={};
       DRAFT_CH.forEach(c=>{const x=sampleDrafts[c]||{};drafts[c]={title:x.title||'',body:String(x.body||'')};});
-      f.drafts=drafts;f.fellBack=true;f.generatedBy='';f.generateError='';UI.aiError='';f.stage='review';f.tab=exampleMode?'insta':'blog';f.startedAt=Date.now();
+      f.drafts=drafts;f.fellBack=true;f.generatedBy='';f.generateError='';UI.aiError='';f.stage='review';f.createStep=2;f.tab=exampleMode?'insta':'blog';f.startedAt=Date.now();
       await persistFlow(true);render();window.scrollTo(0,0);return;
     }
     f.stage='input';f.generateError=e?.message||'AI 홍보물을 만들지 못했어요. 다시 시도해 주세요.';UI.aiError=f.generateError;render();window.scrollTo(0,0);
@@ -2787,7 +2966,7 @@ async function doApprove(){
   S.posts.push({id,topic:f.topic,when,whenMode:f.whenMode,channels:f.selected.slice().sort((a,b)=>order(a)-order(b)),status,drafts:f.drafts,mats:f.mats.slice(),edited:changed,approveSec:Math.round((Date.now()-f.startedAt)/1000),caught:f.caught||0,appeal:appeal('blog',f.drafts.blog,f).score,photoMat:f.photoMat||null,at:Date.now()});
   if(S.posts.length>40)S.posts=S.posts.slice(-40);
   f.mats.forEach(mid=>{const m=M[mid];if(m){m.used=(m.used||0)+1;m.lastUsed=Date.now();saveMat(m);}});
-  S.example=false; S.draftFlow=null; f.stage='done'; f.postId=id;
+  S.example=false; S.draftFlow=null; f.stage='done'; f.postId=id; f.uploadStep=0;
   const saved=await persist(true);
   if(saved===false){
     S.posts=S.posts.filter(x=>x.id!==id);
@@ -2835,8 +3014,7 @@ async function onUpload(files){
     revealed=true;
   }finally{
     hideUpload();
-    const btn=document.querySelector('.prep-actions [data-act=generate]');
-    if(btn&&UI.flow){btn.disabled=false;btn.textContent=generateLabel(UI.flow);}
+    updateGenerateButton();
     photoHold--;
   }
   if(revealed&&quick)await doGenerate();

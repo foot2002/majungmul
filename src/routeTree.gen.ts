@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ApiAdminRouteImport } from './routes/api/admin'
 import { Route as ApiIndustriesRouteImport } from './routes/api/industries'
+import { Route as ApiPointsRouteImport } from './routes/api/points'
 import { Route as ApiAuthAccountRouteImport } from './routes/api/auth.account'
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth.login'
 import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth.logout'
@@ -48,6 +49,11 @@ const ApiAdminRoute = ApiAdminRouteImport.update({
 const ApiIndustriesRoute = ApiIndustriesRouteImport.update({
   id: '/api/industries',
   path: '/api/industries',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPointsRoute = ApiPointsRouteImport.update({
+  id: '/api/points',
+  path: '/api/points',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthAccountRoute = ApiAuthAccountRouteImport.update({
@@ -136,6 +142,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRoute
   '/api/admin': typeof ApiAdminRoute
   '/api/industries': typeof ApiIndustriesRoute
+  '/api/points': typeof ApiPointsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
@@ -158,6 +165,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRoute
   '/api/admin': typeof ApiAdminRoute
   '/api/industries': typeof ApiIndustriesRoute
+  '/api/points': typeof ApiPointsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
@@ -181,6 +189,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRoute
   '/api/admin': typeof ApiAdminRoute
   '/api/industries': typeof ApiIndustriesRoute
+  '/api/points': typeof ApiPointsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
@@ -205,6 +214,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/api/admin'
     | '/api/industries'
+    | '/api/points'
     | '/api/auth/account'
     | '/api/auth/login'
     | '/api/auth/logout'
@@ -227,6 +237,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/api/admin'
     | '/api/industries'
+    | '/api/points'
     | '/api/auth/account'
     | '/api/auth/login'
     | '/api/auth/logout'
@@ -249,6 +260,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/api/admin'
     | '/api/industries'
+    | '/api/points'
     | '/api/auth/account'
     | '/api/auth/login'
     | '/api/auth/logout'
@@ -272,6 +284,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRoute
   ApiAdminRoute: typeof ApiAdminRoute
   ApiIndustriesRoute: typeof ApiIndustriesRoute
+  ApiPointsRoute: typeof ApiPointsRoute
   ApiAuthAccountRoute: typeof ApiAuthAccountRoute
   ApiAuthLoginRoute: typeof ApiAuthLoginRoute
   ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
@@ -318,6 +331,13 @@ declare module '@tanstack/react-router' {
       path: '/api/industries'
       fullPath: '/api/industries'
       preLoaderRoute: typeof ApiIndustriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/points': {
+      id: '/api/points'
+      path: '/api/points'
+      fullPath: '/api/points'
+      preLoaderRoute: typeof ApiPointsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/account': {
@@ -440,6 +460,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRoute,
   ApiAdminRoute: ApiAdminRoute,
   ApiIndustriesRoute: ApiIndustriesRoute,
+  ApiPointsRoute: ApiPointsRoute,
   ApiAuthAccountRoute: ApiAuthAccountRoute,
   ApiAuthLoginRoute: ApiAuthLoginRoute,
   ApiAuthLogoutRoute: ApiAuthLogoutRoute,

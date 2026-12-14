@@ -165,9 +165,16 @@ async function chooseOptions() {
 }
 async function expectReview() {
   await waitFor(() => expect(document.querySelector("#dBody")).toBeInTheDocument());
-  expect(el(".prep-step.on")).toHaveTextContent("글 확인");
-  expect(document.querySelector("#naver-publish-panel")).toBeInTheDocument();
+  expect(el(".prep-step.on")).toHaveTextContent("글 생성");
+  expect(el("h1")).toHaveTextContent("2. 글 생성");
+  expect(document.querySelector("#naver-publish-panel")).not.toBeInTheDocument();
   expect(document.body.textContent).not.toContain("어디에, 언제 올릴까요?");
+}
+async function openPublish() {
+  fireEvent.click(el('[data-act=createStep][data-v="3"]'));
+  await waitFor(() => expect(el("h1")).toHaveTextContent("3. 쇼츠 생성"));
+  fireEvent.click(el('[data-act=createStep][data-v="4"]'));
+  await waitFor(() => expect(el("h1")).toHaveTextContent("4. 올리기"));
 }
 
 it("restores a guest draft with the hidden Daangn tab to blog without restoring member data", async () => {
@@ -192,7 +199,9 @@ it("restores a guest draft with the hidden Daangn tab to blog without restoring 
   await startGuest();
   await expectReview();
   expect(el<HTMLInputElement>("#dTitle").value).toBe("사진 속 음료");
-  expect(document.querySelector("#naver-publish-panel")).toBeInTheDocument();
+  await openPublish();
+  expect(document.querySelector("#naver-publish-panel")).not.toBeInTheDocument();
+  expect(document.body.textContent).not.toContain("네이버 블로그에 공개 발행");
   expect(document.body.textContent).not.toContain("PRIVATE_MEMBER_STORE");
   expect(document.querySelector('[data-act=tab][data-v=daangn]')).toBeNull();
   expect(document.body.textContent).not.toContain("당근");
@@ -223,7 +232,7 @@ it("creates guest promotion with one click and keeps saved store data private", 
   localStorage.setItem("gk2-mats", savedMaterials);
   localStorage.setItem("majungmul-ai-provider", "off");
   await startGuest();
-  expect(el("h1")).toHaveTextContent("글 준비");
+  expect(el("h1")).toHaveTextContent("1. 준비");
   expect(document.querySelector("#promotionProvider")).not.toBeInTheDocument();
   expect(document.querySelector("[data-field=name]")).not.toBeInTheDocument();
   expect(document.querySelector("[data-act=nav][data-v=store]")).not.toBeInTheDocument();
@@ -279,7 +288,7 @@ it("does not start generation when a pending connection check is cancelled", asy
     expect(document.querySelector("[data-act=cancelGeneration]")).toBeInTheDocument(),
   );
   fireEvent.click(el("[data-act=cancelGeneration]"));
-  await waitFor(() => expect(el("h1")).toHaveTextContent("글 준비"));
+  await waitFor(() => expect(el("h1")).toHaveTextContent("1. 준비"));
   connection.resolve(aiStatus);
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(requestAiJson).not.toHaveBeenCalled();
@@ -304,7 +313,7 @@ it("shows generation errors, preserves the photo and choices, and allows an expl
   await waitFor(() =>
     expect(el("[role=alert]")).toHaveTextContent("AI 응답 시간이 길어지고 있어요"),
   );
-  expect(el("h1")).toHaveTextContent("글 준비");
+  expect(el("h1")).toHaveTextContent("1. 준비");
   expect(document.querySelector('#coverSlot canvas, img[alt="대표 사진"]')).toBeInTheDocument();
   expect(el<HTMLInputElement>("#fNote").value).toBe("오늘 준비한 음료를 소개해요");
   expect(el('[data-act=setFlowInd][data-v="restaurant"]')).toHaveAttribute("aria-pressed", "true");
@@ -353,6 +362,8 @@ it("keeps example review simulated and never connects to the local SNS publisher
   await waitFor(() => expect(el("#dBody")).toBeInTheDocument());
   fireEvent.click(el('[data-act=tab][data-v=blog]'));
   await waitFor(() => expect(el("#dTitle")).toBeInTheDocument());
+  expect(document.querySelector("#naver-publish-panel")).not.toBeInTheDocument();
+  await openPublish();
   expect(document.querySelector("#naver-publish-panel")).not.toBeInTheDocument();
   expect(document.body).toHaveTextContent("시연: 실제로는 안 올라가요");
   expect(requestAiJson).not.toHaveBeenCalled();
@@ -452,7 +463,7 @@ it("fills the member preparation form using that member's store information", as
   const {startMajungmul}=await import('@/majungmul/app');startMajungmul();
   await waitFor(()=>expect(vi.mocked(fetch).mock.calls.some(([url])=>String(url).includes('/api/channels/credentials'))).toBe(true));
   fireEvent.click(el('[data-act=nav][data-v=create]'));
-  await waitFor(()=>expect(el('h1')).toHaveTextContent('글 준비'));
+  await waitFor(()=>expect(el('h1')).toHaveTextContent('1. 준비'));
   await uploadPhoto();
   await waitFor(()=>expect(el<HTMLInputElement>('#fTopic').value).toBe(preparation.topic));
   expect(el<HTMLTextAreaElement>('#prepMore #fNote').value).toBe(preparation.description);

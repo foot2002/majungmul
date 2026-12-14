@@ -15,6 +15,7 @@ import {
   saveService,
   setEntitlement,
 } from "@/server/admin";
+import { topUpPoints } from "@/server/points";
 import { getUserFromRequest, isAdminGrade, json } from "@/server/auth";
 import { getDb, hasDatabaseUrl } from "@/server/db";
 import { listFreeUseMonitoring, setFreeIpBlock } from "@/server/free-quota";
@@ -91,6 +92,18 @@ export const Route = createFileRoute("/api/admin")({
             const id = await saveService(db, body["id"] ? String(body["id"]) : null, parsed.service);
             if (!id) return json({ ok: false, error: "서비스를 저장하지 못했어요" }, { status: 404 });
             return json({ ok: true, id });
+          }
+          if (section === "points") {
+            const saved = await topUpPoints(
+              db,
+              String(body["userId"] || ""),
+              String(body["grantId"] || ""),
+              Number(body["amount"]),
+            );
+            if ("error" in saved && saved.error) {
+              return json({ ok: false, error: saved.error }, { status: 400 });
+            }
+            return json({ ok: true, points: saved.points });
           }
           if (section === "entitlement") {
             const saved = await setEntitlement(
