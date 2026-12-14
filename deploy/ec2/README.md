@@ -5,9 +5,9 @@
 
 | 항목         | 운영                            | 개발                                        |
 | ------------ | ------------------------------- | ------------------------------------------- |
-| 접속 주소    | http://16.208.56.91             | https://16.208.56.91:8443 (기존 HTTP: 8080) |
+| 접속 주소    | https://maonai.co.kr            | https://dev.maonai.co.kr                    |
 | 배포 브랜치  | `main`                          | `dev`                                       |
-| Nginx → Node | `80` → `127.0.0.1:3000`         | `8080` → `127.0.0.1:3001`                   |
+| Nginx → Node | 운영 도메인 `443` → `127.0.0.1:3000` | 개발 도메인 `443` → `127.0.0.1:3001`    |
 | 서비스       | `majungmul-prod`                | `majungmul-dev`                             |
 | 환경파일     | `/etc/majungmul/.env`           | `/etc/majungmul/.env_dev`                   |
 | 현재 배포    | `/srv/majungmul/prod/current`   | `/srv/majungmul/dev/current`                |
@@ -16,6 +16,44 @@
 
 서버 접속: `ec2-user@ec2-16-208-56-91.ap-northeast-3.compute.amazonaws.com`.
 Amazon Linux 2023, Node.js 22, Nginx를 사용한다. 개발 HTTPS는 2026-12-05에 활성화했다.
+
+## 도메인 HTTPS 연결
+
+카페24의 `maonai.co.kr`, `www.maonai.co.kr`, `dev.maonai.co.kr` A 레코드는 모두
+`16.208.56.91`을 가리킨다. `nginx-domains.conf`는 도메인 이름으로 운영·개발 앱을
+구분하며, HTTP는 각 HTTPS 주소로, `www`는 기본 운영 도메인으로 리다이렉트한다.
+개발에는 검색 제외 헤더를 유지한다. 기존 IP의 운영 HTTP와 개발 8080·8443도 유지한다.
+환경파일·DB·앱 배포 버전은 도메인 설정과 독립적이다.
+
+EC2 보안 그룹에서 TCP 80·443을 허용한다. 아래 파일들을 같은 준비 디렉터리에 복사한
+뒤 EC2에서 설치한다. 키와 인증서는 저장소에 넣지 않는다.
+
+```sh
+# enable-domains-https.sh, nginx-domains.conf,
+# majungmul-certbot-renew.service, certbot-reload-nginx.sh를 함께 준비
+sudo bash /path/to/prepared/enable-domains-https.sh
+```
+
+설치 스크립트는 기존 ACME 계정과 HTTP webroot를 사용해 세 도메인의 인증서를
+`/etc/letsencrypt/live/maonai.co.kr/`에 발급한다. 기존 IP 인증서는 유지한다.
+이후 `/etc/nginx/conf.d/majungmul-domains.conf`를 설치하고 `nginx -t`, HTTPS 응답의
+운영·개발 헤더 검사를 수행한다. 실패하면 이전 설정으로 복구하며 백업은
+`/etc/majungmul/domain-backup.*`에 보관한다. 앱 재시작은 필요 없다.
+
+기존 `majungmul-certbot-renew.timer`는 IP와 도메인 인증서를 모두 확인하고,
+갱신 후 Nginx를 재로드한다. HTTP ACME 경로는 HTTPS 리다이렉트에서 제외한다.
+
+```sh
+sudo /opt/majungmul-certbot/bin/certbot renew --cert-name maonai.co.kr --dry-run --run-deploy-hooks
+curl -I https://maonai.co.kr
+curl -I https://dev.maonai.co.kr
+```
+
+S3 브라우저 업로드 CORS의 기존 허용 주소에 `https://maonai.co.kr`,
+`https://dev.maonai.co.kr`을 추가한다. 서버 SNS 발행은 요청 도메인을 사용한다.
+별도 PC 실행기를 사용할 경우 `SNS_APP_ORIGINS`에 새 HTTPS 주소를 추가한다.
+IP 주소와 새 도메인은 브라우저 저장소·로그인이 별개이므로 새 주소에서 다시 로그인한다.
+무료사용 자료는 기존 IP의 브라우저 저장소에 남으며 자동 이동하지 않는다.
 
 ## 환경파일
 
@@ -58,9 +96,8 @@ Git에 남기지 않는다. 서로 다른 키를 새로 만들면 저장된 계�
 - 초기 분리에서는 운영의 기존 `00c809e` 배포본을 그대로 보존했다. 개발에는 최신 AI 기능을 배포했다.
 - 로그인한 계정의 가게 정보·게시물·자료함은 RDS에 저장된다. 로그인 전 예시 둘러보기는 브라우저에만 남는다.
 - 개발 DB는 운영 데이터를 복사하지 않은 별도 DB `majungmul_dev`다. 개발 DB 계정에는 운영 테이블 접근 권한이 없다.
-- 쿠키는 포트별로 격리되지 않는다. 개발 서버는 로그인 세션 쿠키를 앱에
-  전달한다. 운영과 개발이 같은 주소라 한쪽에 로그인하면 다른 쪽 세션 쿠키가
-  바뀔 수 있다.
+- 도메인 접속에서는 운영·개발의 호스트별 쿠키가 분리된다. 기존 IP 접속의 쿠키는
+  포트별로 격리되지 않아 한쪽에 로그인하면 다른 쪽 세션 쿠키가 바뀔 수 있다.
 - 개발 `8080`은 다른 네트워크에서도 접속할 수 있도록 보안 그룹에서 `0.0.0.0/0`을 허용한다.
   Nginx에는 별도 접속 IP 제한을 두지 않는다.
   Node `3000` / `3001` 포트는 외부에 개방하지 않는다.
