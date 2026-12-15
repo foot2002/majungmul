@@ -7,7 +7,7 @@ import { mountSocialPublish } from './social-publish';
 import { promotionImagesHtml, mountPromotionImages, handlePromotionImageAction, promotionPublishMedia, serializePromotionImages, promotionImageKey } from './promotion-images';
 import { createAiSample, getAiConfiguration, resolveAiProvider, saveAiPreference } from '@/lib/ai/client';
 import { buildPhotoPreparationPrompt, applyPreparationText } from '@/lib/ai/photo-preparation';
-import { PROVIDER_LABELS } from '@/lib/ai/contracts';
+import { MAX_PROMOTION_PHOTOS, PROVIDER_LABELS } from '@/lib/ai/contracts';
 import { buildPhotoPromotionPrompt, buildPhotoRevisionPrompt, photoDraftQuality, formatPhotoDrafts, createGenerationGate } from '@/lib/ai/photo-promotion';
 import { buildMenuImportPrompt, menuReviewItems, parseMenuPrice, applyMenuImport } from '@/lib/ai/menu-import';
 import { clearMediaStudio, handleMediaAction, mediaStudioHtml, mountMediaCards, promotionBrief } from './media-studio';
@@ -547,21 +547,11 @@ async function ingestFiles(files,forPost=false){
       const sheet=drawTo(img,forPost?1280:640);
       const thumb=sheet.toDataURL('image/jpeg',forPost?0.82:0.72);
       const hash=dHash(img), q=quality(img);
-      const existing=Object.values(M).find(x=>x.src==='photo'&&!x.example&&!x.archived&&!x.excluded&&x.hash&&hamming(x.hash,hash)<=8);
+      const existing=Object.values(M).find(x=>x.src==='photo'&&!x.example&&!x.archived&&!x.excluded&&x.thumb===thumb);
       if(forPost&&existing){coverCanvas.set(existing.id,sheet);ids.push(existing.id);dup++;continue;}
       const m={id:uid(),src:'photo',kind:null,menu:[],summary:'',tags:[],facts:[],hash,quality:q,group:null,rep:true,pinned:false,excluded:false,used:0,lastUsed:0,at:Date.now(),archived:false,ends:null,faces:false,status:'pending',thumb};
       if(forPost){m.analysisOwner='promotion';m.status='manual';}
-      const sib=forPost&&Object.values(M).find(x=>x.src==='photo'&&x.hash&&hamming(x.hash,hash)<=8);
-      if(sib){
-        m.group=sib.group||sib.id; if(!sib.group){sib.group=sib.id;}
-        dup++;
-        const better=q>(sib.quality||0)+0.05;
-        if(better){
-          Object.values(M).filter(x=>x.group===m.group).forEach(x=>{x.rep=false;saveMat(x);});
-          m.rep=true; Object.assign(m,{kind:sib.kind,menu:sib.menu,summary:sib.summary,tags:sib.tags,faces:sib.faces,status:sib.status==='ready'?'ready':'pending'});
-        } else { m.rep=false; Object.assign(m,{kind:sib.kind,menu:sib.menu,summary:sib.summary,tags:sib.tags,faces:sib.faces,status:'ready'}); }
-        saveMat(sib);
-      }
+      // Keep deliberately selected photos separate, even when their compositions look similar.
       if(forPost)coverCanvas.set(m.id,sheet);
       M[m.id]=m; const saved=await saveMat(m);ids.push(m.id);
       if(!guestMode&&!exampleMode&&AUTH.user?.id&&saved!==false){
@@ -570,7 +560,7 @@ async function ingestFiles(files,forPost=false){
       }
     }catch(_){toast('열 수 없는 사진이 있어 건너뛰었어요');}
   }
-  if(dup)toast(`비슷한 사진 ${dup}장은 묶어서 잘 나온 한 장만 쓸게요`);
+  if(dup)toast(`이미 올린 동일한 사진 ${dup}장은 자료함의 사진을 사용해요.`);
   if(!forPost){render();runQueue();}
   return ids;
 }
@@ -1627,7 +1617,7 @@ function photoSourceModal(){
     <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" type="button" data-act="closeModal">닫기</button></div>
   </div></div>`;
 }
-function selectedPhotoMats(f){return [...new Set([f.photoMat,...f.mats].filter(Boolean))].map(id=>M[id]).filter(m=>m&&m.src==='photo'&&m.thumb).slice(0,3);}
+function selectedPhotoMats(f){return [...new Set([f.photoMat,...f.mats].filter(Boolean))].map(id=>M[id]).filter(m=>m&&m.src==='photo'&&m.thumb).slice(0,MAX_PROMOTION_PHOTOS);}
 function fieldText(value){return String(value||'').trim();}
 function promotionBasicsReady(){return !!(fieldText(S.profile&&S.profile.name)&&fieldText(S.profile&&S.profile.area));}
 function canGenerate(f){return !!fieldText(f.topic)||selectedPhotoMats(f).length>0;}
@@ -1828,12 +1818,14 @@ async function preparePhoto(f=UI.flow,force=false){
 }
 function createInput(f){
   const shopCard=shopBasicsCard();
+  const photos=selectedPhotoMats(f),full=photos.length>=MAX_PROMOTION_PHOTOS;
   const ph=f.photo,pm=M[f.photoMat],miss=freeMode?[]:missingInfo(!!shopCard),pending=f.preparing||(pm&&pm.status==='pending'&&!pm.analysisOwner);
   const notStore=pm&&pm.storePhoto===false&&!f.photoAck;
   const photoOk=!!(ph&&!notStore);
   const topicOk=!!(f.topic||'').trim();
   const qs=flowQuestions(f);f.answers=f.answers||{};
-  const extra=f.mats.filter(id=>id!==f.photoMat).map(id=>M[id]).filter(Boolean);
+  const photoIds=new Set(photos.map(m=>m.id));
+  const extra=f.mats.filter(id=>!photoIds.has(id)).map(id=>M[id]).filter(Boolean);
   const ind=flowIndustry(f);
   const askInd=guestMode||!shopHasIndustry();
   const askShop=!guestMode&&(askInd||!promotionBasicsReady());
@@ -1856,14 +1848,17 @@ function createInput(f){
   ${miss.map(([t])=>`<div class="banner warn"><span>${t}</span><button class="btn sm" data-act="openSetup">채우러 가기</button></div>`).join('')}
   ${shopCard}
   <section class="card prep-card">
-    <div class="prep-head"><div class="prep-num">1</div><div><h2>대표 사진을 선택해 주세요</h2><div class="prep-desc">글에 가장 먼저 보여줄 사진이에요.</div></div></div>
-    ${photoOk?`<div class="photo"${pm&&coverCanvas.has(pm.id)?' id="coverSlot"':''}>${pm&&coverCanvas.has(pm.id)?'':`<img src="${ph}" alt="대표 사진" data-cover="1" decoding="sync">`}</div>
+    <div class="prep-head"><div class="prep-num">1</div><div><h2>대표 사진을 선택해 주세요 <span class="prep-photo-count">${photos.length}/${MAX_PROMOTION_PHOTOS}장</span></h2><div class="prep-desc">최대 ${MAX_PROMOTION_PHOTOS}장까지 함께 사용할 수 있어요. 첫 번째 사진이 대표로 표시돼요.</div></div></div>
+    ${photos.length?`<div class="prep-photos" aria-label="선택한 대표 사진">${photos.map((m,i)=>`<div class="prep-photo-item" data-photo-id="${m.id}">
+        <div class="photo"${i===0&&coverCanvas.has(m.id)?' id="coverSlot"':''}>${i===0&&coverCanvas.has(m.id)?'':`<img src="${esc(m.thumb)}" alt="${i===0?'대표 사진':`대표 사진 ${i+1}`}" ${i===0?'data-cover="1" decoding="sync"':''}>`}</div>
+        <span class="prep-photo-label">${i===0?'1 · 대표':i+1}</span><button class="prep-photo-remove" type="button" data-act="unuse" data-v="${m.id}" aria-label="사진 ${i+1} 선택 해제">${ic('x',18)}</button>
+      </div>`).join('')}</div>
       ${pending?`<div class="row small" role="status"><span class="spinner s"></span>사진을 읽는 중이에요.</div>`:''}
       ${pm&&pm.summary&&!pending?`<p class="prep-desc">찍힌 것: ${esc(pm.summary)}</p>`:''}
-      <div class="prep-row"><button class="btn" type="button" data-act="openPhotoSrc">다른 사진</button><button class="btn" type="button" data-act="openPicker">자료함에서 선택</button></div>`
+      <div class="prep-row"><button class="btn" type="button" data-act="openPhotoSrc" ${full?'disabled':''}>${full?`사진 ${MAX_PROMOTION_PHOTOS}장 선택 완료`:'사진 추가'}</button><button class="btn" type="button" data-act="openPicker">자료함에서 선택</button></div>`
       :UI.photoBusy?uploadStatusHtml():`<div class="prep-upload">
         <div class="prep-plus">+</div><strong>사진을 추가해 주세요</strong>
-        <p>직접 촬영하거나 가지고 있는 사진을 선택할 수 있어요.</p>
+        <p>직접 촬영하거나 가지고 있는 사진을 최대 ${MAX_PROMOTION_PHOTOS}장 선택할 수 있어요.</p>
         <div class="prep-row"><button class="btn primary" type="button" data-act="openPhotoSrc">사진 추가</button><button class="btn" type="button" data-act="openPicker">자료함에서 선택</button></div>
       </div>`}
     ${notStore?`<div class="banner warn" style="margin-top:12px"><span>가게 사진이 아니라 화면 캡처나 문서로 보여요. 메뉴·매장·만드는 모습을 찍은 사진이 좋아요.</span><button class="btn sm" data-act="ackPhoto">그래도 이 사진 쓰기</button></div>`:''}
@@ -2100,8 +2095,8 @@ function pickerModal(){
   const list=Object.values(M).filter(usable).sort((a,b)=>scoreMat(b,f.topic,f.kind)-scoreMat(a,f.topic,f.kind));
   return `<div class="modal-bg" data-act="closeModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="pkh" data-stop="1">
     <div class="row between"><h2 id="pkh">이번 글에 쓸 자료</h2><button class="btn sm ghost" data-act="closeModal" aria-label="닫기">${ic('x',18)}</button></div>
-    <p class="small muted">주제와 잘 맞는 순서예요. 사진을 누르면 넣고 빼요. 별(대표)은 첫 번째로 고른 사진이에요.</p>
-    ${list.length?`<div class="lib" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${list.map(m=>`<button class="pick" aria-pressed="${f.mats.includes(m.id)}" data-act="togglePick" data-v="${m.id}">${m.thumb?`<img src="${m.thumb}" alt="">`:`<span style="aspect-ratio:4/3;display:grid;place-items:center">${ic('text',24)}</span>`}<span>${f.photoMat===m.id?'★ ':''}[${esc(m.kind)}] ${esc(m.summary)}</span></button>`).join('')}</div>`:'<p class="muted">쓸 수 있는 자료가 없어요. 사진을 올려주세요.</p>'}
+    <p class="small muted">주제와 잘 맞는 순서예요. 사진을 누르면 넣고 빼요. 사진은 최대 ${MAX_PROMOTION_PHOTOS}장까지 선택할 수 있어요. 별(대표)은 첫 번째로 고른 사진이에요. (${selectedPhotoMats(f).length}/${MAX_PROMOTION_PHOTOS}장)</p>
+    ${list.length?`<div class="lib" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${list.map(m=>`<button class="pick" ${m.src==='photo'&&m.thumb&&!f.mats.includes(m.id)&&selectedPhotoMats(f).length>=MAX_PROMOTION_PHOTOS?'disabled':''} aria-pressed="${f.mats.includes(m.id)}" data-act="togglePick" data-v="${m.id}">${m.thumb?`<img src="${m.thumb}" alt="">`:`<span style="aspect-ratio:4/3;display:grid;place-items:center">${ic('text',24)}</span>`}<span>${f.photoMat===m.id?'★ ':''}[${esc(m.kind)}] ${esc(m.summary)}</span></button>`).join('')}</div>`:'<p class="muted">쓸 수 있는 자료가 없어요. 사진을 올려주세요.</p>'}
     <div class="row" style="justify-content:flex-end"><button class="btn" data-act="upload">${ic('cam',16)}사진 올리기</button>${f.stage==='review'?`<button class="btn" data-act="pickPhotoOnly">사진만 바꾸기</button><button class="btn primary" data-act="pickDone">이 자료로 글 다시 쓰기</button>`:`<button class="btn primary" data-act="pickDone">완료</button>`}</div>
   </div></div>`;
 }
@@ -2488,7 +2483,17 @@ document.addEventListener('change',e=>{
   if(el.id==='emKind'&&UI.modal==='editMat'){UI.editDraft=snapEditDraft();UI.editDraft.kind=el.value;render();setTimeout(()=>{const t=$('#emText');if(t)t.focus();},0);}
 });
 function toggleSel(c){const f=UI.flow;if(!f)return;const i=f.selected.indexOf(c);if(i>=0)f.selected.splice(i,1);else{if(paceBlocked(c,f.whenMode==='now'?Date.now():f.when)){toast(`${CHMAP[c].name}은 그날 이미 올렸어요. ‘하루 뒤’로 바꾸면 넣을 수 있어요`);render();return;}f.selected.push(c);}if(c==='place'&&f.selected.includes('place')&&!f.selected.includes('blog'))toast('플레이스 소식은 블로그 글이 있어야 떠요');render();}
-function setPhotoFromMats(f){const p=mainPhoto(f.mats);f.photo=p?p.thumb:null;f.photoMat=p?p.id:null;}
+function setPhotoFromMats(f){
+  const photos=f.mats.map(id=>M[id]).filter(m=>m&&m.src==='photo'&&m.thumb&&!m.archived);
+  const p=photos.find(m=>m.id===f.photoMat)||photos[0];
+  if(f.photoMat!==p?.id)f.photoAck=false;
+  f.photo=p?p.thumb:null;f.photoMat=p?p.id:null;
+}
+function savePhotoSelection(f){
+  cancelPhotoPreparation();clearPhotoPreparation(f);setPhotoFromMats(f);
+  if(f.photoMat)rememberCover(f.photoMat);
+  else{S.coverPhoto=null;S.coverOff=true;persistFlow();}
+}
 
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
@@ -2697,7 +2702,7 @@ document.addEventListener('click',async e=>{
     case 'showGuide': S.guideHidden=false; persist(); render(); break;
     case 'textMat': UI.modal='text'; render(); setTimeout(()=>{const t=$('#tmText');t&&t.focus();},0); break;
     case 'saveText': { const t=$('#tmText').value; UI.modal=null; await ingestText(t); toast('자료함에 넣었어요. 정리할게요'); break; }
-    case 'closeModal': UI.modal=null; UI.delAsk=null; UI.editId=null; UI.editMenus=null; UI.editDraft=null; if(UI.flow&&UI.flow.stage==='input')setPhotoFromMats(UI.flow); render(); break;
+    case 'closeModal': UI.modal=null; UI.delAsk=null; UI.editId=null; UI.editMenus=null; UI.editDraft=null; if(UI.flow&&UI.flow.stage==='input')setPhotoFromMats(UI.flow); render();void preparePhoto();break;
     case 'filter': UI.filter=v; render(); break;
     case 'editMat': { const m=M[v]; if(!m||m.status==='pending')break; UI.editId=v; UI.editMenus=(m.menu||[]).slice(); UI.editDraft=null; UI.modal='editMat'; render(); setTimeout(()=>{const el=$('#emSummary');el&&el.focus();},0); break; }
     case 'editMatMenu': { const a=UI.editMenus||[]; UI.editMenus=a.includes(v)?a.filter(x=>x!==v):a.concat([v]); UI.editDraft=snapEditDraft(); render(); break; }
@@ -2726,10 +2731,10 @@ document.addEventListener('click',async e=>{
     case 'delStory': S.stories.splice(Number(b.dataset.i),1); persist(); render(); break;
     case 'autoPick': { const f=UI.flow; if(!f.topic.trim()){toast('주제를 먼저 적어주세요');break;} b.disabled=true; f.mats=await selectMaterials(f.topic,f.kind); setPhotoFromMats(f); render(); toast(f.mats.length?`자료 ${f.mats.length}개를 골랐어요`:'맞는 자료가 없어요. 사진을 올려주세요'); break; }
     case 'openPicker': UI.modal='picker'; render(); break;
-    case 'togglePick': { const f=UI.flow; const i=f.mats.indexOf(v); if(i>=0)f.mats.splice(i,1); else f.mats.push(v); setPhotoFromMats(f); render(); break; }
+    case 'togglePick': { const f=UI.flow; const i=f.mats.indexOf(v); if(i>=0)f.mats.splice(i,1); else {if(M[v]?.src==='photo'&&M[v]?.thumb&&selectedPhotoMats(f).length>=MAX_PROMOTION_PHOTOS){toast(`사진은 최대 ${MAX_PROMOTION_PHOTOS}장까지 선택할 수 있어요.`);break;}f.mats.push(v);} savePhotoSelection(f); render(); break; }
     case 'pickDone': { const f=UI.flow; UI.modal=null; setPhotoFromMats(f); if(f.photoMat)rememberCover(f.photoMat); if(f.stage==='review'){await doGenerate();} else {render();void preparePhoto(f);} break; }
     case 'pickPhotoOnly': { UI.modal=null; setPhotoFromMats(UI.flow); render();void preparePhoto(); break; }
-    case 'unuse': { const f=UI.flow; const removed=M[v]; f.mats=f.mats.filter(x=>x!==v); setPhotoFromMats(f); if(f.photoMat)rememberCover(f.photoMat); else if(removed&&removed.src==='photo'){S.coverPhoto=null;S.coverOff=true;persist();} render(); break; }
+    case 'unuse': { const f=UI.flow; f.mats=f.mats.filter(x=>x!==v); savePhotoSelection(f); render();void preparePhoto(f);break; }
     case 'generate': await doGenerate(); break;
     case 'generateExample': await doGenerate(true); break;
     case 'cancelGeneration': generationGate.cancel();uploadVersion++;UI.flow.stage='input';UI.flow.generateError='';render();break;
@@ -3000,15 +3005,18 @@ async function onUpload(files){
     }
     const images=[...files].filter(isImageFile);
     if(!images.length){toast('홍보에 사용할 사진 파일을 골라주세요.');render();return;}
-    cancelPhotoPreparation();generationGate.cancel();const version=++uploadVersion;
-    const f=quick||!UI.flow?newFlow(''):UI.flow;UI.flow=f;f.quickPhoto=true;f.generateError='';
-    if(images.length>3)toast('한 번에 3장까지 만들어요. 먼저 고른 3장을 사용해요.');
-    const ids=await ingestAny(images.slice(0,3),true);
-    if(version!==uploadVersion)return;
+    const f=quick||!UI.flow?newFlow(''):UI.flow;
+    const remaining=MAX_PROMOTION_PHOTOS-selectedPhotoMats(f).length;
+    if(remaining<=0){toast(`사진은 최대 ${MAX_PROMOTION_PHOTOS}장까지 선택할 수 있어요. 기존 사진을 빼고 추가해 주세요.`);render();return;}
+    cancelPhotoPreparation();generationGate.cancel();const version=++uploadVersion,state=S,account=AUTH.user?.id;
+    UI.flow=f;f.quickPhoto=true;f.generateError='';
+    if(images.length>remaining)toast(`사진은 최대 ${MAX_PROMOTION_PHOTOS}장까지 사용할 수 있어요. 먼저 고른 ${remaining}장을 추가해요.`);
+    const ids=await ingestAny(images.slice(0,remaining),true);
+    if(version!==uploadVersion||UI.flow!==f||S!==state||AUTH.user?.id!==account)return;
     if(!ids.length){f.stage='input';UI.view='create';f.generateError='사진을 열지 못했어요. 15MB 이하 JPG·PNG·WebP 사진을 골라주세요.';UI.photoBusy='';render();return;}
-    f.mats=[...ids,...f.mats.filter(id=>M[id]?.src!=='photo')];f.photoMat=ids[0];f.photo=M[ids[0]].thumb;f.photoAck=false;f.drafts=null;f.orig=null;
+    f.mats=[...new Set([...f.mats,...ids])];setPhotoFromMats(f);f.drafts=null;f.orig=null;
     clearPhotoPreparation(f);
-    UI.lastShotId=ids[0];f.stage='input';UI.view='create';rememberCover(ids[0]);
+    UI.lastShotId=ids[0];f.stage='input';UI.view='create';rememberCover(f.photoMat);
     render();window.scrollTo(0,0);
     await waitCoverPainted();
     revealed=true;

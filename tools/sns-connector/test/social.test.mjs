@@ -273,3 +273,13 @@ test("new HTTP routes require authenticated owner, supported channel and allowed
   assert.equal(response.status, 202);
   await finish(connector);
 });
+
+
+test("accepts all five selected original photos for Instagram, Threads and Facebook", () => {
+  const photo = "data:image/jpeg;base64,/9j/";
+  for (const platform of ["instagram", "threads", "facebook"]) {
+    const target = platform === "facebook" ? "https://www.facebook.com/shop" : "shop";
+    assert.equal(socialInput(platform, input({ target, photos: Array(5).fill(photo) })).photos.length, 5);
+    assert.throws(() => socialInput(platform, input({ target, photos: Array(6).fill(photo) })), /최대 5장/);
+  }
+});

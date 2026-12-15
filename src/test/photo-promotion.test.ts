@@ -9,14 +9,14 @@ import {
 
 const image = "data:image/jpeg;base64,YWJj";
 describe("photo promotion contracts", () => {
-  it("requires actual photo bytes and permits up to three photos only for photo promotion", () => {
+  it("requires actual photo bytes and permits up to five photos only for photo promotion", () => {
     const input = { provider: "openai", task: "photoPromotion", prompt: "사진과 매장 정보" };
     expect(generateSchema.safeParse(input).success).toBe(false);
-    expect(generateSchema.safeParse({ ...input, images: [image, image, image] }).success).toBe(
+    expect(generateSchema.safeParse({ ...input, images: Array(5).fill(image) }).success).toBe(
       true,
     );
     expect(
-      generateSchema.safeParse({ ...input, images: [image, image, image, image] }).success,
+      generateSchema.safeParse({ ...input, images: Array(6).fill(image) }).success,
     ).toBe(false);
     expect(
       generateSchema.safeParse({ ...input, task: "tags", images: [image, image] }).success,

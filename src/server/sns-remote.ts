@@ -4,7 +4,7 @@ import { getUserFromRequest, json } from "./auth";
 const COOKIE = "mj_sns_guest";
 const VIDEO_LIMIT = 100 * 1024 * 1024;
 const TTL = 2 * 60 * 60 * 1000;
-const LIMIT = 9_100_000;
+const LIMIT = 16_000_000;
 const allowed = (method: string, path: string) =>
   (method === "GET" &&
     /^\/naver\/(status|requests\?id=[\w%-]{1,200}|jobs\/[\w-]{1,100}(\/screen)?)$/.test(path)) ||

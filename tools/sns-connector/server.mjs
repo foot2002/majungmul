@@ -32,7 +32,7 @@ export function allowedOrigins(value = "") {
     }),
   );
 }
-async function readJson(req, max = 9_100_000) {
+async function readJson(req, max = 16_000_000) {
   if (req.headers["content-type"]?.split(";")[0] !== "application/json")
     throw new UserError("JSON 요청이 필요해요.", 415);
   const chunks = [];

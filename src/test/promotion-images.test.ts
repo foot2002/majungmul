@@ -515,3 +515,17 @@ it("does not charge when the initial progress marker cannot be saved", async () 
   expect(requestPromotionImagePlan).not.toHaveBeenCalled();
   expect(requestPromotionImage).not.toHaveBeenCalled();
 });
+
+
+it("plans from five source photos and can choose the fifth while keeping output to three", async () => {
+  const planned = plan(1);
+  planned.images[0]!.sourceIndex = 4;
+  const fetcher = vi.fn().mockResolvedValue(Response.json({
+    choices: [{ finish_reason: "stop", message: { content: JSON.stringify(planned) } }],
+  }));
+  const result = await planPromotionImages({ images: Array(5).fill(input.image), topic: input.topic,
+    name: "", area: "", post: "사진 소개" },
+    { ...env, LLM_DEFAULT_PROVIDER: "openai", LLM_OPENAI_MODEL: "test" }, fetcher);
+  expect(result).toEqual({ ok: true, value: planned });
+  expect(promotionImagePlanSchema.safeParse(plan(4)).success).toBe(false);
+});

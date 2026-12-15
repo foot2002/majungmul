@@ -68,7 +68,7 @@ export function createAiSample(provider: AiProvider) {
         options.task,
       );
       if (count > (photoTask ? MAX_PROMOTION_PHOTOS : 1) || (photoTask && !count))
-        throw new AiClientError("invalid_response", "사진 기반 홍보에는 사진을 1~3장 골라주세요.");
+        throw new AiClientError("invalid_response", `사진 기반 홍보에는 사진을 1~${MAX_PROMOTION_PHOTOS}장 골라주세요.`);
       options.signal?.throwIfAborted();
       const images = await Promise.all((options.images ?? []).map(toDataUrl));
       options.signal?.throwIfAborted();

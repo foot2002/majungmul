@@ -30,8 +30,8 @@ export function postInput(value) {
   const text = typeof value.text === "string" ? value.text.trim() : "";
   if (!title || title.length > 100 || !text || text.length > 50000)
     throw new UserError("제목(100자 이하)과 본문을 확인해 주세요.");
-  if (!Array.isArray(value.photos) || value.photos.length > 3)
-    throw new UserError("사진은 최대 3장까지 올릴 수 있어요.");
+  if (!Array.isArray(value.photos) || value.photos.length > 5)
+    throw new UserError("사진은 최대 5장까지 올릴 수 있어요.");
   const photos = value.photos.map((photo) => {
     if (typeof photo !== "string" || photo.length > 3_000_000)
       throw new UserError("사진 용량이 너무 커요.");

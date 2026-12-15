@@ -55,7 +55,7 @@ export function remoteHandler(connector, browser, secret, log = console.info, { 
         const chunks = [];
         for await (const chunk of req) {
           size += chunk.length;
-          if (size > 9_100_000) throw new UserError("요청이 너무 커요.", 413);
+          if (size > 16_000_000) throw new UserError("요청이 너무 커요.", 413);
           chunks.push(chunk);
         }
         try {

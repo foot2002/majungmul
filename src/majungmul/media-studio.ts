@@ -1,3 +1,4 @@
+import { MAX_PROMOTION_PHOTOS } from "@/lib/ai/photo-limits";
 import {
   canvasBlob,
   downloadMedia,
@@ -70,7 +71,7 @@ export function promotionBrief(
         (m.status === "ready" || (m.id === flow.photoMat && m.status !== "error")) &&
         (m.storePhoto !== false || (m.id === flow.photoMat && !!flow.photoAck)),
     )
-    .slice(0, 3)
+    .slice(0, MAX_PROMOTION_PHOTOS)
     .map((m) => ({
       id: m.id,
       src: m.thumb!,

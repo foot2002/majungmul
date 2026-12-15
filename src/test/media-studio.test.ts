@@ -108,3 +108,13 @@ describe("15-second video creation regression", () => {
     expect(document.querySelector('[data-act="makeMediaVideo"]')).toBeNull();
   });
 });
+
+
+it("keeps five source photos in selection order for media and SNS publishing", async () => {
+  const { promotionBrief } = await import("../majungmul/media-studio");
+  const ids = ["a", "b", "c", "d", "e", "f"];
+  const materials = Object.fromEntries(ids.map(id => [id, { id, src: "photo", thumb: `/${id}.jpg`, status: "ready" }]));
+  const result = promotionBrief({ photoMat: "a", photo: "/a.jpg", mats: ids, topic: "소개", drafts: {} }, materials,
+    { name: "가게", area: "동네", hours: "" });
+  expect(result.photos.map(photo => photo.id)).toEqual(ids.slice(0, 5));
+});
