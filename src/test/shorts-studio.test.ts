@@ -156,6 +156,14 @@ async function setup(input: MediaBrief = brief) {
   };
 }
 describe("one-click shorts generation", () => {
+  it("only offers a completed video for its source brief and signed-in owner", async () => {
+    const { act, studio } = await setup();
+    await act("shortsGenerate");
+    expect(studio.completedShorts(brief)?.blob).toBeInstanceOf(Blob);
+    expect(studio.completedShorts({ ...brief, topic: "다른 주제" })).toBeNull();
+    mocks.member.mockReturnValue("another-owner");
+    expect(studio.completedShorts(brief)).toBeNull();
+  });
   it("offers two 15-second modes and preserves each finished result across toggles", async () => {
     const { act } = await setup();
     expect(document.querySelectorAll('[data-act="shortsMode"]')).toHaveLength(2);

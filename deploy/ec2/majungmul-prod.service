@@ -5,6 +5,8 @@ After=network.target
 [Service]
 Type=simple
 DynamicUser=yes
+StateDirectory=majungmul-official-prod
+StateDirectoryMode=0700
 WorkingDirectory=/srv/majungmul/prod/current
 EnvironmentFile=/etc/majungmul/.env
 ExecStart=/usr/bin/env NODE_ENV=production APP_ENV=prod HOST=127.0.0.1 PORT=3000 /usr/bin/node /srv/majungmul/prod/current/server/index.mjs

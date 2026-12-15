@@ -280,6 +280,11 @@ export function mountPromotionImages(ctx: PromotionImageContext, render: () => v
     render();
     return;
   }
+  hydratePromotionImages(ctx, render);
+}
+/** Restore persisted media on the publishing screen without starting paid generation. */
+export function hydratePromotionImages(ctx: PromotionImageContext, render: () => void) {
+  const rt = runtime(ctx.flow), state = currentPromotionImages(ctx.flow, ctx.brief);
   const missing = state?.cards.filter((c) => !c.src && c.mediaId) || [];
   if (ctx.accountId && missing.length && !rt.loading && rt.hydrationKey !== state?.key) {
     rt.hydrationKey = state!.key;

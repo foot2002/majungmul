@@ -32,9 +32,11 @@ else
   npx tsc --noEmit
 fi
 npm run build:ec2
+mkdir -p .output/deploy
+cp "deploy/ec2/majungmul-$target-official.conf" .output/deploy/official-social-state.conf
 if [[ "$target" == dev ]]; then
   mkdir -p .output/sns-worker .output/deploy
-  cp deploy/ec2/nginx-dev.conf deploy/ec2/nginx-dev-https.conf .output/deploy/
+  cp deploy/ec2/nginx-dev.conf deploy/ec2/nginx-dev-https.conf deploy/ec2/nginx-domains.conf deploy/ec2/update-dev-domain.py .output/deploy/
   cp tools/sns-connector/*.mjs tools/sns-connector/package.json tools/sns-connector/package-lock.json .output/sns-worker/
   cp deploy/ec2/majungmul-sns-dev.service .output/sns-worker/
 fi
@@ -66,6 +68,24 @@ mkdir -p "$base/releases/$release"
 tar --no-same-owner -xzf "$archive" -C "$base/releases/$release"
 rm -f "$archive"
 test -f "$base/releases/$release/server/index.mjs"
+# Refuse to restart while the official API is publishing or cleaning up uploads.
+# A 404 is only the first rollout from a release without the official route.
+if systemctl is-active --quiet "$unit"; then
+  python3 - "$target" "$port" <<'PY_HEALTH'
+import json, sys, urllib.request, urllib.error
+path = '/etc/majungmul/.env_dev' if sys.argv[1] == 'dev' else '/etc/majungmul/.env'
+env = dict(line.strip().split('=', 1) for line in open(path) if '=' in line and not line.lstrip().startswith('#'))
+secret = env.get('SNS_WORKER_SECRET', '').strip().strip('"').strip("'")
+request = urllib.request.Request('http://127.0.0.1:' + sys.argv[2] + '/api/sns/official?action=health', headers={'Authorization': 'Bearer ' + secret})
+try:
+    with urllib.request.urlopen(request, timeout=10) as response:
+        if json.load(response).get('active', 0):
+            raise SystemExit('Official SNS publishing is active. Deploy after it completes.')
+except urllib.error.HTTPError as error:
+    if error.code != 404:
+        raise SystemExit('Cannot verify official SNS publishing state; deployment stopped.')
+PY_HEALTH
+fi
 worker="majungmul-sns-$target"
 has_worker=false
 if [[ "$target" == dev && -f "/etc/systemd/system/$worker.service" ]]; then
@@ -89,7 +109,7 @@ fi
 nginx_changed=false
 restore_nginx() {
   if "$nginx_changed"; then
-    for conf in majungmul-dev.conf majungmul-dev-https.conf; do
+    for conf in majungmul-dev.conf majungmul-dev-https.conf majungmul-domains.conf; do
       if [[ -f "$base/releases/$release/deploy/previous-$conf" ]]; then
         cp "$base/releases/$release/deploy/previous-$conf" "/etc/nginx/conf.d/$conf"
       fi
@@ -106,8 +126,27 @@ if [[ "$target" == dev ]]; then
       nginx_changed=true
     fi
   done
+  domain_conf=/etc/nginx/conf.d/majungmul-domains.conf
+  if [[ -f "$domain_conf" ]]; then
+    cp "$domain_conf" "$base/releases/$release/deploy/previous-majungmul-domains.conf"
+    if ! python3 "$base/releases/$release/deploy/update-dev-domain.py" "$domain_conf" "$base/releases/$release/deploy/nginx-domains.conf" > "$base/releases/$release/deploy/candidate-domains.conf"; then
+      restore_nginx; exit 1
+    fi
+    install -m 644 "$base/releases/$release/deploy/candidate-domains.conf" "$domain_conf"
+    nginx_changed=true
+  fi
   if ! nginx -t; then restore_nginx; exit 1; fi
 fi
+# Keep encrypted OAuth tokens and receipts outside versioned release directories.
+app_dropin="/etc/systemd/system/$unit.service.d/official-social-state.conf"
+mkdir -p "$(dirname "$app_dropin")"
+had_app_dropin=false
+if [[ -f "$app_dropin" ]]; then
+  had_app_dropin=true
+  cp "$app_dropin" "$base/releases/$release/deploy/previous-official-social-state.conf"
+fi
+install -m 644 "$base/releases/$release/deploy/official-social-state.conf" "$app_dropin"
+systemctl daemon-reload
 ln -s "$base/releases/$release" "$base/current.next"
 mv -Tf "$base/current.next" "$base/current"
 worker_ok=true
@@ -138,6 +177,12 @@ else
   restore_nginx
   ln -s "$previous" "$base/current.rollback"
   mv -Tf "$base/current.rollback" "$base/current"
+  if "$had_app_dropin"; then
+    cp "$base/releases/$release/deploy/previous-official-social-state.conf" "$app_dropin"
+  else
+    rm -f "$app_dropin"
+  fi
+  systemctl daemon-reload
   systemctl restart "$unit"
   if "$has_worker"; then
     install -m 644 "$base/releases/$release/sns-worker/previous-worker.service" "/etc/systemd/system/$worker.service"
