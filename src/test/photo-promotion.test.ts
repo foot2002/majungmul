@@ -126,3 +126,21 @@ describe("photo draft quality", () => {
     expect(photoDraftQuality(drafts)).toEqual([]);
   });
 });
+
+
+describe("owner voice quality", () => {
+  const draftsWith = (body: string) => Object.fromEntries(
+    ["blog", "insta", "shorts", "threads", "facebook", "daangn"].map(channel => [channel,
+      { body: channel === "shorts" ? "창가 자리 둘러보세요\n나무 테이블이 있어요\n편하게 들러주세요" : body }]),
+  );
+  it.each([
+    "사장님께서 공간을 소개합니다. 편하게 들러주세요.",
+    "제가 방문해 봤는데 좋았어요. 편하게 들러주세요.",
+    "사진에는 나무 테이블이 보입니다. 편하게 들러주세요.",
+  ])("requests a rewrite for outsider or analysis wording: %s", body => {
+    expect(photoDraftQuality(draftsWith(body))).toContainEqual(expect.stringContaining("가게가 직접 말하는"));
+  });
+  it("keeps customer-facing owner wording without requiring a first-person pronoun in every line", () => {
+    expect(photoDraftQuality(draftsWith("창가 자리도 둘러보세요.\n저희 가게에 편하게 들러주세요."))).toEqual([]);
+  });
+});

@@ -17,6 +17,7 @@ export type MediaBrief = {
   hours: string;
   captions: string;
   post?: string;
+  storeInfo?: string;
   photos: MediaPhoto[];
   menus?: string[];
   generated?: MediaPhoto[];

@@ -1,4 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import type { MediaBrief } from "../majungmul/media";
 import { shortsImageSchema } from "../lib/ai/shorts-contracts";
 
 const mocks = vi.hoisted(() => ({
@@ -135,7 +136,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-async function setup(input = brief) {
+async function setup(input: MediaBrief = brief) {
   const studio = await import("../majungmul/shorts-studio");
   const render = () => {
     document.body.innerHTML = studio.shortsStudioHtml(input);
@@ -420,4 +421,23 @@ describe("one-click shorts generation", () => {
     expect(mocks.script).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).toContain("내 자료함에 저장했어요");
   });
+});
+
+
+it("carries current registered store details into both modes and invalidates old scripts when details change", async () => {
+  const input = { ...brief, storeInfo: "유자 라떼 5,500원 · 말투: 다정한 존댓말 · 쓰지 말 것: 최고" };
+  const { act, render } = await setup(input);
+  await act("shortsGenerate");
+  await act("shortsMode", "video");
+  await act("shortsGenerate");
+  for (const [prompt] of mocks.script.mock.calls) {
+    expect(prompt).toContain(input.storeInfo);
+    expect(prompt).toContain(brief.photos[0]!.caption);
+  }
+  input.storeInfo = "유자 라떼 6,000원 · 말투: 깔끔한 존댓말";
+  render();
+  await act("shortsGenerate");
+  expect(mocks.script).toHaveBeenCalledTimes(3);
+  expect(mocks.script.mock.calls[2]![0]).toContain(input.storeInfo);
+  expect(mocks.script.mock.calls[2]![0]).not.toContain("5,500원");
 });

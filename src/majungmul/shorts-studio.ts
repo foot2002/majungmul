@@ -275,6 +275,7 @@ export function shortsStudioHtml(next: MediaBrief) {
     hours: next.hours,
     topic: next.topic,
     menus: next.menus,
+    storeInfo: next.storeInfo,
     photos: next.photos,
   });
   if (key !== nextKey) {
@@ -617,6 +618,7 @@ export async function handleShortsAction(
           currentBrief.photos.map((p) => p.caption),
           scriptStyle,
           mode,
+          currentBrief.storeInfo,
         ),
         { task: "shortsScript", signal: controller.signal },
       );

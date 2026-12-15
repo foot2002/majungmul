@@ -6,6 +6,7 @@ import { mountNaverPublish } from './naver-publish';
 import { mountSocialPublish } from './social-publish';
 import { promotionImagesHtml, mountPromotionImages, handlePromotionImageAction, promotionPublishMedia, serializePromotionImages, promotionImageKey } from './promotion-images';
 import { createAiSample, getAiConfiguration, resolveAiProvider, saveAiPreference } from '@/lib/ai/client';
+import { OWNER_PROMOTION_VOICE } from '@/lib/ai/promotion-voice';
 import { buildPhotoPreparationPrompt, applyPreparationText } from '@/lib/ai/photo-preparation';
 import { MAX_PROMOTION_PHOTOS, PROVIDER_LABELS } from '@/lib/ai/contracts';
 import { buildPhotoPromotionPrompt, buildPhotoRevisionPrompt, photoDraftQuality, formatPhotoDrafts, createGenerationGate } from '@/lib/ai/photo-promotion';
@@ -814,7 +815,8 @@ JSON만 출력: {"storePhoto":가게·메뉴·공간·사람·만드는 과정�
   const opts={modelTier:'quick',task:'tags',images:[await photoBlob(m.thumb)]};
   return await askJson(base,opts);
 }
-const RULES=`규칙:
+const RULES=`${OWNER_PROMOTION_VOICE}
+규칙:
 - 가격·시간·메뉴 이름은 매장 정보에 있는 값만 그대로 쓴다. 없으면 언급하지 않는다. 숫자를 지어내지 않는다.
 - 아래 '이번 글 자료'와 가게 이야기에서 구체적인 디테일을 2개 이상 넣는다. 자료에 없는 장면은 지어내지 않는다.
 - 첫 줄은 40자 이내로, 손님이 멈춰서 볼 구체적인 문장으로 시작한다.
@@ -1954,7 +1956,7 @@ function createPosts(f){
 }
 function createShorts(f){
   f.tab='shorts';
-  const studio=shortsStudioHtml(promotionBrief(f,M,S.profile));
+  const studio=shortsStudioHtml({...promotionBrief(f,M,S.profile),storeInfo:profileText()});
   return `${createChrome('3. 쇼츠 생성','사장님이 원하는 쇼츠 방식을 먼저 선택하세요. <b>내레이션 쇼츠</b> 또는 <b>영상 쇼츠</b> 중 하나를 고르면 필요한 설정만 보여드려요.')}
   ${studio||`<div class="mk-card"><div class="mk-head"><span class="num">1</span><h2>쇼츠에 쓸 내용 확인</h2><small>생성 전 확인</small></div><div class="mk-body"><p class="small muted">사진을 올리면 15초 쇼츠를 만들 수 있어요.</p><button class="btn" type="button" data-act="uploadForPost">사진 추가</button></div></div>`}
   <div class="mk-card promo-card"><div class="mk-body">${promotionImagesHtml(promotionContext(f))}</div></div>
