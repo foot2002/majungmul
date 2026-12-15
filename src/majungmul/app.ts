@@ -135,6 +135,8 @@ const CH=[
 ];
 const CHMAP=Object.fromEntries(CH.map(c=>[c.id,c]));
 const DRAFT_CH=['blog','insta','shorts','threads','facebook'/*,'daangn'*/];
+// 올리기에서 당근·플레이스 소식 임시 숨김. 기존 게시 기록용 CH 정보는 유지한다.
+const UPLOAD_CH=['blog','insta','shorts','threads','facebook'/*,'daangn','place'*/];
 const SNS_FIELDS=[
   {k:'insta',label:'인스타그램',ph:'예) https://instagram.com/store 또는 @store'},
   {k:'youtube',label:'유튜브',ph:'예) https://youtube.com/@store'},
@@ -1444,7 +1446,7 @@ function newFlow(topic,matIds,kind){
   const lastAud=spec?(S.lastAud||[]).filter(a=>(spec.aud||[]).includes(a)):[];
   const h=spec?spec.postHour:[14,0];const rec=new Date();rec.setHours(h[0],h[1],0,0);if(rec.getTime()<Date.now()+10*60e3)rec.setDate(rec.getDate()+1);
   return {stage:'input',topic:topic||'',industry:chosen,kind:kind||null,note:'',mats:matIds||[],photo:null,photoMat:null,drafts:null,orig:null,tab:'blog',
-    selected:DRAFT_CH.filter(c=>S.conn[c]).concat(S.conn.place?['place']:[]),whenMode:'rec',recAt:rec.getTime(),when:rec.getTime(),startedAt:null,busy:null,fellBack:false,aud:lastAud,why:[],whyDetail:''};
+    selected:UPLOAD_CH.filter(c=>S.conn[c]),whenMode:'rec',recAt:rec.getTime(),when:rec.getTime(),startedAt:null,busy:null,fellBack:false,aud:lastAud,why:[],whyDetail:''};
 }
 function coverMaterial(){
   if(exampleMode||S.coverOff) return null;
@@ -1964,7 +1966,7 @@ function createShorts(f){
 }
 function createPublish(f){
   const td=todos(f);
-  const rows=CH.filter(c=>c.id!=='daangn').map(c=>{
+  const rows=CH.filter(c=>UPLOAD_CH.includes(c.id)).map(c=>{
     const on=f.selected.includes(c.id);
     const avail=c.id==='place'?!!S.conn.place:!!(S.conn[c.id]||exampleMode||c.id==='daangn');
     let sub=c.how;
@@ -2025,7 +2027,7 @@ function publishPanel(f,td){
   return '';
 }
 function examplePublishPanel(f,td){
-  const rows=CH.map(c=>{const on=f.selected.includes(c.id);const avail=c.id==='daangn'||c.id==='place'||S.conn[c.id];
+  const rows=CH.filter(c=>UPLOAD_CH.includes(c.id)).map(c=>{const on=f.selected.includes(c.id);const avail=c.id==='daangn'||c.id==='place'||S.conn[c.id];
     let sub=c.how;if(c.id==='blog'&&!S.pcOn)sub='매장 PC가 꺼져 있어요 · 켜지면 자동으로 올라가요';if(c.id==='place')sub=S.conn.place?'블로그 글이 소식 탭에 하루 안에 떠요':'스마트플레이스에서 ‘블로그 새소식 연결’을 한 번 해주세요';if(c.id==='shorts'&&!S.shortsAudited)sub='지금은 비공개로만 올라가요 (구글 심사 전)';if(c.id==='daangn')sub='글이 복사돼요 · 당근 앱에 붙여넣으면 끝';
     return `<button class="list-row" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left" role="switch" aria-checked="${on}" data-act="toggleSel" data-v="${c.id}" ${avail?'':'disabled'}>${chMark(c)}<span class="stack" style="gap:0;flex:1"><b>${c.name}</b><span class="xs muted">${avail?sub:'연결 안 됨 · 우리 가게 › 채널 연결에서 켜요'}</span></span><span class="switch"></span></button>`;}).join('');
   const times=[['now','지금'],['rec','추천 '+fmtTime(f.recAt)],['tom','하루 뒤']];const n=f.selected.length;
@@ -2372,7 +2374,7 @@ function initLanding(){
 function render(){
   setMediaAccount(!guestMode&&!exampleMode&&AUTH.user?.id?AUTH.user.id:null);
   // Restored drafts may still point to a temporarily hidden channel. Keep saved data.
-  if(UI.flow){if(!DRAFT_CH.includes(UI.flow.tab))UI.flow.tab='blog';UI.flow.selected=(UI.flow.selected||[]).filter(c=>CHMAP[c]);UI.flow.paceDropped=(UI.flow.paceDropped||[]).filter(c=>CHMAP[c]);}
+  if(UI.flow){if(!DRAFT_CH.includes(UI.flow.tab))UI.flow.tab='blog';UI.flow.selected=(UI.flow.selected||[]).filter(c=>UPLOAD_CH.includes(c));UI.flow.paceDropped=(UI.flow.paceDropped||[]).filter(c=>UPLOAD_CH.includes(c));}
   if(UI.view==='setup'&&AUTH.user&&!guestMode&&!exampleMode) openMemberCreate();
   renderNav();
   const v=UI.view;
