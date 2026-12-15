@@ -5,6 +5,8 @@ After=network.target
 [Service]
 Type=simple
 DynamicUser=yes
+StateDirectory=majungmul-official-dev
+StateDirectoryMode=0700
 RuntimeDirectory=majungmul-dev
 # AWS SDK resolves a home directory even with explicit instance credentials.
 Environment=HOME=/run/majungmul-dev

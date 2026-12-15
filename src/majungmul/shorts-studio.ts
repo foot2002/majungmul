@@ -141,7 +141,12 @@ async function saveShortsResult(value: ShortsResult, render: () => void) {
   }
   if (mediaAccount() === value.accountId) render();
 }
-export function completedShorts(): { url: string; extension: string; blob: Blob } | null {
+function shortsBriefKey(next: MediaBrief): string {
+  return JSON.stringify({ name: next.name, area: next.area, hours: next.hours,
+    topic: next.topic, menus: next.menus, storeInfo: next.storeInfo, photos: next.photos });
+}
+export function completedShorts(expected?: MediaBrief): { url: string; extension: string; blob: Blob } | null {
+  if (!result || result.accountId !== mediaAccount() || (expected && key !== shortsBriefKey(expected))) return null;
   return result;
 }
 const snapshot = () => ({
@@ -269,15 +274,7 @@ function project() {
 }
 
 export function shortsStudioHtml(next: MediaBrief) {
-  const nextKey = JSON.stringify({
-    name: next.name,
-    area: next.area,
-    hours: next.hours,
-    topic: next.topic,
-    menus: next.menus,
-    storeInfo: next.storeInfo,
-    photos: next.photos,
-  });
+  const nextKey = shortsBriefKey(next);
   if (key !== nextKey) {
     clearShortsStudio();
     key = nextKey;

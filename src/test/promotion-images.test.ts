@@ -23,6 +23,7 @@ import {
   promotionImageKey,
   serializePromotionImages,
   mountPromotionImages,
+  hydratePromotionImages,
   type PromotionImageContext,
   type PromotionFlow,
 } from "@/majungmul/promotion-images";
@@ -255,6 +256,19 @@ it("does not reuse previous-photo cards, create AI in example mode, or persist m
   example.ctx.example = true;
   await example.act("promoGenerate");
   expect(requestPromotionImage).toHaveBeenCalledTimes(2);
+});
+it("hydrates saved member images on an OAuth return without rendering or regenerating the image editor", async () => {
+  const { ctx, flow } = setup("member-id");
+  flow.promotionImages = { key: promotionImageKey(ctx.brief), count: 1, mode: "ai", phase: "ready",
+    cards: [{ id: "one", slot: 0, selected: true, title: "홍보", mediaId: "saved-one" }] };
+  document.body.innerHTML = '<div id="official-publish-panel"></div>';
+  vi.mocked(memberFileUrl).mockResolvedValue("https://storage.example/one");
+  vi.stubGlobal("fetch", vi.fn(async () => ({ok: true, blob: async () => new Blob(["image"], {type: "image/jpeg"})})));
+  const render = vi.fn();
+  hydratePromotionImages(ctx, render);
+  await waitFor(() => expect(promotionPublishMedia(flow, ctx.brief).photos).toHaveLength(1));
+  expect(render).toHaveBeenCalledOnce();
+  expect(requestPromotionImage).not.toHaveBeenCalled();
 });
 it("restores saved member images before publishing and keeps failures blocked until reload", async () => {
   const { ctx, flow, render, act } = setup("member-id");
