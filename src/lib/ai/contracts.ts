@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { MAX_PROMOTION_PHOTOS } from "./photo-limits";
+export { MAX_PROMOTION_PHOTOS } from "./photo-limits";
 import { shortsScriptSchema } from "./shorts-contracts";
 import { promotionImagePlanSchema } from "./promotion-image-contracts";
 
@@ -20,7 +22,6 @@ const draftBody = z.preprocess(
   text.min(1).refine((value) => value.trim().length > 0),
 );
 const draft = z.object({ title: text.optional(), body: draftBody });
-export const MAX_PROMOTION_PHOTOS = 3;
 const channelDrafts = z.object({
   blog: draft,
   insta: draft,
@@ -149,7 +150,7 @@ export const generateSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["images"],
-        message: "사진 기반 홍보에는 1~3장, 다른 작업에는 최대 1장이 필요합니다.",
+        message: `사진 기반 홍보에는 1~${MAX_PROMOTION_PHOTOS}장, 다른 작업에는 최대 1장이 필요합니다.`,
       });
     }
   });

@@ -78,7 +78,7 @@ describe("AI preferences and client adapter", () => {
     ).rejects.toMatchObject({ code: "invalid_response" });
     expect(requestAiJson).not.toHaveBeenCalled();
   });
-  it("sends three photo promotion images in upload order", async () => {
+  it("sends five photo promotion images in upload order", async () => {
     vi.mocked(requestAiJson).mockResolvedValue({
       ok: true,
       json: "{}",
@@ -87,7 +87,7 @@ describe("AI preferences and client adapter", () => {
     });
     await createAiSample("openai").json("사진으로 홍보", {
       task: "photoPromotion",
-      images: ["a", "b", "c"].map((value) => new Blob([value], { type: "image/jpeg" })),
+      images: ["a", "b", "c", "d", "e"].map((value) => new Blob([value], { type: "image/jpeg" })),
     });
     expect(requestAiJson).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -97,6 +97,8 @@ describe("AI preferences and client adapter", () => {
             "data:image/jpeg;base64,YQ==",
             "data:image/jpeg;base64,Yg==",
             "data:image/jpeg;base64,Yw==",
+            "data:image/jpeg;base64,ZA==",
+            "data:image/jpeg;base64,ZQ==",
           ],
         }),
       }),

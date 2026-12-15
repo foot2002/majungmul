@@ -147,13 +147,13 @@ async function startGuest() {
   startMajungmul();
   await waitFor(() => expect(getAiConfiguration).toHaveBeenCalled());
 }
-async function uploadPhoto() {
+async function uploadPhoto(count = 1) {
   fireEvent.click(el("[data-act=openPhotoSrc]"));
   await waitFor(() => expect(el("[data-act=photoAlbum]")).toBeInTheDocument());
   fireEvent.click(el("[data-act=photoAlbum]"));
   await waitFor(() => expect(document.querySelector(".modal")).not.toBeInTheDocument());
   fireEvent.change(el("#fileLib"), {
-    target: { files: [new File(["photo"], "photo.jpg", { type: "image/jpeg" })] },
+    target: { files: Array.from({ length: count }, (_, i) => new File(["photo"], `photo-${i}.jpg`, { type: "image/jpeg" })) },
   });
   await waitFor(() => expect(document.querySelector('#coverSlot canvas, img[alt="대표 사진"]')).toBeInTheDocument());
   await waitFor(() => expect(el<HTMLButtonElement>('[data-act=generate]').disabled).toBe(false));
@@ -469,4 +469,40 @@ it("fills the member preparation form using that member's store information", as
   expect(el<HTMLTextAreaElement>('#prepMore #fNote').value).toBe(preparation.description);
   const request=vi.mocked(requestAiJson).mock.calls.find(([call])=>call.data.task==='photoPreparation')![0].data;
   expect(request.prompt).toContain('회원 카페');expect(request.prompt).toContain('테스트동');
+});
+
+
+it("appends representative photos up to five, removes one, and sends the full set to AI", async () => {
+  let imageIndex = 0;
+  // Distinct bytes with deliberately identical perceptual hashes: similar photos remain selectable.
+  vi.mocked(HTMLCanvasElement.prototype.toDataURL).mockImplementation(() => `data:image/jpeg;base64,${btoa(`photo-${++imageIndex}`)}`);
+  vi.mocked(requestAiJson).mockImplementation(async ({ data }) => {
+    const photos = (data.images ?? []).map((_, index) => ({ ...preparation.photos[0]!, index }));
+    return data.task === "photoPreparation" ? prepReply({ ...preparation, photos })
+      : { ...promotion(), json: JSON.stringify({ topic: preparation.topic, photos, drafts }) };
+  });
+  await startGuest();
+  await uploadPhoto(2);
+  await waitFor(() => expect(document.querySelectorAll(".prep-photo-item")).toHaveLength(2));
+  const firstId = el(".prep-photo-item").getAttribute("data-photo-id");
+  await uploadPhoto(4);
+  await waitFor(() => expect(document.querySelectorAll(".prep-photo-item")).toHaveLength(5));
+  expect(el(".prep-photo-item")).toHaveAttribute("data-photo-id", firstId);
+  expect(el("[data-act=openPhotoSrc]")).toBeDisabled();
+  await waitFor(() => expect(vi.mocked(requestAiJson).mock.calls.at(-1)?.[0].data.images).toHaveLength(5));
+  fireEvent.click(document.querySelectorAll(".prep-photo-item [data-act=unuse]")[1]!);
+  await waitFor(() => expect(document.querySelectorAll(".prep-photo-item")).toHaveLength(4));
+  expect(el("[data-act=openPhotoSrc]")).not.toBeDisabled();
+  await uploadPhoto();
+  await waitFor(() => expect(document.querySelectorAll(".prep-photo-item")).toHaveLength(5));
+  expect(el(".prep-photo-item")).toHaveAttribute("data-photo-id", firstId);
+  const stored = JSON.parse(localStorage.getItem(`gk2-free:${localStorage.getItem("mj_free_key")}:state`)!);
+  expect(stored.draftFlow.mats).toHaveLength(5);
+  expect(stored.draftFlow.photoMat).toBe(firstId);
+  fireEvent.click(el("[data-act=openPicker]"));
+  await waitFor(() => expect(document.querySelectorAll(".pick[aria-pressed=false]:disabled")).toHaveLength(1));
+  fireEvent.click(el("[data-act=pickDone]"));
+  fireEvent.click(el("[data-act=generate]"));
+  await expectReview();
+  expect(promotionCalls().at(-1)?.[0].data.images).toHaveLength(5);
 });

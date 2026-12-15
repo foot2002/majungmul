@@ -33,13 +33,13 @@ const input = generateSchema.parse({
 });
 
 describe("photo preparation", () => {
-  it("requires photos, allows three, and bounds the editable suggestions", () => {
+  it("requires photos, allows five, and bounds the editable suggestions", () => {
     expect(generateSchema.safeParse({ ...input, images: [] }).success).toBe(false);
-    expect(generateSchema.safeParse({ ...input, images: [image, image, image] }).success).toBe(
+    expect(generateSchema.safeParse({ ...input, images: Array(5).fill(image) }).success).toBe(
       true,
     );
     expect(
-      generateSchema.safeParse({ ...input, images: [image, image, image, image] }).success,
+      generateSchema.safeParse({ ...input, images: Array(6).fill(image) }).success,
     ).toBe(false);
     expect(photoPreparationSchema.safeParse({ ...result, questions: ["한 질문"] }).success).toBe(
       false,

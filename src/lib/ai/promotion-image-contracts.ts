@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { MAX_PROMOTION_PHOTOS } from "./photo-limits";
 
 export const PROMOTION_IMAGE_ROLES = ["대표 홍보", "디테일 강조", "분위기 소개"] as const;
 export const promotionImagePlanItemSchema = z
   .object({
-    sourceIndex: z.number().int().min(0).max(2),
+    sourceIndex: z.number().int().min(0).max(MAX_PROMOTION_PHOTOS - 1),
     role: z.string().trim().min(1).max(30),
     title: z.string().trim().min(1).max(40),
     direction: z.string().trim().min(1).max(800),
@@ -22,7 +23,7 @@ const referenceImage = z
   .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/);
 export const promotionImagePlanRequestSchema = z
   .object({
-    images: z.array(referenceImage).min(1).max(3),
+    images: z.array(referenceImage).min(1).max(MAX_PROMOTION_PHOTOS),
     topic: z.string().trim().min(1).max(200),
     name: z.string().trim().max(120),
     area: z.string().trim().max(160),

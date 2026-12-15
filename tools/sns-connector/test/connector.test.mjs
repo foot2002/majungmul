@@ -355,3 +355,10 @@ test("HTTP enforces origin, member verification and owner isolation", async (t) 
   assert.equal((await (await call("/naver/status", { token: member.token })).json()).saved, true);
   assert.equal((await (await call("/naver/status", { token: guest.token })).json()).saved, false);
 });
+
+
+test("accepts five selected original photos and rejects a sixth before browser work", () => {
+  const photo = "data:image/jpeg;base64,/9j/";
+  assert.equal(postInput(input({ photos: Array(5).fill(photo) })).photos.length, 5);
+  assert.throws(() => postInput(input({ photos: Array(6).fill(photo) })), /최대 5장/);
+});
