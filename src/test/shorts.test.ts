@@ -159,7 +159,29 @@ describe("shorts APIs without a FAL key", () => {
       async () => new Response("test-private-key", { status: 401 }),
     );
     expect(JSON.stringify(failed)).not.toContain("test-private-key");
-    expect(failed.ok).toBe(false);
+    expect(failed).toEqual({
+      ok: false,
+      error: "이미지를 만들지 못했어요. 잠시 후 다시 시도해 주세요.",
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const quota = await generateShortsImage(
+      input,
+      env,
+      async () =>
+        new Response(JSON.stringify({ error: { code: "credit_balance_exhausted", type: "insufficient_quota", message: "secret billing url" } }), {
+          status: 429,
+        }),
+    );
+    expect(quota).toEqual({
+      ok: false,
+      error: "이미지를 만들지 못했어요. 잠시 후 다시 시도해 주세요.",
+    });
+    expect(JSON.stringify(quota)).not.toContain("credit_balance_exhausted");
+    expect(logged).toHaveBeenCalledWith(
+      "[openai-image]",
+      JSON.stringify({ status: 429, code: "credit_balance_exhausted", type: "insufficient_quota" }),
+    );
+    logged.mockRestore();
   });
   it("collects Realtime audio and closes the connection once response completes", async () => {
     let closed = false;

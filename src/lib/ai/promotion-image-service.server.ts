@@ -16,6 +16,20 @@ import { generateJson, getAiStatus } from "./service.server";
 const acquire = createSceneBudget();
 type Environment = Record<string, string | undefined>;
 const fail = (error: string) => ({ ok: false as const, error });
+const IMAGE_RETRY_MESSAGE = "이미지를 만들지 못했어요. 잠시 후 다시 시도해 주세요.";
+
+function logOpenAiImageFailure(status: number, body: string) {
+  let code = "";
+  let type = "";
+  try {
+    const parsed = JSON.parse(body) as { error?: { code?: unknown; type?: unknown } };
+    code = typeof parsed.error?.code === "string" ? parsed.error.code : "";
+    type = typeof parsed.error?.type === "string" ? parsed.error.type : "";
+  } catch {
+    code = "";
+  }
+  console.error("[openai-image]", JSON.stringify({ status, code, type }));
+}
 const promotionDrafts = new Set<string>();
 
 export function resetPromotionDraftClaims() {
@@ -94,14 +108,10 @@ export async function generatePromotionImage(
         output_compression: 85,
       }),
     });
-    if (!response.ok)
-      return fail(
-        response.status === 401 || response.status === 403
-          ? "OpenAI 이미지 모델의 API 키와 사용 권한을 확인해 주세요."
-          : response.status === 429 || response.status === 402
-            ? "AI 이미지 사용 한도에 도달했어요. 잠시 후 다시 시도해 주세요."
-            : "이 사진의 홍보이미지를 만들지 못했어요. 다시 시도할 사진을 확인해 주세요.",
-      );
+    if (!response.ok) {
+      logOpenAiImageFailure(response.status, await response.text());
+      return fail(IMAGE_RETRY_MESSAGE);
+    }
     const result = z
       .object({
         data: z

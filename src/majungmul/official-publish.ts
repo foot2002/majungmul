@@ -680,7 +680,7 @@ export class OfficialPanel {
         <label class="stack small">게시할 ${p === "facebook" ? "페이스북 페이지" : p === "youtube" ? "유튜브 채널" : "계정"}<select class="inp" name="official-account" ${disabled}><option value="">선택해 주세요</option>${info.accounts.map((item) => `<option value="${esc(item.id)}" ${item.id === info.selectedAccountId ? "selected" : ""}>${esc(item.name)}</option>`).join("")}</select></label>`
           : `<button type="button" class="btn primary" data-official="connect" ${this.previewOnly() ? "" : !info?.configured || locked ? "disabled" : ""}>${LABELS[p]} 공식 계정 연결</button>`
       }
-      ${this.context.account === "guest" ? '<p class="xs muted">무료 사용 연결은 이 브라우저에서 2시간 동안 유효해요.</p>' : ""}
+      ${this.context.account === "guest" && !this.context.example ? '<p class="xs muted">무료 사용 연결은 이 브라우저에서 2시간 동안 유효해요.</p>' : ""}
       ${
         !management
           ? `${

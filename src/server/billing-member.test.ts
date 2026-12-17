@@ -69,7 +69,7 @@ describe("logged-in billing and points", () => {
     await expect(billing.json()).resolves.toMatchObject({
       ok: true,
       plan: null,
-      usage: { postsLimit: 5, postsPeriod: "year", shortsLimit: 2, shortsRemaining: 2 },
+      usage: { postsLimit: 5, postsPeriod: "total", shortsLimit: 2, shortsRemaining: 2 },
     });
     expect(sql.some((text) => text.includes("insert into member_service_grants"))).toBe(true);
     expect(sql.some((text) => /alter table/i.test(text))).toBe(false);

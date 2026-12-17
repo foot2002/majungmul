@@ -6,6 +6,7 @@ import {
   requestShortsSpeech,
   requestShortsVideo,
   checkShortsVideo,
+  chargeFinishedShorts,
 } from "../lib/ai/shorts-functions";
 import {
   shortsScriptPrompt,
@@ -78,7 +79,7 @@ async function refreshShortsPoints(render: () => void) {
   }
 }
 
-const MODE_LABELS = { narration: "내레이션 숏츠", video: "영상 숏츠" };
+const MODE_LABELS = { narration: "내레이션 쇼츠", video: "영상 쇼츠" };
 let mode: ShortsMode = "narration";
 let brief: MediaBrief | null = null,
   key = "",
@@ -283,7 +284,8 @@ export function shortsStudioHtml(next: MediaBrief) {
   if (!next.photos.length) return "";
   const busy = !!job,
     selected = status?.providers.find((p) => p.id === provider);
-  const generateLabel = busy ? "숏츠 생성 중…" : error ? "이어서 숏츠 생성" : result ? "선택한 설정으로 다시 생성" : `15초 ${MODE_LABELS[mode]} 생성`;
+  const incomplete = error === "쇼츠를 다 만들지 못했어요";
+  const generateLabel = busy ? "쇼츠 생성 중…" : incomplete ? "이어서 만들기" : error ? "이어서 쇼츠 생성" : result ? "선택한 설정으로 다시 생성" : `15초 ${MODE_LABELS[mode]} 생성`;
   const demo = exampleShop();
   const pointCost = shortsPoints?.cost ?? SHORTS_POINT_COST;
   const pointsShort = pointsApply() && (!shortsPoints || shortsPoints.balance < pointCost);
@@ -310,7 +312,7 @@ export function shortsStudioHtml(next: MediaBrief) {
     <div class="mk-card">
       <div class="mk-head"><span class="num">1</span><h2 id="shortsTitle">어떤 쇼츠를 만들까요?</h2><small>하나만 선택</small></div>
       <div class="mk-body">
-        <div class="short-type-tabs" role="group" aria-label="숏츠 제작 방식">
+        <div class="short-type-tabs" role="group" aria-label="쇼츠 제작 방식">
           <button class="short-type${mode === "narration" ? " on" : ""}" data-act="shortsMode" data-v="narration" aria-pressed="${mode === "narration"}" aria-label="15초 ${MODE_LABELS.narration}" ${busy ? "disabled" : ""}><b>내레이션 쇼츠</b><span>사진 + AI 내레이션 + 자막</span></button>
           <button class="short-type${mode === "video" ? " on" : ""}" data-act="shortsMode" data-v="video" aria-pressed="${mode === "video"}" aria-label="15초 ${MODE_LABELS.video}" ${busy ? "disabled" : ""}><b>영상 쇼츠</b><span>사진을 움직이는 영상 + 음성 + 자막</span></button>
         </div>
@@ -342,7 +344,7 @@ export function shortsStudioHtml(next: MediaBrief) {
           <span class="points-op">=</span>
           <div><span>생성 후 남은 쇼츠</span><b>차감 없음</b></div>
         </div>`}
-        ${demo ? '<p class="xs muted">예시 가게는 준비된 샘플만 보여요.</p>' : `<p class="xs muted">완성 영상에는 AI로 만든 영상·목소리라는 표시가 들어가요.</p>`}
+        ${demo ? "" : `<p class="xs muted">완성 영상에는 AI로 만든 영상·목소리라는 표시가 들어가요.</p>`}
         ${demo ? "" : configLoading ? '<p class="xs" role="status">AI 연결을 확인하고 있어요.</p>' : configError ? `<p class="small" role="alert">${esc(configError)}</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>` : mode === "narration" && (!config?.speech || !config?.image) ? '<p class="small">OpenAI 이미지·음성 연결이 필요해요. Claude만 연결된 경우 원본 사진·음성 없이 만들기를 선택할 수 있어요.</p>' : ""}
         ${demo ? "" : mode === "video" && config && (!config.video || !config.speech || !selected?.configured) ? '<p class="small" role="alert">영상과 한국어 음성을 만들 연결이 필요해요. 연결 설정을 확인해 주세요.</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>' : ""}
         ${result && !busy && !error ? `<!-- 다시 생성 버튼 숨김: ${generateButton} -->` : generateButton}
@@ -352,21 +354,21 @@ export function shortsStudioHtml(next: MediaBrief) {
         ${error ? `<p class="small" role="alert">${esc(error)}</p>${error === EXAMPLE_SHORTS_NOTICE ? '<button class="btn dark" type="button" data-act="nav" data-v="signup">회원가입</button>' : ""}` : ""}
       </div>
     </div>
-    ${script ? `<div class="mk-card">
+    ${script && !incomplete ? `<div class="mk-card">
       <div class="mk-head"><span class="num">5</span><h2>생성된 쇼츠 확인</h2><small>확인 후 다음 단계</small></div>
       <div class="mk-body">
         <div class="guide">쇼츠가 준비됐어요. 미리 확인한 뒤 그대로 사용하거나 다시 만들 수 있어요.</div>
         <div class="shorts-preview-column">
-          ${result ? `<video class="shorts-output" controls playsinline src="${result.url}" aria-label="완성된 15초 ${MODE_LABELS[mode]}"></video>` : '<canvas id="shortsPreview" width="720" height="1280" aria-label="내레이션 숏츠 미리보기"></canvas>'}
-          ${result ? `<a class="btn primary" href="${result.url}" download="${esc(next.name.trim() || "홍보")}-${mode === "video" ? "영상숏츠" : "내레이션숏츠"}-15초.${result.extension}">${result.extension.toUpperCase()} 다운로드 ↓</a>
+          ${result ? `<video class="shorts-output" controls playsinline src="${result.url}" aria-label="완성된 15초 ${MODE_LABELS[mode]}"></video>` : '<canvas id="shortsPreview" width="720" height="1280" aria-label="내레이션 쇼츠 미리보기"></canvas>'}
+          ${result ? `<a class="btn primary" href="${result.url}" download="${esc(next.name.trim() || "홍보")}-${mode === "video" ? "영상쇼츠" : "내레이션쇼츠"}-15초.${result.extension}">${result.extension.toUpperCase()} 다운로드 ↓</a>
           ${result.storage === "saved" ? '<p class="small" role="status">내 자료함에 저장했어요. 다시 로그인해도 볼 수 있어요.</p>' : result.storage === "saving" ? '<p class="small" role="status">내 자료함에 영상을 저장하고 있어요. 완료될 때까지 화면을 열어두세요.</p>' : result.storage === "error" ? `<p class="small" role="alert">${esc(result.storageError || "영상을 보관하지 못했어요.")} 영상은 생성되었으니 다운로드로도 보관할 수 있어요.</p><button class="btn" data-act="shortsSave">자료함 저장 다시 시도</button>` : '<p class="xs muted">내용을 확인하고 새로고침 전에 파일을 저장해 주세요.</p>'}` : ""}
-          <p class="xs muted">720 × 1280 · 장면별 확대·이동 · 문장별 자막${narrated ? " · AI 내레이션" : ""}<br>${mode === "video" ? `AI 생성 영상 원본 ${config?.videoResolution || "480p"} · 움직이는 세 장면을 합성합니다.` : "편집한 이미지 중심의 숏츠입니다."}</p>
+          <p class="xs muted">720 × 1280 · 장면별 확대·이동 · 문장별 자막${narrated ? " · AI 내레이션" : ""}<br>${mode === "video" ? `AI 생성 영상 원본 ${config?.videoResolution || "480p"} · 움직이는 세 장면을 합성합니다.` : "편집한 이미지 중심의 쇼츠입니다."}</p>
         </div>
         ${!busy && settingsOpen ? `<details class="shorts-editor media-advanced" ${editorOpen ? "open" : ""}><summary>대본·장면 확인 및 수정 (선택)</summary><div class="stack">
           <div class="shorts-title-fields"><label class="stack"><span class="lbl">고정 제목</span><input class="inp" data-shorts-title="title" maxlength="18" value="${esc(script.title)}" ${busy ? "disabled" : ""}></label><label class="stack"><span class="lbl">강조 문구</span><input class="inp" data-shorts-title="accent" maxlength="18" value="${esc(script.accent)}" ${busy ? "disabled" : ""}></label></div>
           <p class="xs muted">대본과 가격·시간을 확인해 주세요. 문장은 장면마다 36자 이하로 적어주세요. 장면 길이는 실제 음성에 맞춰 배분해 총 15초가 됩니다.</p>
           <ol class="shorts-scene-list">${script.scenes.map((s, i) => `<li><button class="shorts-thumb" data-act="shortsPreview" data-v="${i}" aria-label="${i + 1}번 장면 미리보기"><img src="${esc(assets[i]?.image || original(i).src)}" alt="${i + 1}번 장면"><span>${i + 1} / ${SHORTS_SCENES}</span></button><div class="stack"><label class="stack"><span class="xs muted">기준 사진</span><select class="inp small" data-shorts-photo="${i}" ${busy ? "disabled" : ""}>${next.photos.map((p, n) => `<option value="${n}" ${s.photoIndex === n ? "selected" : ""}>${n + 1}. ${esc(p.caption.slice(0, 50) || "등록한 사진")}</option>`).join("")}</select></label><label class="stack"><span class="lbl">${i + 1}. 내레이션·자막</span><textarea class="inp" rows="2" maxlength="36" data-shorts-line="${i}" ${busy ? "disabled" : ""}>${esc(s.narration)}</textarea></label>${mode === "video" || (useAiImages && AI_SLOTS.includes(i)) ? `<label class="stack"><span class="xs muted">${mode === "video" ? "영상 움직임" : "AI 이미지 연출"}</span><textarea class="inp small" rows="2" maxlength="260" data-shorts-visual="${i}" ${busy ? "disabled" : ""}>${esc(s.visual)}</textarea></label>` : '<span class="xs muted">등록한 원본 사진 사용</span>'}<span class="xs muted">${mode === "video" ? (assets[i]?.video ? "영상 준비됨" : assets[i]?.videoTicket ? "영상 접수됨" : "영상 대기") : assets[i]?.image ? "이미지 준비됨" : "이미지 대기"}${narrated ? (assets[i]?.audio ? " · 음성 준비됨" : " · 음성 대기") : " · 음성 없이"}</span>${mode === "video" && assets[i]?.videoFailed ? `<button class="btn sm" data-act="shortsRetryVideo" data-v="${i}">영상 새로 요청</button>` : ""}${assets[i]?.video ? `<video controls playsinline preload="metadata" src="${esc(assets[i]!.video!)}" aria-label="${i + 1}번 AI 장면"></video>` : ""}${assets[i]?.audio && narrated ? `<audio controls preload="metadata" src="${assets[i]!.audio}" aria-label="${i + 1}번 AI 내레이션 듣기"></audio>` : ""}</div></li>`).join("")}</ol>
-          <p class="xs muted">수정한 뒤 위의 숏츠 생성 버튼을 누르면 변경한 부분을 반영해 완성해요.</p>
+          <p class="xs muted">수정한 뒤 위의 쇼츠 생성 버튼을 누르면 변경한 부분을 반영해 완성해요.</p>
         </div></details>` : ""}
       </div>
     </div>` : ""}
@@ -383,7 +385,7 @@ async function refreshConfig(render: () => void) {
     if (!config.image) useAiImages = false;
     if (!config.speech && mode === "narration") narrated = false;
   } catch {
-    configError = "숏츠 AI 연결을 확인하지 못했어요. 다시 확인해 주세요.";
+    configError = "쇼츠 AI 연결을 확인하지 못했어요. 다시 확인해 주세요.";
   } finally {
     configLoading = false;
     render();
@@ -644,7 +646,7 @@ export async function handleShortsAction(
       throw new Error("남은 쇼츠가 없어요.");
     // Preserve browser audio permission from this click across all AI requests.
     const preparingAudio = prepareShortsAudio();
-    update("숏츠 생성을 시작하고 있어요…");
+    update("쇼츠 생성을 시작하고 있어요…");
     audio = await preparingAudio;
     if (!current()) return true;
     clearResult();
@@ -689,7 +691,7 @@ export async function handleShortsAction(
             signal: controller.signal,
           });
           if (!current()) return true;
-          if (!response.ok) throw new Error(`${i + 1}번 이미지: ${response.error}`);
+          if (!response.ok) throw new Error("쇼츠를 다 만들지 못했어요");
           image = response.value.image;
           ai = true;
         }
@@ -784,6 +786,11 @@ export async function handleShortsAction(
       },
     });
     if (!current()) return true;
+    if (pointsApply()) {
+      const charged = await chargeFinishedShorts();
+      if (!current()) return true;
+      if (!charged.ok) throw new Error(charged.error || "남은 쇼츠가 없어요.");
+    }
     result = {
       url: URL.createObjectURL(recording.blob),
       extension: recording.extension,
@@ -799,7 +806,7 @@ export async function handleShortsAction(
       sourceIds: currentBrief.photos.map((photo) => photo.id),
       storage: "local",
     };
-    toast("15초 홍보 숏츠가 완성됐어요.");
+    toast("15초 홍보 쇼츠가 완성됐어요.");
     if (generationAccount) void saveShortsResult(result, render);
   } catch (e) {
     if (token === version)
@@ -807,7 +814,7 @@ export async function handleShortsAction(
         ? "취소했어요. 준비된 자료는 그대로 두었어요."
         : e instanceof Error
           ? e.message
-          : "숏츠를 만들지 못했어요. 다시 시도해 주세요.";
+          : "쇼츠를 만들지 못했어요. 다시 시도해 주세요.";
   } finally {
     controller.signal.removeEventListener("abort", closeAudio);
     closeAudio();

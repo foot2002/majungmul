@@ -80,6 +80,13 @@ export function serializePromotionImages(state?: PromotionImages) {
 }
 
 const EXAMPLE_PROMO_IMAGE = "/media/demo/yuja-latte.png";
+const IMAGE_RETRY_MESSAGE = "이미지를 만들지 못했어요. 잠시 후 다시 시도해 주세요.";
+
+function customerImageError(message?: string) {
+  if (!message) return "";
+  if (/한도|잔액|OpenAI|quota/i.test(message)) return IMAGE_RETRY_MESSAGE;
+  return message;
+}
 
 /** Original step-1 photos stay attached unless a finished AI image is chosen. */
 export function promotionPublishMedia(
@@ -113,6 +120,12 @@ export function promotionImagesHtml(ctx: PromotionImageContext) {
     state?.plan?.images[card.slot]?.role || PROMOTION_IMAGE_ROLES[card.slot] || "홍보이미지";
   const hasPhoto = brief.photos.length > 0;
   const failed = !busy && (message || interrupted || state?.phase === "error");
+  const legacyFailed =
+    !!state &&
+    state.mode === "ai" &&
+    !cards.some((card) => card.src) &&
+    (state.phase === "error" || interrupted || !!state.error);
+  const visibleError = customerImageError(message);
   const status = ctx.example
     ? "예시 가게는 준비된 샘플만 보여요."
     : !hasPhoto
@@ -126,13 +139,13 @@ export function promotionImagesHtml(ctx: PromotionImageContext) {
             : cards.length && state?.mode === "ai"
               ? "AI 홍보이미지 1장을 첨부로 골랐어요."
               : "버튼을 누르면 사진을 바탕으로 SNS용 홍보이미지 1장을 만들어요.";
-  const makeLabel = failed ? "다시 시도" : "AI 홍보이미지 만들기";
+  const makeLabel = failed && !legacyFailed ? "다시 시도" : "AI 홍보이미지 만들기";
   return `<section class="promo-images stack" aria-labelledby="promoImagesTitle">
     <div><span class="media-eyebrow">SNS용 1장</span><h3 id="promoImagesTitle">AI 홍보이미지</h3><p class="small muted">버튼을 누르면 사진을 바탕으로 SNS용 홍보이미지 1장을 만들어요.</p></div>
     <div class="banner info small" role="status" data-promo-phase="${rt.busy ? state?.phase || "generating" : state?.phase || "waiting"}">${esc(status)}</div>
     <p class="xs muted">4:5 · 1080 × 1350. 만들기 전에는 1단계에서 고른 원본 사진이 첨부돼요.</p>
-    ${message ? `<p class="banner warn small" role="alert">${esc(message)}</p>` : ""}
-    ${!busy && state?.mode !== "ai" ? `<button type="button" class="btn primary" data-act="promoGenerate" ${hasPhoto ? "" : "disabled"}>${makeLabel}</button>` : ""}
+    ${visibleError ? `<p class="banner warn small" role="alert">${esc(visibleError)}</p>` : ""}
+    ${!busy && (state?.mode !== "ai" || failed || legacyFailed) ? `<button type="button" class="btn primary" data-act="promoGenerate" ${hasPhoto ? "" : "disabled"}>${makeLabel}</button>` : ""}
     ${!busy && state?.mode === "ai" && state.phase === "ready" ? `<button type="button" class="btn" data-act="promoMode" data-v="original">원본 사진으로 되돌리기</button>` : ""}
     ${cards.some((c) => !c.src && c.mediaId) && !rt.loading ? '<button class="btn sm" data-act="promoReload">이미지 다시 불러오기</button>' : ""}
     ${cards.length || message || ctx.auto === false ? `<details><summary class="small">첨부 이미지 변경</summary><div class="row" role="group" aria-label="SNS에 사용할 이미지"><button class="btn sm ${ai ? "primary" : ""}" data-act="promoMode" data-v="ai" aria-pressed="${ai}" ${disabled}>AI 홍보이미지</button><button class="btn sm ${!ai ? "primary" : ""}" data-act="promoMode" data-v="original" aria-pressed="${!ai}" ${disabled}>선택 사진 원본</button></div></details>` : ""}
@@ -396,7 +409,7 @@ export async function handlePromotionImageAction(
       if (current()) {
         state.mode = "original";
         state.phase = "error";
-        state.error = (e as Error).message || "홍보이미지를 만들지 못했어요. 고른 원본 사진은 그대로 첨부해요.";
+        state.error = customerImageError((e as Error).message) || IMAGE_RETRY_MESSAGE;
       }
     } finally {
       rt.busy = false;

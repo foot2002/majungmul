@@ -177,7 +177,7 @@ async function resumeAudio(audio: AudioContext) {
       audio.resume(),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
-          () => reject(new Error("음성을 시작하지 못했어요. 숏츠 생성 버튼을 다시 눌러주세요.")),
+          () => reject(new Error("음성을 시작하지 못했어요. 쇼츠 생성 버튼을 다시 눌러주세요.")),
           5000,
         );
       }),

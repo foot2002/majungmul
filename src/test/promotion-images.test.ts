@@ -183,6 +183,21 @@ it("makes one promotional image from the button and can revert to the original p
   expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([brief.photos[0]!.src]);
   expect(document.querySelector("[data-act=promoGenerate]")?.textContent).toContain("AI 홍보이미지 만들기");
 });
+it("shows a create button for an old failed automatic image", () => {
+  const { ctx, flow, render } = setup();
+  flow.promotionImages = {
+    key: promotionImageKey(ctx.brief),
+    count: 1,
+    mode: "ai",
+    phase: "error",
+    error: "AI 이미지 사용 한도에 도달했어요. 잠시 후 다시 시도해 주세요.",
+    cards: [],
+  };
+  render();
+  expect(document.querySelector("[data-act=promoGenerate]")?.textContent).toContain("AI 홍보이미지 만들기");
+  expect(document.body.textContent).toContain("이미지를 만들지 못했어요. 잠시 후 다시 시도해 주세요.");
+  expect(document.body.textContent).not.toContain("사용 한도");
+});
 it("keeps the original photo when creation fails and allows one retry", async () => {
   const { act, ctx, flow } = setup();
   vi.mocked(requestPromotionImage).mockResolvedValueOnce({ ok: false, error: "일시 오류" });

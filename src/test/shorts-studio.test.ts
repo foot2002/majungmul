@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   saveFile: vi.fn(),
   config: vi.fn(),
   shortsConfig: vi.fn(),
+  charge: vi.fn(),
 }));
 vi.mock("../lib/member-media-client", () => ({
   mediaAccount: mocks.member,
@@ -41,6 +42,7 @@ vi.mock("../lib/ai/shorts-functions", () => ({
   requestShortsSpeech: mocks.speech,
   requestShortsVideo: mocks.video,
   checkShortsVideo: mocks.poll,
+  chargeFinishedShorts: mocks.charge,
 }));
 vi.mock("../majungmul/media", () => ({
   loadMediaImage: async () => ({ width: 720, height: 720 }),
@@ -89,6 +91,7 @@ beforeEach(() => {
     videoResolution: "480p",
   });
   mocks.member.mockReset().mockReturnValue(null);
+  mocks.charge.mockReset().mockResolvedValue({ ok: true });
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     if (String(input).includes("/api/points")) {
       return new Response(JSON.stringify({ ok: true, points: { balance: 1000, cost: 100, after: 900 } }), {
@@ -187,15 +190,15 @@ describe("one-click shorts generation", () => {
       true,
     );
     expect(document.querySelector("a[download]")?.getAttribute("download")).toBe(
-      "온기카페-영상숏츠-15초.mp4",
+      "온기카페-영상쇼츠-15초.mp4",
     );
     await act("shortsMode", "narration");
     expect(document.querySelector("a[download]")?.getAttribute("download")).toBe(
-      "온기카페-내레이션숏츠-15초.mp4",
+      "온기카페-내레이션쇼츠-15초.mp4",
     );
     await act("shortsMode", "video");
     expect(document.querySelector("a[download]")?.getAttribute("download")).toBe(
-      "온기카페-영상숏츠-15초.mp4",
+      "온기카페-영상쇼츠-15초.mp4",
     );
     expect(mocks.record).toHaveBeenCalledTimes(2);
   });
@@ -300,7 +303,7 @@ describe("one-click shorts generation", () => {
     expect(mocks.record).toHaveBeenCalledOnce();
     expect(mocks.record.mock.calls[0]![0].name).toBe("");
     expect(document.querySelector("a[download]")?.getAttribute("download")).toBe(
-      "홍보-내레이션숏츠-15초.mp4",
+      "홍보-내레이션쇼츠-15초.mp4",
     );
   });
   it("unlocks audio on the initial click and completes script, images, speech and video in one action", async () => {
@@ -323,7 +326,7 @@ describe("one-click shorts generation", () => {
     expect(mocks.record.mock.calls[0]![1].audioContext.close).toBe(mocks.closeAudio);
     expect(mocks.closeAudio).toHaveBeenCalledOnce();
     expect(document.querySelector("a[download]")?.getAttribute("download")).toBe(
-      "온기카페-내레이션숏츠-15초.mp4",
+      "온기카페-내레이션쇼츠-15초.mp4",
     );
     expect(document.querySelector<HTMLDetailsElement>(".shorts-editor")?.open).toBe(false);
   });
@@ -341,12 +344,27 @@ describe("one-click shorts generation", () => {
     expect(mocks.record).not.toHaveBeenCalled();
     expect(document.querySelector('[role="alert"]')?.textContent).toContain("2번 음성");
     expect(document.querySelector('[data-act="shortsGenerate"]')?.textContent).toBe(
-      "이어서 숏츠 생성",
+      "이어서 쇼츠 생성",
     );
     await act("shortsGenerate");
     expect(mocks.script).toHaveBeenCalledOnce();
     expect(mocks.speech).toHaveBeenCalledTimes(4);
     expect(mocks.record).toHaveBeenCalledOnce();
+  });
+  it("hides the ready preview when a scene image fails and offers continue", async () => {
+    const { act } = await setup();
+    mocks.image.mockResolvedValueOnce({
+      ok: false,
+      error: "OpenAI 잔액·사용 한도를 확인하고 다시 시도해 주세요.",
+    });
+    await act("shortsGenerate");
+    expect(document.body.textContent).toContain("쇼츠를 다 만들지 못했어요");
+    expect(document.body.textContent).not.toContain("쇼츠가 준비됐어요");
+    expect(document.body.textContent).not.toContain("잔액");
+    expect(document.querySelector("canvas, video.shorts-output")).toBeNull();
+    expect(document.querySelector('[data-act="shortsGenerate"]')?.textContent).toBe("이어서 만들기");
+    expect(mocks.record).not.toHaveBeenCalled();
+    expect(mocks.charge).not.toHaveBeenCalled();
   });
   it("ignores duplicate generation clicks and does not restore late results after navigation", async () => {
     const { act, studio } = await setup();
@@ -465,7 +483,7 @@ it("does not call server AI when example mode generates a short", async () => {
   };
   render();
   expect(document.querySelector<HTMLButtonElement>('[data-act="shortsGenerate"]')?.disabled).toBe(false);
-  expect(document.body.textContent).toContain("예시 가게는 준비된 샘플만 보여요.");
+  expect(document.body.textContent?.split("예시 가게는 준비된 샘플만 보여요.").length).toBe(2);
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   await studio.handleShortsAction("shortsGenerate", "", render, vi.fn());
   expect(mocks.config).not.toHaveBeenCalled();
