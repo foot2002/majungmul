@@ -50,6 +50,15 @@ export type OfficialState = {
   jobs: Record<string, StoredJob>;
 };
 
+const DIRECTORY_SYNC_CODES = new Set(["EPERM", "EINVAL", "ENOTSUP", "EISDIR"]);
+
+/** Windows cannot fsync a directory. Linux still treats that failure as a failed write. */
+export function ignoreDirectorySyncError(error: unknown, platform = process.platform) {
+  if (platform !== "win32") return false;
+  const code = (error as NodeJS.ErrnoException).code;
+  return typeof code === "string" && DIRECTORY_SYNC_CODES.has(code);
+}
+
 const mutexes = new Map<string, Promise<unknown>>();
 const empty = (): OfficialState => ({ version: 1, owners: {}, states: {}, jobs: {} });
 
@@ -136,6 +145,8 @@ export class OfficialStore {
       const directory = await open(this.root, "r");
       try {
         await directory.sync();
+      } catch (error) {
+        if (!ignoreDirectorySyncError(error)) throw error;
       } finally {
         await directory.close();
       }

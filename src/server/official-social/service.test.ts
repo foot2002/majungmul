@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createOfficialSocialService } from "./service";
 import { officialConfig } from "./config";
-import { OfficialStore } from "./store";
+import { OfficialStore, ignoreDirectorySyncError } from "./store";
 import { SocialError, type Tokens } from "./shared";
 
 const origin = "https://app.example";
@@ -324,6 +324,12 @@ describe("durable owner-scoped official publication", () => {
 });
 
 describe("configuration and journal safety", () => {
+  it("ignores a directory fsync refusal only on Windows", () => {
+    const refused = Object.assign(new Error("fsync"), { code: "EPERM" });
+    expect(ignoreDirectorySyncError(refused, "win32")).toBe(true);
+    expect(ignoreDirectorySyncError(refused, "linux")).toBe(false);
+    expect(ignoreDirectorySyncError(Object.assign(new Error("io"), { code: "EIO" }), "win32")).toBe(false);
+  });
   it("uses the configured exact callback URI and rejects insecure public origins", () => {
     const config = officialConfig({
       SNS_OAUTH_ORIGIN: origin,
