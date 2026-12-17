@@ -19,102 +19,8 @@ export type PointGrantView = {
   periodStart: string;
 };
 
-let schemaReady: Promise<void> | null = null;
-
-export function clearPointSchemaCache() {
-  schemaReady = null;
-}
-
-async function hasColumn(db: Sql, table: string, column: string) {
-  const rows = await db`
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = ${table} and column_name = ${column}
-  `;
-  return rows.length > 0;
-}
-
-async function hasTable(db: Sql, table: string) {
-  const rows = await db`
-    select 1 from information_schema.tables
-    where table_schema = 'public' and table_name = ${table}
-  `;
-  return rows.length > 0;
-}
-
-export function ensurePointSchema(db: Sql) {
-  if (!schemaReady) {
-    schemaReady = (async () => {
-      // The application role can read and write rows, but it does not own the tables.
-      // Skip DDL when deploy/rds/billing.sql is already applied.
-      const ready = (
-        await Promise.all([
-          hasColumn(db, "services", "point_amount"),
-          hasColumn(db, "services", "code"),
-          hasColumn(db, "services", "point_period"),
-          hasColumn(db, "member_service_grants", "point_amount"),
-          hasColumn(db, "member_service_grants", "point_period"),
-          hasTable(db, "member_point_cycles"),
-          hasTable(db, "member_point_topups"),
-        ])
-      ).every(Boolean);
-      if (ready) return;
-      const serviceColumn = await hasColumn(db, "services", "point_amount");
-      const grantColumn = await hasColumn(db, "member_service_grants", "point_amount");
-      if (!serviceColumn) await db`alter table services add column if not exists point_amount integer not null default 0`;
-      if (!grantColumn) await db`alter table member_service_grants add column if not exists point_amount integer not null default 0`;
-      if (!serviceColumn) {
-        await db`
-          update services
-          set point_amount = create_limit * ${SHORTS_POINT_COST}
-          where point_amount = 0 and create_limit > 0
-        `;
-      }
-      if (!grantColumn) {
-        await db`
-          update member_service_grants
-          set point_amount = create_limit * ${SHORTS_POINT_COST}
-          where point_amount = 0 and create_limit > 0
-        `;
-      }
-      if (!(await hasTable(db, "member_point_cycles"))) {
-        await db`
-          create table if not exists member_point_cycles (
-            id uuid primary key default gen_random_uuid(),
-            user_id uuid not null references users(id) on delete cascade,
-            service_grant_id uuid not null references member_service_grants(id) on delete cascade,
-            period_start timestamptz not null,
-            charged integer not null default 0 check (charged >= 0),
-            spent integer not null default 0 check (spent >= 0),
-            updated_at timestamptz not null default now(),
-            unique (service_grant_id, period_start)
-          )
-        `;
-        await db`create index if not exists member_point_cycles_user_idx on member_point_cycles (user_id)`;
-      }
-      if (!(await hasColumn(db, "services", "code"))) await db`alter table services add column if not exists code text`;
-      if (!(await hasColumn(db, "services", "point_period"))) await db`alter table services add column if not exists point_period text`;
-      if (!(await hasColumn(db, "member_service_grants", "point_period"))) {
-        await db`alter table member_service_grants add column if not exists point_period text`;
-      }
-      if (!(await hasTable(db, "member_point_topups"))) {
-        await db`
-          create table if not exists member_point_topups (
-            id uuid primary key default gen_random_uuid(),
-            user_id uuid not null references users(id) on delete cascade,
-            payment_id uuid not null unique references payments(id) on delete cascade,
-            points integer not null check (points > 0),
-            remaining integer not null check (remaining >= 0),
-            created_at timestamptz not null default now()
-          )
-        `;
-      }
-    })().catch((error) => {
-      schemaReady = null;
-      throw error;
-    });
-  }
-  return schemaReady;
-}
+// Schema is provisioned separately via deploy/rds/schema.sql and billing.sql.
+// Runtime point operations must work with the application's data-only DB role.
 
 function asPeriod(value: unknown): Period {
   return value === "week" || value === "month" || value === "year" ? value : "day";
@@ -175,7 +81,6 @@ async function openCycle(
 }
 
 export async function readPointBalance(db: Sql, userId: string, now = new Date()) {
-  await ensurePointSchema(db);
   const grants = await db`
     select g.id, g.status, g.period, g.point_period, g.point_amount, s.name, s.code
     from member_service_grants g
@@ -222,8 +127,9 @@ export async function readPointBalance(db: Sql, userId: string, now = new Date()
   }
   const topupRemaining = topups.reduce((sum, item) => sum + item.remaining, 0);
   const balance =
-    views.filter((item) => item.status === "active").reduce((sum, item) => sum + item.remaining, 0) +
-    topupRemaining;
+    views
+      .filter((item) => item.status === "active")
+      .reduce((sum, item) => sum + item.remaining, 0) + topupRemaining;
   return {
     balance,
     cost: SHORTS_POINT_COST,
@@ -234,8 +140,12 @@ export async function readPointBalance(db: Sql, userId: string, now = new Date()
   };
 }
 
-export async function spendPoints(db: Sql, userId: string, cost = SHORTS_POINT_COST, now = new Date()) {
-  await ensurePointSchema(db);
+export async function spendPoints(
+  db: Sql,
+  userId: string,
+  cost = SHORTS_POINT_COST,
+  now = new Date(),
+) {
   const run = async (tx: Sql) => {
     const current = await readPointBalance(tx, userId, now);
     if (current.balance < cost) {
@@ -248,7 +158,11 @@ export async function spendPoints(db: Sql, userId: string, cost = SHORTS_POINT_C
     const plan = planPointSpend(
       current.grants
         .filter((grant) => grant.status === "active" && grant.remaining > 0)
-        .map((grant) => ({ id: grant.id, remaining: grant.remaining, periodStart: grant.periodStart })),
+        .map((grant) => ({
+          id: grant.id,
+          remaining: grant.remaining,
+          periodStart: grant.periodStart,
+        })),
       (current.topups || []).map((topup) => ({
         id: topup.id,
         remaining: topup.remaining,
@@ -289,13 +203,19 @@ export async function spendPoints(db: Sql, userId: string, cost = SHORTS_POINT_C
     return { ok: true as const, points: await readPointBalance(tx, userId, now) };
   };
   if ("begin" in db && typeof db.begin === "function") {
-    return db.begin((tx) => run(tx));
+    // Use a shared begin signature for pooled and transactional connections.
+    const transaction: Pick<TransactionSql, "begin"> = db;
+    return transaction.begin(run);
   }
   return run(db);
 }
 
-export async function refundPoints(db: Sql, userId: string, cost = SHORTS_POINT_COST, now = new Date()) {
-  await ensurePointSchema(db);
+export async function refundPoints(
+  db: Sql,
+  userId: string,
+  cost = SHORTS_POINT_COST,
+  now = new Date(),
+) {
   const current = await readPointBalance(db, userId, now);
   let left = cost;
   for (const grant of current.grants) {
@@ -323,7 +243,6 @@ export async function topUpPoints(
   if (!Number.isInteger(amount) || amount < 1 || amount > 1000000) {
     return { error: "추가 충전 포인트는 1부터 1000000까지예요" };
   }
-  await ensurePointSchema(db);
   const rows = await db`
     select id, status, period, point_amount
     from member_service_grants
@@ -332,7 +251,8 @@ export async function topUpPoints(
   `;
   const grant = rows[0];
   if (!grant) return { error: "서비스 권한을 찾지 못했어요" };
-  if (String(grant["status"]) !== "active") return { error: "사용 중인 서비스에만 충전할 수 있어요" };
+  if (String(grant["status"]) !== "active")
+    return { error: "사용 중인 서비스에만 충전할 수 있어요" };
   const period = asPeriod(grant["period"]);
   await openCycle(db, userId, grantId, period, Number(grant["point_amount"] || 0), now);
   const start = periodStart(period, now);

@@ -17,7 +17,6 @@ vi.mock("./db", () => ({ getDb: () => state.db, hasDatabaseUrl: () => true }));
 vi.mock("@/server/db", () => ({ getDb: () => state.db, hasDatabaseUrl: () => true }));
 
 import { billingMe } from "./billing-http";
-import { clearPointSchemaCache } from "./points";
 import { handlePointsGet } from "@/routes/api/points";
 
 function memberDb() {
@@ -53,7 +52,6 @@ function memberDb() {
 
 describe("logged-in billing and points", () => {
   beforeEach(() => {
-    clearPointSchemaCache();
     state.user = { id: "11111111-1111-1111-1111-111111111111", email: "member@example.com", name: "회원", grade: "member" };
   });
 
