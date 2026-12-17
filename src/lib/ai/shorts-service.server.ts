@@ -14,6 +14,20 @@ type Environment = Record<string, string | undefined>;
 const imageBudget = createSceneBudget();
 const speechBudget = createRequestBudget();
 const fail = (error: string) => ({ ok: false as const, error });
+export const IMAGE_RETRY_MESSAGE = "이미지를 만들지 못했어요. 잠시 후 다시 시도해 주세요.";
+
+export function logOpenAiImageFailure(status: number, body: string) {
+  let code = "";
+  let type = "";
+  try {
+    const parsed = JSON.parse(body) as { error?: { code?: unknown; type?: unknown } };
+    code = typeof parsed.error?.code === "string" ? parsed.error.code : "";
+    type = typeof parsed.error?.type === "string" ? parsed.error.type : "";
+  } catch {
+    code = "";
+  }
+  console.error("[openai-image]", JSON.stringify({ status, code, type }));
+}
 export function shortsConfiguration(env: Environment = process.env): ShortsConfiguration {
   const ready = env["LLM_ENABLED"] === "true" && !!env["OPENAI_API_KEY"]?.trim();
   return { image: ready, speech: ready };
@@ -56,7 +70,10 @@ export async function generateShortsImage(
         output_compression: 85,
       }),
     });
-    if (!response.ok) return fail(shortsProviderError(response.status));
+    if (!response.ok) {
+      logOpenAiImageFailure(response.status, await response.text());
+      return fail(IMAGE_RETRY_MESSAGE);
+    }
     const parsed = z
       .object({
         data: z

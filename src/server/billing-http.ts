@@ -79,14 +79,23 @@ export async function billingMe(request: Request) {
     select period, create_limit from member_post_grants where user_id = ${context.user.id}::uuid
   `;
   const rawPeriod = String(postGrant[0]?.["period"] || "year");
-  const postsPeriod = rawPeriod === "day" || rawPeriod === "week" || rawPeriod === "month" || rawPeriod === "year" ? rawPeriod : "year";
-  const postsLimit = Number(postGrant[0]?.["create_limit"] ?? FREE_MEMBER_POSTS);
-  const postsStart = periodStart(postsPeriod, now);
-  const postUse = await context.db`
-    select count(*)::int as used
-    from member_post_ledger
-    where user_id = ${context.user.id}::uuid and created_at >= ${postsStart}
-  `;
+  const storedPeriod = rawPeriod === "day" || rawPeriod === "week" || rawPeriod === "month" || rawPeriod === "year" ? rawPeriod : "year";
+  const storedLimit = Number(postGrant[0]?.["create_limit"] ?? FREE_MEMBER_POSTS);
+  const freeTotal = !plan && (storedLimit >= 1000 || storedLimit === FREE_MEMBER_POSTS);
+  const postsLimit = freeTotal ? FREE_MEMBER_POSTS : storedLimit;
+  const postsPeriod = freeTotal ? "total" : storedPeriod;
+  const postsStart = periodStart(storedPeriod, now);
+  const postUse = freeTotal
+    ? await context.db`
+        select count(*)::int as used
+        from member_post_ledger
+        where user_id = ${context.user.id}::uuid
+      `
+    : await context.db`
+        select count(*)::int as used
+        from member_post_ledger
+        where user_id = ${context.user.id}::uuid and created_at >= ${postsStart}
+      `;
   return json({
     ok: true,
     plan: live

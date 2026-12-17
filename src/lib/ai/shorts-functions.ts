@@ -30,12 +30,22 @@ export const requestShortsVideo = createServerFn({ method: "POST" })
   .validator(shortsVideoSchema)
   .handler(async ({ data }) => {
     const { submitShortsVideo } = await import("./replicate-shorts.server");
-    return guardAiCall(
-      getRequest(),
-      { task: "shortsVideo", shape: "text", points: true },
-      () => submitShortsVideo(data),
-    );
+    return guardAiCall(getRequest(), { task: "shortsVideo", shape: "text" }, () => submitShortsVideo(data));
   });
+export const chargeFinishedShorts = createServerFn({ method: "POST" }).handler(async () => {
+  const { getUserFromRequest } = await import("@/server/auth");
+  const { getDb } = await import("@/server/db");
+  const { readPointBalance, spendPoints, SHORTS_POINT_COST } = await import("@/server/points");
+  const user = await getUserFromRequest(getRequest());
+  if (!user) return { ok: false as const, error: "로그인해 주세요." };
+  const db = getDb();
+  const balance = await readPointBalance(db, user.id);
+  if (Math.floor(balance.balance / SHORTS_POINT_COST) < 1) {
+    return { ok: false as const, error: "남은 쇼츠가 없어요." };
+  }
+  const spent = await spendPoints(db, user.id, SHORTS_POINT_COST);
+  return spent.ok ? { ok: true as const } : { ok: false as const, error: spent.error };
+});
 export const checkShortsVideo = createServerFn({ method: "POST" })
   .validator(shortsVideoTicketSchema)
   .handler(async ({ data }) => {

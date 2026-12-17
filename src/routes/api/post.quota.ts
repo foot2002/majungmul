@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getUserFromRequest, isAdminGrade, json } from "@/server/auth";
+import { TRIAL } from "@/server/billing-plans";
 import { getDb, hasDatabaseUrl } from "@/server/db";
+import { readPointBalance, SHORTS_POINT_COST } from "@/server/points";
 import {
   parseGrantInput,
   parseStoredState,
@@ -23,7 +25,10 @@ export const Route = createFileRoute("/api/post/quota")({
             select state from shop_state where user_id = ${user.id}::uuid limit 1
           `;
           const quota = await readPostQuota(db, user.id, parseStoredState(rows[0]?.["state"] ?? null));
-          return json({ ok: true, quota });
+          const points = await readPointBalance(db, user.id);
+          const trial = points.grants.find((grant) => grant.code === "trial" && grant.status === "active");
+          const shortsLimit = Math.floor((trial?.pointAmount || TRIAL.pointAmount) / SHORTS_POINT_COST);
+          return json({ ok: true, quota: { ...quota, shortsLimit } });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           console.error("[post.quota GET]", message);

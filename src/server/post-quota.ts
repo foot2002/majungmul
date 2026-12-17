@@ -1,4 +1,5 @@
 import type { TransactionSql } from "postgres";
+import { FREE_MEMBER_POSTS } from "./billing-plans";
 import type { getDb } from "./db";
 
 export const PERIODS = ["day", "week", "month", "year"] as const;
@@ -31,7 +32,17 @@ export type LedgerRow = {
 export type GrantBucket = {
   id: string;
   grant: PostGrant;
+  lifetime?: boolean;
 };
+
+/** Old dev defaults used 1000/day. Free members keep 5 post sets in total. */
+export function freePostGrant(grant: PostGrant, paid: boolean) {
+  const freeDefault =
+    !paid &&
+    (grant.createLimit >= 1000 || (grant.createLimit === FREE_MEMBER_POSTS && grant.period === "year"));
+  if (!freeDefault) return { grant, lifetime: false };
+  return { grant: { ...grant, createLimit: FREE_MEMBER_POSTS }, lifetime: true };
+}
 
 export type WritePlan = {
   ok: boolean;
@@ -159,7 +170,7 @@ export function assignCreates(input: {
   const assignments: { postId: string; createdAt: Date; bucketId: string }[] = [];
   for (const create of input.creates) {
     const bucket = active.find((item) => {
-      const start = periodStart(item.grant.period, input.now).getTime();
+      const start = item.lifetime ? 0 : periodStart(item.grant.period, input.now).getTime();
       const used = input.usage.filter(
         (row) => row.bucketId === item.id && row.createdAt.getTime() >= start,
       ).length;
@@ -170,7 +181,9 @@ export function assignCreates(input: {
       return {
         ok: false,
         error: only
-          ? `${periodPhrase(only.grant.period)} 새 글을 ${only.grant.createLimit}건까지 만들 수 있어요.`
+          ? only.lifetime
+            ? `글 세트는 ${only.grant.createLimit}회까지 만들 수 있어요.`
+            : `${periodPhrase(only.grant.period)} 새 글을 ${only.grant.createLimit}건까지 만들 수 있어요.`
           : "사용할 수 있는 글 생성 권한이 없어요. 관리자에게 문의해 주세요.",
       };
     }
@@ -310,7 +323,9 @@ export async function enforcePostQuota(
     hadStoredState: oldState != null,
   });
   if (!classified.ok) throw new PostQuotaError(classified.error || "새 글 한도를 넘었어요");
-  const buckets = [{ id: "base", grant }, ...services];
+  const paid = services.some((bucket) => bucket.grant.status === "active" && bucket.grant.createLimit > 0);
+  const base = freePostGrant(grant, paid);
+  const buckets = [{ id: "base", grant: base.grant, lifetime: base.lifetime }, ...services];
   const bucketOf = (postId: string) =>
     buckets.find((bucket) => bucket.id === (ledger.find((row) => row.postId === postId)?.bucketId || "base")) ||
     buckets[0];
@@ -369,7 +384,9 @@ export async function readPostQuota(db: Sql, userId: string, state: unknown) {
   const names = new Map(named.map((row) => [String(row["id"]), String(row["name"])]));
   const ledger = await readLedger(db, userId);
   const now = new Date();
-  const baseStart = periodStart(grant.period, now).getTime();
+  const paid = services.some((bucket) => bucket.grant.status === "active" && bucket.grant.createLimit > 0);
+  const base = freePostGrant(grant, paid);
+  const baseStart = base.lifetime ? 0 : periodStart(base.grant.period, now).getTime();
   const created = ledger.filter(
     (row) => (row.bucketId || "base") === "base" && row.createdAt.getTime() >= baseStart,
   ).length;
@@ -381,7 +398,7 @@ export async function readPostQuota(db: Sql, userId: string, state: unknown) {
     const bucket = buckets.find((item) => item.id === (row.bucketId || "base"));
     if (bucket) editCaps[row.postId] = bucket.grant.editLimit;
   }
-  const serviceGrants = services.map((bucket) => {
+  const serviceGrants = services.filter((bucket) => bucket.grant.createLimit > 0).map((bucket) => {
     const start = periodStart(bucket.grant.period, now).getTime();
     const used = ledger.filter(
       (row) => row.bucketId === bucket.id && row.createdAt.getTime() >= start,
@@ -398,12 +415,13 @@ export async function readPostQuota(db: Sql, userId: string, state: unknown) {
     };
   });
   return {
-    status: grant.status,
-    period: grant.period,
-    createLimit: grant.createLimit,
-    editLimit: grant.editLimit,
+    status: base.grant.status,
+    period: base.grant.period,
+    lifetime: base.lifetime,
+    createLimit: base.grant.createLimit,
+    editLimit: base.grant.editLimit,
     created,
-    remaining: Math.max(0, grant.createLimit - created),
+    remaining: Math.max(0, base.grant.createLimit - created),
     edits,
     editCaps,
     serviceGrants,

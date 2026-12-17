@@ -60,11 +60,11 @@ function draw() {
     if (!groups.has(date)) groups.set(date, []);
     groups.get(date)!.push(file);
   }
-  host.innerHTML = `<div class="row between"><h2>저장한 사진·숏츠</h2><button type="button" class="btn sm" data-files-refresh ${loading ? "disabled" : ""}>새로고침</button></div>
+  host.innerHTML = `<div class="row between"><h2>저장한 사진·쇼츠</h2><button type="button" class="btn sm" data-files-refresh ${loading ? "disabled" : ""}>새로고침</button></div>
     <p class="small muted">이 계정에서 저장한 파일을 날짜별로 확인하고 내려받을 수 있어요.</p>
     ${error ? `<p role="alert" class="small">${esc(error)}</p>` : ""}
     ${!items.length && !loading && !error ? '<p class="small muted">아직 저장한 파일이 없어요.</p>' : ""}
-    ${[...groups].map(([date, files]) => `<div class="stack"><h3>${esc(date)}</h3><div class="member-file-grid">${files.map((file) => `<article class="card stack"><strong>${esc(file.title)}</strong><span class="small muted">${file.role === "video" ? (file.mode === "video" ? "영상 숏츠" : "내레이션 숏츠") : "사진"} · ${(file.size / 1024 / 1024).toFixed(1)}MB</span><div data-file-preview="${file.id}"></div><div class="row wrap"><button type="button" class="btn sm" data-file-open="${file.id}">보기</button><button type="button" class="btn sm" data-file-download="${file.id}">다운로드</button><button type="button" class="btn sm" data-act="delMat" data-v="${esc(file.materialId)}">삭제</button></div></article>`).join("")}</div></div>`).join("")}
+    ${[...groups].map(([date, files]) => `<div class="stack"><h3>${esc(date)}</h3><div class="member-file-grid">${files.map((file) => `<article class="card stack"><strong>${esc(file.title)}</strong><span class="small muted">${file.role === "video" ? (file.mode === "video" ? "영상 쇼츠" : "내레이션 쇼츠") : "사진"} · ${(file.size / 1024 / 1024).toFixed(1)}MB</span><div data-file-preview="${file.id}"></div><div class="row wrap"><button type="button" class="btn sm" data-file-open="${file.id}">보기</button><button type="button" class="btn sm" data-file-download="${file.id}">다운로드</button><button type="button" class="btn sm" data-act="delMat" data-v="${esc(file.materialId)}">삭제</button></div></article>`).join("")}</div></div>`).join("")}
     ${loading ? '<p role="status">파일을 불러오고 있어요.</p>' : hasMore ? '<button type="button" class="btn" data-files-more>더 보기</button>' : ""}`;
   host.querySelector<HTMLButtonElement>("[data-files-refresh]")!.onclick = () => void load(false);
   host

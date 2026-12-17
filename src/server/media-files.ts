@@ -97,7 +97,7 @@ export function mediaFileService(db = getDb(), storage = objectStorage) {
           const data = {
             id: materialId,
             src: input.role === "video" ? "video" : "photo",
-            kind: input.role === "video" ? "숏츠" : null,
+            kind: input.role === "video" ? "쇼츠" : null,
             summary: input.title || "저장한 파일",
             status: "uploading",
             at: Date.now(),
