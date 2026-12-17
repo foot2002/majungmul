@@ -81,11 +81,14 @@ describe("AI caller gate", () => {
   it("rejects a guest cookie before a shorts call starts", async () => {
     const request = guestRequest(issueGuestToken().value);
     const store = createMemoryUsageStore();
-    for (const task of ["shortsScript", "shortsImage", "shortsSpeech", "shortsVideo"] as const) {
+    const script = vi.fn(async () => ({ ok: true as const }));
+    await expect(guardAiCall(request, { task: "shortsScript", shape: "json" }, script, { store })).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(script).not.toHaveBeenCalled();
+    for (const task of ["shortsImage", "shortsSpeech", "shortsVideo"] as const) {
       const run = vi.fn(async () => ({ ok: true as const }));
-      await expect(
-        guardAiCall(request, { task, shape: task === "shortsScript" ? "json" : "text" }, run, { store }),
-      ).rejects.toMatchObject({ status: 401 });
+      await expect(guardAiCall(request, { task, shape: "text" }, run, { store })).rejects.toMatchObject({ status: 401 });
       expect(run).not.toHaveBeenCalled();
     }
     expect(store.rows).toHaveLength(0);
