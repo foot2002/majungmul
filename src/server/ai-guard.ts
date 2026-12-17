@@ -1,3 +1,4 @@
+import { setResponseStatus } from "@tanstack/react-start/server";
 import { clientAddress } from "./free-quota";
 import { LOGIN_REQUIRED, resolveCaller, type Caller } from "./ai-access";
 import {
@@ -8,8 +9,11 @@ import {
   settleUsage,
   type UsageStore,
 } from "./ai-usage";
-import { refundPoints, spendPoints, SHORTS_POINT_COST } from "./points";
+import { readPointBalance, refundPoints, spendPoints, SHORTS_POINT_COST } from "./points";
 import { getDb } from "./db";
+
+const SHORTS_CALLS = new Set(["shortsScript", "shortsImage", "shortsSpeech", "shortsVideo", "shortsVideoStatus"]);
+const SHORTS_STARTS = new Set(["shortsScript", "shortsImage", "shortsSpeech", "shortsVideo"]);
 
 type Shape = "json" | "text";
 type OkResult = { ok: boolean };
@@ -28,8 +32,24 @@ type Deps = {
   now?: () => number;
   spend?: (userId: string) => Promise<SpendResult>;
   refundPoints?: (userId: string) => Promise<unknown>;
+  shortsRemaining?: (userId: string) => Promise<number>;
   env?: Record<string, string | undefined>;
 };
+
+function rejectSignedOut(): never {
+  try {
+    setResponseStatus(401);
+  } catch {
+    // Direct calls in tests have no HTTP response to mark.
+  }
+  throw Object.assign(new Error("로그인해 주세요"), { status: 401 });
+}
+
+async function shortsLeft(userId: string, deps: Deps) {
+  if (deps.shortsRemaining) return deps.shortsRemaining(userId);
+  const balance = await readPointBalance(getDb(), userId);
+  return Math.floor(balance.balance / SHORTS_POINT_COST);
+}
 
 function deny(shape: Shape, message: string, code: "unavailable" | "quota_exceeded" = "quota_exceeded") {
   if (shape === "json") return { ok: false as const, error: { code, message } };
@@ -64,6 +84,11 @@ export async function guardAiCall<T extends OkResult>(
   deps: Deps = {},
 ): Promise<T | ReturnType<typeof deny>> {
   const caller = await resolveCaller(request, deps.now?.());
+  if (SHORTS_CALLS.has(options.task) && (!caller || caller.kind !== "member")) rejectSignedOut();
+  if (caller?.kind === "member" && SHORTS_STARTS.has(options.task)) {
+    const left = await shortsLeft(caller.userId, deps);
+    if (left < 1) return deny(options.shape, "남은 쇼츠가 없어요.");
+  }
   if (!caller) return deny(options.shape, LOGIN_REQUIRED, "unavailable");
   if (options.charge === false) return run();
   const store = deps.store ?? createPostgresUsageStore();
