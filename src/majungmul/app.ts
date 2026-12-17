@@ -508,13 +508,13 @@ function examplePosts(){
   const mk=(o)=>Object.assign({edited:false,approveSec:48,caught:0,appeal:4,example:true,whenMode:'rec'},o);
   return [
     mk({id:'ex1',topic:'창가 자리 소개',when:at(6,14,30),at:at(6,14,29),photoMat:find('창가'),mats:[find('창가'),find('후기')].filter(Boolean),channels:['blog','insta','threads','place'],appeal:5,
-      status:{blog:{state:'done',text:'매장 PC가 올렸어요'},insta:{state:'done',text:'올라갔어요'},threads:{state:'done',text:'올라갔어요'},place:{state:'done',text:'소식 탭에 떴어요'}},
+      status:{blog:{state:'done',text:'서버에서 올렸어요'},insta:{state:'done',text:'올라갔어요'},threads:{state:'done',text:'올라갔어요'},place:{state:'done',text:'소식 탭에 떴어요'}},
       drafts:{blog:dr('성수동 조용한 카페, 오후 3시 창가 자리 | 온기카페','오후 3시쯤 창가 자리에 햇살이 가장 예쁘게 들어와요.\n\n혼자 오시는 손님을 위해 창가 6석은 늘 비워둬요. 콘센트도 있어서 노트북 하시기 좋아요.\n\n영업시간은 매일 10:00–21:00예요. 편하게 들러주세요.'),insta:dr('','오후 3시, 창가 자리에 햇살이 들어와요.\n혼자 오셔도 편한 자리로 비워뒀어요.\n\n#성수동카페 #온기카페 #창가자리 #카공'),threads:dr('','오후 3시 창가 자리, 오늘도 햇살 좋아요. 혼자 오셔도 편하게 앉으세요.'),shorts:dr('',''),facebook:dr('',''),daangn:dr('','')}}),
     mk({id:'ex2',topic:'유자청 담그는 날',when:at(3,14,30),at:at(3,13,50),photoMat:find('유자를'),mats:[find('유자를'),find('유자 라떼 한')].filter(Boolean),channels:['blog','insta','shorts','daangn'],edited:true,approveSec:95,caught:1,appeal:5,
-      status:{blog:{state:'done',text:'매장 PC가 올렸어요'},insta:{state:'done',text:'올라갔어요'},shorts:{state:'sched',text:'비공개 업로드 (심사 전)'},daangn:{state:'manual',text:'복사해서 붙여넣기'}},
+      status:{blog:{state:'done',text:'서버에서 올렸어요'},insta:{state:'done',text:'올라갔어요'},shorts:{state:'sched',text:'비공개 업로드 (심사 전)'},daangn:{state:'manual',text:'복사해서 붙여넣기'}},
       drafts:{blog:dr('직접 담그는 유자청, 유자 라떼가 되기까지 | 온기카페','오늘은 유자청을 담그는 날이에요.\n\n유자를 하나씩 직접 썰어 설탕과 함께 병에 담아요. 이 유자청으로 유자 라떼를 만들어요.\n\n유자 라떼는 5,800원이에요. 따뜻하게 한 잔 하러 오세요.'),insta:dr('','유자를 하나씩 직접 썰어요.\n이 유자청이 유자 라떼가 돼요. 5,800원\n\n#유자청 #수제청 #온기카페 #성수동카페'),shorts:dr('유자청 담그는 날 | 온기카페','유자를 하나씩 직접\n설탕과 함께 병에\n유자 라떼 5,800원'),threads:dr('',''),facebook:dr('',''),daangn:dr('[온기카페] 유자청 담갔어요','이웃분들, 오늘 유자청을 새로 담갔어요. 유자 라떼 5,800원, 포장도 돼요.')}}),
     mk({id:'ex3',topic:'주말 브런치 세트',when:at(-3,11,0),at:at(0,9,10),whenMode:'tom',photoMat:find('브런치'),mats:[find('브런치')].filter(Boolean),channels:['blog','insta','threads'],
-      status:{blog:{state:'wait',text:'매장 PC 꺼짐 · 켜지면 올라가요'},insta:{state:'sched',text:'예약됨'},threads:{state:'sched',text:'예약됨'}},
+      status:{blog:{state:'wait',text:'서버 발행 대기'},insta:{state:'sched',text:'예약됨'},threads:{state:'sched',text:'예약됨'}},
       drafts:{blog:dr('성수동 주말 브런치, 토·일 오전 10시부터 | 온기카페','주말 아침, 브런치 세트를 준비했어요.\n\n토스트와 샐러드, 스크램블이 함께 나와요. 브런치 세트는 13,000원이고, 토·일 10:00–14:00에만 주문하실 수 있어요.\n\n느긋한 주말 아침에 들러주세요.'),insta:dr('','토·일 오전만 나오는 브런치 세트예요.\n토스트, 샐러드, 스크램블. 13,000원\n\n#주말브런치 #성수동브런치 #온기카페 #브런치카페'),threads:dr('','주말 브런치 세트 토·일 10:00–14:00만 해요. 늦잠 자고 오셔도 돼요.'),shorts:dr('',''),facebook:dr('',''),daangn:dr('','')}})
   ];
 }
@@ -1408,7 +1408,7 @@ function channelsCard(){
   return `<details class="st-card st-fold"><summary><span>채널 연결 <small>블로그·SNS 계정</small></span></summary>
     <div class="st-body">
       <div class="st-channels"><div class="st-ch"><i style="background:${blog.color}">${blog.mark}</i><div><b>네이버 블로그</b><span>${esc(channelAccountLine('blog','서버에서 로그인 후 발행'))}</span></div><div class="st-chacts">${exampleMode?`<button class="st-mini" type="button" data-act="pc">${S.pcOn?'끄기':'켜기'}</button>`:''}${channelCredButton('blog')}</div></div>${rest}</div>
-      <p class="st-help">인스타그램·스레드·페이스북·유튜브는 공식 로그인 화면에서 게시 권한을 허용해 연결해요. 네이버 블로그는 별도의 로그인 방식을 사용해요.</p>
+      <p class="st-help">인스타그램·스레드·페이스북·유튜브는 공식 로그인 화면에서 게시 권한을 허용해 연결해요. 네이버 블로그는 별도의 로그인 방식을 사용해요. <a href="/guide/accounts" style="color:var(--mj-teal);font-weight:700;text-decoration:none">계정이 없나요? 만드는 방법 보기 →</a></p>
 
     </div>
   </details>`;
@@ -1976,7 +1976,7 @@ function createPublish(f){
     const on=f.selected.includes(c.id);
     const avail=exampleMode?!!(S.conn[c.id]||exampleMode):!!OFFICIAL_PLATFORM[c.id];
     let sub=c.how;
-    if(c.id==='blog'&&!S.pcOn)sub='매장 PC가 꺼져 있어요 · 켜지면 자동으로 올라가요';
+    if(c.id==='blog'&&!S.pcOn)sub='서버 발행을 기다리고 있어요';
     if(c.id==='place')sub=S.conn.place?'블로그 글이 소식 탭에 하루 안에 떠요':'스마트플레이스에서 ‘블로그 새소식 연결’을 한 번 해주세요';
     if(c.id==='shorts'&&!S.shortsAudited)sub='지금은 비공개로만 올라가요 (구글 심사 전)';
     if(!exampleMode)sub=OFFICIAL_PLATFORM[c.id]?'공식 계정을 연결하고 게시할 수 있어요':c.id==='blog'?'네이버 블로그는 별도 발행 경로를 사용해요':'현재 게시를 지원하지 않아요';
@@ -2036,7 +2036,7 @@ function publishPanel(f,td){
 }
 function examplePublishPanel(f,td){
   const rows=CH.filter(c=>UPLOAD_CH.includes(c.id)).map(c=>{const on=f.selected.includes(c.id);const avail=c.id==='daangn'||c.id==='place'||S.conn[c.id];
-    let sub=c.how;if(c.id==='blog'&&!S.pcOn)sub='매장 PC가 꺼져 있어요 · 켜지면 자동으로 올라가요';if(c.id==='place')sub=S.conn.place?'블로그 글이 소식 탭에 하루 안에 떠요':'스마트플레이스에서 ‘블로그 새소식 연결’을 한 번 해주세요';if(c.id==='shorts'&&!S.shortsAudited)sub='지금은 비공개로만 올라가요 (구글 심사 전)';if(c.id==='daangn')sub='글이 복사돼요 · 당근 앱에 붙여넣으면 끝';
+    let sub=c.how;if(c.id==='blog'&&!S.pcOn)sub='서버 발행을 기다리고 있어요';if(c.id==='place')sub=S.conn.place?'블로그 글이 소식 탭에 하루 안에 떠요':'스마트플레이스에서 ‘블로그 새소식 연결’을 한 번 해주세요';if(c.id==='shorts'&&!S.shortsAudited)sub='지금은 비공개로만 올라가요 (구글 심사 전)';if(c.id==='daangn')sub='글이 복사돼요 · 당근 앱에 붙여넣으면 끝';
     return `<button class="list-row" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left" role="switch" aria-checked="${on}" data-act="toggleSel" data-v="${c.id}" ${avail?'':'disabled'}>${chMark(c)}<span class="stack" style="gap:0;flex:1"><b>${c.name}</b><span class="xs muted">${avail?sub:'연결 안 됨 · 우리 가게 › 채널 연결에서 켜요'}</span></span><span class="switch"></span></button>`;}).join('');
   const times=[['now','지금'],['rec','추천 '+fmtTime(f.recAt)],['tom','하루 뒤']];const n=f.selected.length;
   return `<section class="card stack"><div class="row between"><h2>어디에, 언제 올릴까요?</h2><span class="chip warn">시연: 실제로는 안 올라가요</span></div>
@@ -2119,7 +2119,7 @@ function pickerModal(){
    ========================================================= */
 function simulateStatus(c,mode,when){
   const t=fmtTime(when);
-  if(c==='blog')return S.pcOn?{state:mode==='now'?'done':'sched',text:mode==='now'?'매장 PC가 올렸어요':'네이버 예약발행 등록 · '+t}:{state:'wait',text:'매장 PC 꺼짐 · 켜지면 올라가요'};
+  if(c==='blog')return S.pcOn?{state:mode==='now'?'done':'sched',text:mode==='now'?'서버에서 올렸어요':'네이버 예약발행 등록 · '+t}:{state:'wait',text:'서버 발행 대기'};
   if(c==='place')return S.conn.place?{state:'sched',text:'블로그 발행 후 1일 내 노출'}:{state:'manual',text:'블로그 새소식 연결 필요'};
   if(c==='daangn')return{state:'manual',text:'복사해서 붙여넣기'};
   if(c==='shorts'&&!S.shortsAudited)return{state:'sched',text:'비공개 업로드 (감사 전)'};
@@ -2132,7 +2132,7 @@ function statusList(p){
 function pendingActions(){
   const out=[];
   S.posts.slice().reverse().forEach(p=>p.channels.filter(c=>CHMAP[c]).forEach(c=>{const st=p.status[c];if(!st)return;
-    if(st.state==='wait')out.push({p,c,text:`‘${p.topic}’ 블로그 글이 매장 PC를 기다리고 있어요`,acts:S.pcOn?[['retry','지금 보내기','dark'],['copy','복사해서 직접 올리기','']]:[['nav:store','PC 상태 보기','dark'],['copy','복사해서 직접 올리기','']]});
+    if(st.state==='wait')out.push({p,c,text:`‘${p.topic}’ 블로그 글이 서버 발행을 기다리고 있어요`,acts:[['retry','지금 보내기','dark'],['copy','복사해서 직접 올리기','']]});
     else if(st.state==='manual'&&c==='daangn')out.push({p,c,text:`‘${p.topic}’ 당근 글을 붙여넣어 주세요`,acts:[['copy','글 복사','dark'],['markDone','붙여넣었어요','']]});
     else if(st.state==='manual'&&c==='place')out.push({p,c,text:`플레이스 소식에 뜨려면 블로그 새소식 연결을 한 번 해주세요`,acts:[['nav:store','방법 보기','dark'],['markDone','했어요','']]});
   }));
@@ -2242,7 +2242,7 @@ function viewLanding(){
   return `<div class="ld">
   <div class="ld-top"><div class="in"><button class="brand-link" data-act="goLanding" style="border:0;background:transparent;display:flex;align-items:center;gap:10px"><span class="logo" style="width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#0B6E8A">${logoSvg}</span><b style="font-size:20px;font-weight:900;letter-spacing:-0.04em">마중물<span class="brand-on">ON</span></b></button>
     <div class="row" style="margin-left:auto;justify-content:flex-end;flex-wrap:wrap">
-      <button class="btn ghost hide-m" data-act="ldScroll" data-v="how">사용법</button><a class="btn ghost hide-m" href="/pricing">요금제</a><button class="btn ghost hide-m" data-act="ldScroll" data-v="why">차이점</button><button class="btn ghost hide-m" data-act="ldScroll" data-v="faq">자주 묻는 질문</button>
+      <a class="btn ghost hide-m" href="/guide" style="text-decoration:none">사용법</a><a class="btn ghost hide-m" href="/pricing">요금제</a><button class="btn ghost hide-m" data-act="ldScroll" data-v="why">차이점</button><button class="btn ghost hide-m" data-act="ldScroll" data-v="faq">자주 묻는 질문</button>
       <button class="bt pri" style="height:44px;padding:0 18px;font-size:14.5px" ${AUTH.user?'data-act="ldStart"':'data-act="goFree"'}>${AUTH.user?'내 가게':startTxt}</button>
       ${AUTH.user
         ?`<span class="small muted hide-m">${esc(AUTH.user.name||AUTH.user.email)}</span><button class="btn ghost" data-act="logout">로그아웃</button>`
@@ -2652,7 +2652,7 @@ document.addEventListener('click',async e=>{
       UI.modal='photoSrc'; render(); break;
     }
     case 'scrollTopics': { const el=document.getElementById('homeTopics'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); break; }
-    case 'homeHelp': toast('사진이나 주제로 시작하고, 글을 확인한 뒤 올리기를 누르면 끝이에요.'); break;
+    case 'homeHelp': location.assign('/guide'); break;
     case 'photoShoot': UI.modal=null; UI.uploadForPost=true; render(); openPicker($('#fileCam')); break;
     case 'photoAlbum': UI.modal=null; UI.uploadForPost=true; render(); openPicker($('#fileLib')); break;
     case 'photoLib': UI.modal='picker'; render(); break;
@@ -2801,10 +2801,10 @@ document.addEventListener('click',async e=>{
     }
     case 'newPost': if(blockNewPost()) break; UI.flow=createFlow(); S.draftFlow=null; persist(); render(); break;
     case 'copy': { const p=S.posts.find(x=>x.id===b.dataset.p); const d=p&&p.drafts[b.dataset.c==='place'?'blog':b.dataset.c]; if(!d)break; try{await navigator.clipboard.writeText((d.title?d.title+'\n\n':'')+d.body);toast('글을 복사했어요. 앱에 붙여넣고 사진을 넣어주세요');}catch(_){toast('복사가 막혀 있어요. 글을 길게 눌러 복사해 주세요');} break; }
-    case 'retry': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'매장 PC가 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'매장 PC로 다시 보냈어요. RDS에도 반영돼요':'매장 PC로 다시 보냈어요 (시연)');} break; }
+    case 'retry': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'서버에서 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'서버로 다시 보냈어요. RDS에도 반영돼요':'서버로 다시 보냈어요 (시연)');} break; }
     case 'markDone': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'사장님이 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'완료로 표시했어요. RDS에도 반영돼요':'완료로 표시했어요');} break; }
     case 'savePs': { const dir=Number(($('#psDir').value||'').replace(/[^\d]/g,'')),call=Number(($('#psCall').value||'').replace(/[^\d]/g,'')); if(!$('#psDir').value&&!$('#psCall').value){toast('숫자를 적어주세요');break;} const d=new Date(); S.placeStats.push({week:(d.getMonth()+1)+'월 '+Math.ceil(d.getDate()/7)+'주',dir,call,posts:weekPosts().length,at:Date.now()}); await persist(true); render(); toast(USE_RDS&&AUTH.user?'플레이스 기록을 저장했어요. RDS에도 반영돼요':'기록했어요'); break; }
-    case 'pc': { S.pcOn=!S.pcOn; let n=0; if(S.pcOn){S.posts.forEach(p=>{if(p.status.blog&&p.status.blog.state==='wait'){p.status.blog={state:'done',text:'PC가 켜져 올렸어요'};n++;}});} await persist(true); render(); if(n)toast(USE_RDS&&AUTH.user?`기다리던 블로그 글 ${n}개를 올렸어요. RDS에도 반영돼요`:`기다리던 블로그 글 ${n}개를 올렸어요 (시연)`); else toast(USE_RDS&&AUTH.user?(S.pcOn?'PC 켜짐 · RDS에 저장돼요':'PC 꺼짐 · RDS에 저장돼요'):(S.pcOn?'시연: PC 켜짐':'시연: PC 꺼짐')); break; }
+    case 'pc': { S.pcOn=!S.pcOn; let n=0; if(S.pcOn){S.posts.forEach(p=>{if(p.status.blog&&p.status.blog.state==='wait'){p.status.blog={state:'done',text:'서버에서 올렸어요'};n++;}});} await persist(true); render(); if(n)toast(USE_RDS&&AUTH.user?`기다리던 블로그 글 ${n}개를 올렸어요. RDS에도 반영돼요`:`기다리던 블로그 글 ${n}개를 올렸어요 (시연)`); else toast(USE_RDS&&AUTH.user?(S.pcOn?'발행 켜짐 · RDS에 저장돼요':'발행 꺼짐 · RDS에 저장돼요'):(S.pcOn?'시연: 발행 켜짐':'시연: 발행 꺼짐')); break; }
     case 'openChannelCred': openChannelCred(v); break;
     case 'saveChannelCred': {
       const id=UI.channelCredId; if(!CHMAP[id])break;
