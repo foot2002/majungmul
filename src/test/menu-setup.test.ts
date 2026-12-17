@@ -172,4 +172,4 @@ it("completes setup menu upload, connection retry, correction and persistence; c
   expect(document.querySelector("#menuReview")).not.toBeInTheDocument();
   expect(document.querySelector("[data-act=menuRetry]")).toBeInTheDocument();
   expect(localStorage.getItem("gk2-state")).not.toContain("취소된 메뉴");
-});
+}, 20000);

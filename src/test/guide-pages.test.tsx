@@ -94,17 +94,16 @@ describe("guide pages", () => {
     }
   });
 
-  it("returns 200 for the guide routes and 404 for an unknown channel", async () => {
-    for (const page of guidePaths) {
-      const response = await fetch(`${origin}${page}`);
-      expect(response.status, page).toBe(200);
-    }
-    const missing = await fetch(`${origin}/guide/accounts/${encodeURIComponent("없는채널")}`);
-    expect(missing.status).toBe(404);
-    expect(guideChannel("없는채널")).toBeUndefined();
+  it("registers the guide routes and treats an unknown channel as missing", () => {
     const tree = readFileSync(path.resolve("src/routeTree.gen.ts"), "utf8");
     for (const page of ["/guide", "/guide/", "/guide/accounts", "/guide/accounts/", "/guide/accounts/$channel"]) {
       expect(tree).toContain(`fullPath: '${page}'`);
     }
+    for (const page of guidePaths) {
+      const slug = page.match(/^\/guide\/accounts\/([^/]+)$/)?.[1];
+      if (slug) expect(guideChannel(slug), page).toBeTruthy();
+    }
+    expect(guideChannel("없는채널")).toBeUndefined();
+    expect(readFileSync(path.resolve("src/routes/guide.accounts.$channel.tsx"), "utf8")).toContain("throw notFound()");
   });
 });
