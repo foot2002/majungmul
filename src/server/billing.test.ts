@@ -27,6 +27,7 @@ import { planPointSpend } from "./points";
 import { assignCreates, periodStart, planPostWrites } from "./post-quota";
 import { createMemoryUsageStore, reserveUsage } from "./ai-usage";
 import { issueGuestToken } from "./ai-access";
+import { adminPayments, billingMe } from "./billing-http";
 
 const user = { id: "user-1", email: "owner@example.com", name: "사장님" };
 
@@ -387,5 +388,18 @@ describe("usage limits", () => {
     const caller = { kind: "guest" as const, key: token.key };
     for (let i = 0; i < 5; i++) await reserveUsage(store, caller, "drafts", "203.0.113.8");
     await expect(reserveUsage(store, caller, "drafts", "203.0.113.8")).rejects.toThrow(/5회/);
+  });
+});
+
+describe("billing routes without a session", () => {
+  it("returns 401 before touching billing tables", async () => {
+    const response = await billingMe(new Request("https://dev.maonai.co.kr/api/billing/me"));
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toMatchObject({ ok: false });
+  });
+
+  it("returns 401 for the admin payment list before touching billing tables", async () => {
+    const response = await adminPayments(new Request("https://dev.maonai.co.kr/api/admin/payments"));
+    expect(response.status).toBe(401);
   });
 });

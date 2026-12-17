@@ -37,10 +37,10 @@ async function ready() {
 }
 
 async function member(request: Request) {
-  const context = await ready();
-  if (context instanceof Response) return context;
   const user = await getUserFromRequest(request);
   if (!user) return json({ ok: false, error: "로그인해 주세요" }, { status: 401 });
+  const context = await ready();
+  if (context instanceof Response) return context;
   return { ...context, user };
 }
 
@@ -176,11 +176,11 @@ export async function billingRenew(request: Request) {
 }
 
 export async function adminPayments(request: Request) {
-  const context = await ready();
-  if (context instanceof Response) return context;
   const user = await getUserFromRequest(request);
   if (!user) return json({ ok: false, error: "로그인해 주세요" }, { status: 401 });
   if (!isAdminGrade(user.grade)) return json({ ok: false, error: "관리자만 볼 수 있어요" }, { status: 403 });
+  const context = await ready();
+  if (context instanceof Response) return context;
   if (request.method === "GET") {
     const payments = await context.deps.store.allPayments(100);
     const users = await context.db`select id, email, name from users`;
