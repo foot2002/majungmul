@@ -186,8 +186,9 @@ export async function readPointBalance(db: Sql, userId: string, now = new Date()
   }
   const topupRemaining = topups.reduce((sum, item) => sum + item.remaining, 0);
   const balance =
-    views.filter((item) => item.status === "active").reduce((sum, item) => sum + item.remaining, 0) +
-    topupRemaining;
+    views
+      .filter((item) => item.status === "active")
+      .reduce((sum, item) => sum + item.remaining, 0) + topupRemaining;
   return {
     balance,
     cost: SHORTS_POINT_COST,
@@ -198,7 +199,12 @@ export async function readPointBalance(db: Sql, userId: string, now = new Date()
   };
 }
 
-export async function spendPoints(db: Sql, userId: string, cost = SHORTS_POINT_COST, now = new Date()) {
+export async function spendPoints(
+  db: Sql,
+  userId: string,
+  cost = SHORTS_POINT_COST,
+  now = new Date(),
+) {
   await ensurePointSchema(db);
   const run = async (tx: Sql) => {
     const current = await readPointBalance(tx, userId, now);
@@ -212,7 +218,11 @@ export async function spendPoints(db: Sql, userId: string, cost = SHORTS_POINT_C
     const plan = planPointSpend(
       current.grants
         .filter((grant) => grant.status === "active" && grant.remaining > 0)
-        .map((grant) => ({ id: grant.id, remaining: grant.remaining, periodStart: grant.periodStart })),
+        .map((grant) => ({
+          id: grant.id,
+          remaining: grant.remaining,
+          periodStart: grant.periodStart,
+        })),
       (current.topups || []).map((topup) => ({
         id: topup.id,
         remaining: topup.remaining,
@@ -253,12 +263,19 @@ export async function spendPoints(db: Sql, userId: string, cost = SHORTS_POINT_C
     return { ok: true as const, points: await readPointBalance(tx, userId, now) };
   };
   if ("begin" in db && typeof db.begin === "function") {
-    return db.begin((tx) => run(tx));
+    // Use a shared begin signature for pooled and transactional connections.
+    const transaction: Pick<TransactionSql, "begin"> = db;
+    return transaction.begin(run);
   }
   return run(db);
 }
 
-export async function refundPoints(db: Sql, userId: string, cost = SHORTS_POINT_COST, now = new Date()) {
+export async function refundPoints(
+  db: Sql,
+  userId: string,
+  cost = SHORTS_POINT_COST,
+  now = new Date(),
+) {
   await ensurePointSchema(db);
   const current = await readPointBalance(db, userId, now);
   let left = cost;
@@ -296,7 +313,8 @@ export async function topUpPoints(
   `;
   const grant = rows[0];
   if (!grant) return { error: "서비스 권한을 찾지 못했어요" };
-  if (String(grant["status"]) !== "active") return { error: "사용 중인 서비스에만 충전할 수 있어요" };
+  if (String(grant["status"]) !== "active")
+    return { error: "사용 중인 서비스에만 충전할 수 있어요" };
   const period = asPeriod(grant["period"]);
   await openCycle(db, userId, grantId, period, Number(grant["point_amount"] || 0), now);
   const start = periodStart(period, now);
