@@ -1,19 +1,27 @@
+import { useEffect, useState } from "react";
 import { KAKAO_CHANNEL_URL } from "@/guide/channels";
+import { installPublicHeader, publicHeaderMarkup, type HeaderCurrent } from "./header";
 
-export function PublicHeader({ current }: { current: "guide" | "pricing" }) {
-  const guideOn = current === "guide";
+export function PublicHeader({ current }: { current: HeaderCurrent }) {
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    installPublicHeader();
+    let stop = false;
+    fetch("/api/auth/me", { credentials: "include" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!stop && data?.user) setSignedIn(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, []);
   return (
-    <header style={{ background: "#FFFFFF", borderBottom: "1px solid #E3E6EA" }}>
-      <div style={{ maxWidth: 1120, margin: "0 auto", padding: "14px 24px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        <a href="/" aria-label="마중물ON 첫 페이지"><img src="/brand/logo-horizontal.svg" alt="마중물ON" style={{ height: 38, width: "auto", display: "block" }} /></a>
-        <nav style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 22, fontSize: 15, fontWeight: 500 }}>
-          <a href="/guide" style={{ color: guideOn ? "var(--mj-teal)" : "#3D434D", textDecoration: "none", fontWeight: guideOn ? 700 : 500 }}>사용법</a>
-          <a href="/pricing" style={{ color: guideOn ? "#3D434D" : "var(--mj-teal)", textDecoration: "none", fontWeight: guideOn ? 500 : 700 }}>요금제</a>
-          <a href="/?view=login" style={{ color: "#3D434D", textDecoration: "none" }}>로그인</a>
-          <a href="/?view=signup" style={{ background: "var(--mj-teal)", color: "#FFFFFF", textDecoration: "none", fontWeight: 700, borderRadius: 12, padding: "11px 18px" }}>무료로 시작</a>
-        </nav>
-      </div>
-    </header>
+    <div
+      style={{ display: "contents" }}
+      dangerouslySetInnerHTML={{ __html: publicHeaderMarkup({ current, signedIn }) }}
+    />
   );
 }
 
@@ -23,6 +31,9 @@ export function PublicFooter() {
       <div style={{ maxWidth: 1120, margin: "0 auto", padding: "36px 24px", display: "flex", flexDirection: "column", gap: 14, fontSize: 13, lineHeight: 1.8 }}>
         <img src="/brand/logo-horizontal-dark.svg" alt="마중물ON" style={{ height: 30, width: "auto", alignSelf: "flex-start" }} />
         <nav style={{ display: "flex", flexWrap: "wrap", gap: 18, fontWeight: 700 }}>
+          <a href="/guide" style={{ color: "#FFFFFF", textDecoration: "none" }}>사용법</a>
+          <a href="/guide/accounts" style={{ color: "#FFFFFF", textDecoration: "none" }}>채널 만들기</a>
+          <a href="/pricing" style={{ color: "#FFFFFF", textDecoration: "none" }}>요금제</a>
           <a href="#terms" style={{ color: "#FFFFFF", textDecoration: "none" }}>이용약관</a>
           <a href="#privacy" style={{ color: "#FFFFFF", textDecoration: "none" }}>개인정보처리방침</a>
           <a href="#refund" style={{ color: "#FFFFFF", textDecoration: "none" }}>환불정책</a>

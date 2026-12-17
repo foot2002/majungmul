@@ -13,6 +13,8 @@ import { buildPhotoPromotionPrompt, buildPhotoRevisionPrompt, photoDraftQuality,
 import { buildMenuImportPrompt, menuReviewItems, parseMenuPrice, applyMenuImport } from '@/lib/ai/menu-import';
 import { clearMediaStudio, handleMediaAction, mediaStudioHtml, mountMediaCards, promotionBrief } from './media-studio';
 import { completedShorts, shortsStudioHtml } from './shorts-studio';
+import { KAKAO_CHANNEL_URL } from '@/guide/channels';
+import { installPublicHeader, publicHeaderMarkup } from '@/site/header';
 
 import { setMediaAccount, uploadMemberFile } from '@/lib/member-media-client';
 import { mountMemberMediaLibrary, refreshMemberMediaLibrary } from './member-media-library';
@@ -21,6 +23,7 @@ let started=false;
 let officialAccountScope=null,officialFlowScope=null;
 export function startMajungmul(){
 if(started)return;started=true;
+installPublicHeader();
 
 'use strict';
 
@@ -135,6 +138,8 @@ const CH=[
   {id:'place',name:'플레이스 소식',mark:'P',color:'#1E7A4C',method:'linked',how:'블로그 새소식 연결로 자동 노출',title:false,photo:false,perDay:1}
 ];
 const CHMAP=Object.fromEntries(CH.map(c=>[c.id,c]));
+const GUIDE_FOR={blog:'/guide/accounts/naver-blog',place:'/guide/accounts/smartplace',insta:'/guide/accounts/instagram',threads:'/guide/accounts/threads',facebook:'/guide/accounts/facebook',shorts:'/guide/accounts/youtube'};
+function guideMini(id,label){const href=GUIDE_FOR[id];return href?`<a class="mj-guide-mini" href="${href}">${label}</a>`:'';}
 const DRAFT_CH=['blog','insta','shorts','threads','facebook'/*,'daangn'*/];
 // 올리기에서 당근·플레이스 소식 임시 숨김. 기존 게시 기록용 CH 정보는 유지한다.
 const UPLOAD_CH=['blog','insta','shorts','threads','facebook'/*,'daangn','place'*/];
@@ -922,7 +927,10 @@ function renderNav(){
   const authBlock=guestMode?'':AUTH.user
     ?`<div class="nav-auth"><div class="acct">${ic('user',18)}<div class="acct-main"><div class="acct-name"><b class="small">${esc(AUTH.user.name||'사장님')}</b><button class="icon-btn" data-act="nav" data-v="account" aria-label="가입 정보 수정" ${UI.view==='account'?'aria-current="page"':''}>${ic('settings',16)}</button></div><span class="xs muted">${esc(AUTH.user.email)}</span></div></div>${AUTH.admin?'<a class="btn sm ghost block" href="/admin">관리자</a>':''}<button class="btn sm ghost block" data-act="logout">로그아웃</button></div>`
     :`<div class="nav-auth"><button class="btn sm dark block" data-act="nav" data-v="login">${ic('user',14)}로그인</button><button class="btn sm ghost block" data-act="nav" data-v="signup">회원가입</button></div>`;
-  $('#sideNav').innerHTML=`${guestMode?'':''}<button class="nav-btn new" data-act="nav" data-v="create" ${UI.view==='create'?'aria-current="page"':''}>${ic('plus')}새 글 만들기</button>${guestMode?item(by('library')):`${item(by('home'))}<div class="nav-group">${['status','store','library'].map(id=>item(by(id))).join('')}<a class="nav-btn" href="/billing">${ic('store')}요금제</a></div>${authBlock}`}`;
+  const helpBlock=`<div class="nav-help"><span class="nav-label">도움말</span><a class="nav-btn" href="/guide">사용법 보기</a><a class="nav-btn" href="/guide/accounts">채널 만들기 안내</a>${KAKAO_CHANNEL_URL?`<a class="nav-btn" href="${esc(KAKAO_CHANNEL_URL)}">카카오톡 상담</a>`:''}</div>`;
+  const helpMenu=document.getElementById('appHelpMenu');
+  if(helpMenu) helpMenu.innerHTML=`<a href="/guide">사용법 보기</a><a href="/guide/accounts">채널 만들기 안내</a>${KAKAO_CHANNEL_URL?`<a href="${esc(KAKAO_CHANNEL_URL)}">카카오톡 상담</a>`:''}`;
+  $('#sideNav').innerHTML=`${guestMode?'':''}<button class="nav-btn new" data-act="nav" data-v="create" ${UI.view==='create'?'aria-current="page"':''}>${ic('plus')}새 글 만들기</button>${guestMode?item(by('library')):`${item(by('home'))}<div class="nav-group">${['status','store','library'].map(id=>item(by(id))).join('')}<a class="nav-btn" href="/billing">${ic('store')}요금제</a></div>`}${helpBlock}${guestMode?'':authBlock}`;
   const bottomIds=guestMode?['create','library']:BNAV;
   $('#bottomNav').innerHTML=bottomIds.map(id=>NAV.find(n=>n.id===id)).filter(Boolean).map(n=>n.id==='create'
     ?`<button class="fab" data-act="nav" data-v="create" aria-label="새 글 만들기" ${UI.view==='create'?'aria-current="page"':''}>${ic('plus',26)}<span class="nav-create-label">새 글</span></button>`
@@ -964,10 +972,8 @@ async function afterAuth(shopName){
   render(); window.scrollTo(0,0);
 }
 function viewAuthShell(title,sub,body,footer){
-  const logoSvg=(document.querySelector('.brand .logo')||{innerHTML:''}).innerHTML;
   const dbNote=dbStatusLabel();
-  return `<div class="ld" style="min-height:100vh"><div class="ld-top"><div class="in"><button class="brand-link" data-act="goLanding" style="border:0;background:transparent;display:flex;align-items:center;gap:10px"><span class="logo" style="width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#0B6E8A">${logoSvg}</span><b style="font-size:20px;font-weight:900;letter-spacing:-0.04em">마중물<span class="brand-on">ON</span></b></button>
-    <div class="row" style="margin-left:auto;justify-content:flex-end"><button class="btn ghost" data-act="nav" data-v="login">로그인</button><button class="btn dark" data-act="nav" data-v="signup">회원가입</button></div></div></div>
+  return `${publicHeaderMarkup({current:'home',signedIn:!!AUTH.user,shopAction:'enter'})}<div class="ld" style="min-height:100vh">
     <div class="stack" style="max-width:440px;width:100%;margin:40px auto;padding:0 20px 60px;gap:16px">
       <div class="stack" style="gap:6px"><h1>${title}</h1><p class="muted">${sub}</p></div>
       <div class="card stack">${body}</div>
@@ -1034,6 +1040,7 @@ function inboxCard(it){
   if(it.type==='face')return `<div class="list-row">${th}<span style="flex:1">사람 얼굴이 보이는 사진이에요. <b>동의받은 사진</b>일 때만 글에 써요.</span><button class="btn sm dark" data-act="inYes" data-i="${it.id}">동의받았어요</button><button class="btn sm ghost" data-act="inNo" data-i="${it.id}">쓰지 않기</button></div>`;
   return '';
 }
+function guideTipDismissed(){try{return localStorage.getItem('mj-guide-tip')==='1';}catch(_){return false;}}
 function viewHome(){
   const t=curTopics(),wk=weekPosts().length,goal=3;
   const mats=Object.values(M),photos=mats.filter(m=>m.thumb&&!m.archived&&m.rep).length,ug=unusedGood().length,pend=mats.filter(m=>m.status==='pending').length;
@@ -1043,6 +1050,7 @@ function viewHome(){
   const libText=pend?`${pend}개를 정리하고 있어요. 끝나면 추천에 들어가요.`:(photos||S.stories.length||ug)?`사진 ${photos}개, 이야기 ${S.stories.length}개${ug?`, 아직 안 쓴 좋은 사진 ${ug}개`:''}를 새 글에 다시 쓸 수 있어요.`:'이전에 올린 사진이나 저장한 자료가 있다면 새 글을 만들 때 다시 활용할 수 있어요.';
   const notice=exampleMode?'예시 가게예요. 바꾼 내용은 이번 접속에서만 보이고, 다시 들어오면 처음 예시로 돌아가요.':USE_RDS&&AUTH.user?'로그인 계정 기준으로 오늘의 질문·주제·올린 글이 RDS에 저장돼요.':DB_STATUS==='ok'?'로그인하면 오늘 화면 내용이 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.';
   return `<div class="home">
+  ${!exampleMode&&!S.setupDone&&!guideTipDismissed()?`<div class="banner info" role="status"><span>처음이세요? 3분이면 사용법을 알 수 있어요</span><a class="btn sm" href="/guide">사용법 보기</a><button class="btn sm ghost" type="button" data-act="hideGuideTip" aria-label="닫기">×</button></div>`:''}
   ${exampleMode?`<div class="banner info"><span>예시 가게예요. 샘플 글만 보여 주고, AI로 새로 만들지 않아요. 다시 들어오면 처음 예시로 돌아가요.</span></div>`:S.example?`<div class="banner info"><span>지금은 <b>예시 매장(온기카페)</b>이에요. 그대로 눌러보셔도 되고, 내 가게로 바꿔도 돼요.</span><button class="btn sm" data-act="reset">내 가게로 시작</button></div>`:''}
   ${exampleMode?'':UI.sampleOff?`<div class="banner warn"><span>사진으로 SNS를 만들려면 AI를 연결해 주세요. 사진을 고른 뒤에도 연결할 수 있어요.</span><button class="btn sm" data-act="nav" data-v="store">AI 설정</button></div>`:''}
   ${!S.example&&reqStatus().missing.length?`<div class="banner warn"><span>필수 정보 <b>${reqStatus().missing.length}개</b>가 비어 있어요. 채워야 우리 가게에 맞는 글이 나와요.</span><button class="btn sm" data-act="openSetup">2분 만에 채우기</button></div>`:''}
@@ -1401,13 +1409,15 @@ function channelAccountLine(id,fallback){
 function channelCredButton(id){
   return `<button class="st-mini" type="button" data-act="openChannelCred" data-v="${id}">${channelConnectLabel(id)}</button>`;
 }
+function channelLinked(id){return !!(channelCredOf(id)||S.conn[id]);}
 function channelsCard(){
   const blog=CHMAP.blog;
+  const accountLink=id=>channelLinked(id)?'':guideMini(id,'계정 만들기 ›');
   const rest=CH.filter(c=>c.id!=='blog').map(c=>{let sub=c.how;if(c.id==='place')sub='블로그 새소식 연결 (1회)';
-    return `<div class="st-ch"><i style="background:${c.color}">${c.mark}</i><div><b>${esc(c.name)}</b><span>${esc(channelAccountLine(c.id,sub))}</span></div><div class="st-chacts">${channelCredButton(c.id)}</div></div>`;}).join('');
+    return `<div class="st-ch"><i style="background:${c.color}">${c.mark}</i><div><b>${esc(c.name)}</b><span>${esc(channelAccountLine(c.id,sub))}</span>${accountLink(c.id)}</div><div class="st-chacts">${channelCredButton(c.id)}</div></div>`;}).join('');
   return `<details class="st-card st-fold"><summary><span>채널 연결 <small>블로그·SNS 계정</small></span></summary>
     <div class="st-body">
-      <div class="st-channels"><div class="st-ch"><i style="background:${blog.color}">${blog.mark}</i><div><b>네이버 블로그</b><span>${esc(channelAccountLine('blog','서버에서 로그인 후 발행'))}</span></div><div class="st-chacts">${exampleMode?`<button class="st-mini" type="button" data-act="pc">${S.pcOn?'끄기':'켜기'}</button>`:''}${channelCredButton('blog')}</div></div>${rest}</div>
+      <div class="st-channels"><div class="st-ch"><i style="background:${blog.color}">${blog.mark}</i><div><b>네이버 블로그</b><span>${esc(channelAccountLine('blog','서버에서 로그인 후 발행'))}</span>${accountLink('blog')}</div><div class="st-chacts">${exampleMode?`<button class="st-mini" type="button" data-act="pc">${S.pcOn?'끄기':'켜기'}</button>`:''}${channelCredButton('blog')}</div></div>${rest}</div>
       <p class="st-help">인스타그램·스레드·페이스북·유튜브는 공식 로그인 화면에서 게시 권한을 허용해 연결해요. 네이버 블로그는 별도의 로그인 방식을 사용해요. <a href="/guide/accounts" style="color:var(--mj-teal);font-weight:700;text-decoration:none">계정이 없나요? 만드는 방법 보기 →</a></p>
 
     </div>
@@ -1982,7 +1992,8 @@ function createPublish(f){
     if(!exampleMode)sub=OFFICIAL_PLATFORM[c.id]?'공식 계정을 연결하고 게시할 수 있어요':c.id==='blog'?'네이버 블로그는 별도 발행 경로를 사용해요':'현재 게시를 지원하지 않아요';
     else if(!avail)sub='연결 안 됨 · 우리 가게 › 채널 연결에서 켜요';
     const job=f.officialJobs?.[OFFICIAL_PLATFORM[c.id]]||f.officialReceipts?.[OFFICIAL_PLATFORM[c.id]]?.job;
-    return `<div data-official-channel="${c.id}" class="upload-channel ${f.tab===c.id?'on':''}"><span class="uc-icon" style="background:${c.color}">${esc(c.mark)}</span><button type="button" class="upload-pick" data-act="tab" data-v="${c.id}"><b>${esc(c.name)}</b><small>${esc(sub)}</small><small data-official-row-status aria-live="polite">${!exampleMode&&job?esc(officialJobLabel(job)):""}</small></button><button type="button" class="switch upload-switch ${on?'on':''}" role="switch" aria-checked="${on}" data-act="toggleSel" data-v="${c.id}" ${avail?'':'disabled'} aria-label="${esc(c.name)} 올리기"></button></div>`;
+    const how=!channelLinked(c.id)||String(sub).includes('연결 안 됨')?guideMini(c.id,'연결 방법 ›'):'';
+    return `<div data-official-channel="${c.id}" class="upload-channel ${f.tab===c.id?'on':''}"><span class="uc-icon" style="background:${c.color}">${esc(c.mark)}</span><button type="button" class="upload-pick" data-act="tab" data-v="${c.id}"><b>${esc(c.name)}</b><small>${esc(sub)}</small><small data-official-row-status aria-live="polite">${!exampleMode&&job?esc(officialJobLabel(job)):""}</small></button>${how}<button type="button" class="switch upload-switch ${on?'on':''}" role="switch" aria-checked="${on}" data-act="toggleSel" data-v="${c.id}" ${avail?'':'disabled'} aria-label="${esc(c.name)} 올리기"></button></div>`;
   }).join('');
   const times=exampleMode?[['now','지금'],['rec','추천 '+fmtTime(f.recAt)],['tom','하루 뒤']]:[['now','지금 공개 게시']];
   const n=f.selected.length;
@@ -2037,7 +2048,8 @@ function publishPanel(f,td){
 function examplePublishPanel(f,td){
   const rows=CH.filter(c=>UPLOAD_CH.includes(c.id)).map(c=>{const on=f.selected.includes(c.id);const avail=c.id==='daangn'||c.id==='place'||S.conn[c.id];
     let sub=c.how;if(c.id==='blog'&&!S.pcOn)sub='서버 발행을 기다리고 있어요';if(c.id==='place')sub=S.conn.place?'블로그 글이 소식 탭에 하루 안에 떠요':'스마트플레이스에서 ‘블로그 새소식 연결’을 한 번 해주세요';if(c.id==='shorts'&&!S.shortsAudited)sub='지금은 비공개로만 올라가요 (구글 심사 전)';if(c.id==='daangn')sub='글이 복사돼요 · 당근 앱에 붙여넣으면 끝';
-    return `<button class="list-row" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left" role="switch" aria-checked="${on}" data-act="toggleSel" data-v="${c.id}" ${avail?'':'disabled'}>${chMark(c)}<span class="stack" style="gap:0;flex:1"><b>${c.name}</b><span class="xs muted">${avail?sub:'연결 안 됨 · 우리 가게 › 채널 연결에서 켜요'}</span></span><span class="switch"></span></button>`;}).join('');
+    const note=avail?sub:'연결 안 됨 · 우리 가게 › 채널 연결에서 켜요';
+    return `<div class="list-row" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left"><button type="button" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;border:0;background:none;text-align:left;padding:0" role="switch" aria-checked="${on}" data-act="toggleSel" data-v="${c.id}" ${avail?'':'disabled'}>${chMark(c)}<span class="stack" style="gap:0;flex:1"><b>${c.name}</b><span class="xs muted">${note}</span></span><span class="switch"></span></button>${avail?'':guideMini(c.id,'연결 방법 ›')}</div>`;}).join('');
   const times=[['now','지금'],['rec','추천 '+fmtTime(f.recAt)],['tom','하루 뒤']];const n=f.selected.length;
   return `<section class="card stack"><div class="row between"><h2>어디에, 언제 올릴까요?</h2><span class="chip warn">시연: 실제로는 안 올라가요</span></div>
     <div class="grid2"><div>${rows}</div><div class="stack">
@@ -2224,8 +2236,6 @@ function postModal(){
   </div></div>`;
 }
 function viewLanding(){
-  const inApp=shopBelongsToUser()&&S.setupDone;
-  const logoSvg=document.querySelector('.brand .logo').innerHTML;
   // 로그인 연동 전에는 저장된 가게 정보와 관계없이 같은 진입 문구를 사용한다.
   const startTxt='무료로 사용하기';
   const arr='<span class="arr" aria-hidden="true">→</span>';
@@ -2239,16 +2249,7 @@ function viewLanding(){
   const cchip=(c,bg)=>`<span class="chip" style="background:${bg}"><span class="lg2"><span class="mk" style="background:${c[2]};width:26px;height:26px;border-radius:8px;font-size:11px">${c[1]}</span></span>${c[0]}</span>`;
   const row1=[ichip('음식점','bowl','#F2643A','#F2643A'),cchip(CH[0],'#03A94E'),ichip('카페','cup','#A0652C','#A0652C'),cchip(CH[1],'linear-gradient(90deg,#F58529,#DD2A7B,#8134AF)'),ichip('학원·교습소','book','#2F6BFF','#2F6BFF'),cchip(CH[2],'#E8002D'),ichip('미용·뷰티','cut','#DB2777','#DB2777'),cchip(CH[3],'#222'),ichip('동네 가게','bag','#0B8F86','#0B8F86'),cchip(CH[4],'#16A34A'),cchip(CH[5],'#FF6F0F')].join('');
   const row2=['오늘의 메뉴','신메뉴 소식','수강생 모집','시술 전후','입고 소식','단골 이야기','이벤트 안내','계절 한정','후기 모음','영업시간 안내'].map((t,i)=>`<span class="chip" style="background:${['#FFD84D','#7DD3FC','#C4B5FD','#FDA4AF','#86EFAC','#FDBA74'][i%6]};color:#0A2A33;padding-left:20px">#${t}</span>`).join('');
-  return `<div class="ld">
-  <div class="ld-top"><div class="in"><button class="brand-link" data-act="goLanding" style="border:0;background:transparent;display:flex;align-items:center;gap:10px"><span class="logo" style="width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#0B6E8A">${logoSvg}</span><b style="font-size:20px;font-weight:900;letter-spacing:-0.04em">마중물<span class="brand-on">ON</span></b></button>
-    <div class="row" style="margin-left:auto;justify-content:flex-end;flex-wrap:wrap">
-      <a class="btn ghost hide-m" href="/guide" style="text-decoration:none">사용법</a><a class="btn ghost hide-m" href="/pricing">요금제</a><button class="btn ghost hide-m" data-act="ldScroll" data-v="why">차이점</button><button class="btn ghost hide-m" data-act="ldScroll" data-v="faq">자주 묻는 질문</button>
-      <button class="bt pri" style="height:44px;padding:0 18px;font-size:14.5px" ${AUTH.user?'data-act="ldStart"':'data-act="goFree"'}>${AUTH.user?'내 가게':startTxt}</button>
-      ${AUTH.user
-        ?`<span class="small muted hide-m">${esc(AUTH.user.name||AUTH.user.email)}</span><button class="btn ghost" data-act="logout">로그아웃</button>`
-        :`<button class="btn ghost" data-act="nav" data-v="login">로그인</button><button class="btn dark" data-act="nav" data-v="signup">회원가입</button>`}
-    </div></div></div>
-
+  return `${publicHeaderMarkup({current:'home',signedIn:!!AUTH.user,shopAction:'enter'})}<div class="ld">
   <section class="ld-hero">
     <div class="blob b1"></div><div class="blob b2"></div><div class="rings" aria-hidden="true"><span></span><span></span><span></span></div>
     <div class="in">
@@ -2380,7 +2381,14 @@ function initLanding(){
   LD_OBS=new IntersectionObserver(es=>es.forEach(en=>{if(!en.isIntersecting)return;const el=en.target;el.classList.add('in-view');el.querySelectorAll('[data-count]').forEach(c=>{if(!c.dataset.done){c.dataset.done=1;count(c);}});LD_OBS&&LD_OBS.unobserve(el);}),{threshold:.12,rootMargin:'0px 0px -40px 0px'});
   rvs.forEach(e=>LD_OBS.observe(e));
 }
+function closeAppHelp(){
+  const menu=document.getElementById('appHelpMenu');
+  if(menu) menu.hidden=true;
+  const btn=document.querySelector('.app-help');
+  if(btn) btn.setAttribute('aria-expanded','false');
+}
 function render(){
+  closeAppHelp();
   const nextOfficialScope=guestMode?'guest:'+freeKey:AUTH.user?.id||'signed-out';
   if(nextOfficialScope!==officialAccountScope||UI.flow!==officialFlowScope){resetOfficialPublish();officialAccountScope=nextOfficialScope;officialFlowScope=UI.flow;}
   setMediaAccount(!guestMode&&!exampleMode&&AUTH.user?.id?AUTH.user.id:null);
@@ -2519,6 +2527,14 @@ function savePhotoSelection(f){
   else{S.coverPhoto=null;S.coverOff=true;persistFlow();}
 }
 
+document.addEventListener('click',e=>{
+  const menu=document.getElementById('appHelpMenu');
+  if(!menu||menu.hidden) return;
+  const t=e.target;
+  if(t&&t.closest&&(t.closest('.app-help')||t.closest('#appHelpMenu'))) return;
+  closeAppHelp();
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape') closeAppHelp();});
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
   if(b.dataset.act==='closeModal'&&e.target.closest('[data-stop]')&&!e.target.closest('button'))return;
@@ -2533,6 +2549,14 @@ document.addEventListener('click',async e=>{
     case 'retryPhotoStore': await storePhotoFile(v); render(); break;
     case 'refreshAi': await refreshAi(); break;
     case 'testAi': await testAi(); break;
+    case 'appHelp': {
+      const menu=document.getElementById('appHelpMenu');
+      const open=!!(menu&&menu.hidden);
+      if(menu) menu.hidden=!open;
+      b.setAttribute('aria-expanded',open?'true':'false');
+      break;
+    }
+    case 'hideGuideTip': try{localStorage.setItem('mj-guide-tip','1');}catch(_){} render(); break;
     case 'nav': {
       if(guestMode&&!['create','library','status'].includes(v)){UI.flow=createFlow();UI.view='create';UI.modal=null;render();break;}
       if(v==='create'&&(!UI.flow||UI.flow.stage==='done')){

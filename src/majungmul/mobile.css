@@ -43,9 +43,9 @@ body:has(.modal-bg) {
     gap: 18px;
   }
 
-  .app > .brand-link.hide-d {
-    padding-top: max(14px, env(safe-area-inset-top)) !important;
-    padding-left: max(16px, env(safe-area-inset-left)) !important;
+  .app-top {
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
   }
 
   .app main > *,
