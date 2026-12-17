@@ -79,10 +79,10 @@ it("requests full-window OAuth URLs with a mode-specific return path and no brow
 it("preserves safe server errors but never exposes raw transport or HTML errors", async () => {
   const client = new OfficialClient(true, "facebook");
   vi.stubGlobal("fetch", async () =>
-    Response.json({ error: "관리자 연결 설정이 필요해요." }, { status: 503 }),
+    Response.json({ error: "지금은 이 채널 연결을 준비 중이에요." }, { status: 503 }),
   );
   await expect(client.status()).rejects.toMatchObject({
-    message: "관리자 연결 설정이 필요해요.",
+    message: "지금은 이 채널 연결을 준비 중이에요.",
     status: 503,
   });
   vi.stubGlobal("fetch", async () => new Response("<html>internal stack</html>", { status: 502 }));

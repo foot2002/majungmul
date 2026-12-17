@@ -9,6 +9,7 @@ export const SHORTS_POINT_COST = 100;
 export type PointGrantView = {
   id: string;
   serviceName: string;
+  code: string;
   status: string;
   period: Period;
   pointAmount: number;
@@ -20,59 +21,93 @@ export type PointGrantView = {
 
 let schemaReady: Promise<void> | null = null;
 
+export function clearPointSchemaCache() {
+  schemaReady = null;
+}
+
+async function hasColumn(db: Sql, table: string, column: string) {
+  const rows = await db`
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = ${table} and column_name = ${column}
+  `;
+  return rows.length > 0;
+}
+
+async function hasTable(db: Sql, table: string) {
+  const rows = await db`
+    select 1 from information_schema.tables
+    where table_schema = 'public' and table_name = ${table}
+  `;
+  return rows.length > 0;
+}
+
 export function ensurePointSchema(db: Sql) {
   if (!schemaReady) {
     schemaReady = (async () => {
-      const serviceColumn = await db`
-        select 1 from information_schema.columns
-        where table_name = 'services' and column_name = 'point_amount'
-      `;
-      const grantColumn = await db`
-        select 1 from information_schema.columns
-        where table_name = 'member_service_grants' and column_name = 'point_amount'
-      `;
-      await db`alter table services add column if not exists point_amount integer not null default 0`;
-      await db`alter table member_service_grants add column if not exists point_amount integer not null default 0`;
-      if (!serviceColumn.length) {
+      // The application role can read and write rows, but it does not own the tables.
+      // Skip DDL when deploy/rds/billing.sql is already applied.
+      const ready = (
+        await Promise.all([
+          hasColumn(db, "services", "point_amount"),
+          hasColumn(db, "services", "code"),
+          hasColumn(db, "services", "point_period"),
+          hasColumn(db, "member_service_grants", "point_amount"),
+          hasColumn(db, "member_service_grants", "point_period"),
+          hasTable(db, "member_point_cycles"),
+          hasTable(db, "member_point_topups"),
+        ])
+      ).every(Boolean);
+      if (ready) return;
+      const serviceColumn = await hasColumn(db, "services", "point_amount");
+      const grantColumn = await hasColumn(db, "member_service_grants", "point_amount");
+      if (!serviceColumn) await db`alter table services add column if not exists point_amount integer not null default 0`;
+      if (!grantColumn) await db`alter table member_service_grants add column if not exists point_amount integer not null default 0`;
+      if (!serviceColumn) {
         await db`
           update services
           set point_amount = create_limit * ${SHORTS_POINT_COST}
           where point_amount = 0 and create_limit > 0
         `;
       }
-      if (!grantColumn.length) {
+      if (!grantColumn) {
         await db`
           update member_service_grants
           set point_amount = create_limit * ${SHORTS_POINT_COST}
           where point_amount = 0 and create_limit > 0
         `;
       }
-      await db`
-        create table if not exists member_point_cycles (
-          id uuid primary key default gen_random_uuid(),
-          user_id uuid not null references users(id) on delete cascade,
-          service_grant_id uuid not null references member_service_grants(id) on delete cascade,
-          period_start timestamptz not null,
-          charged integer not null default 0 check (charged >= 0),
-          spent integer not null default 0 check (spent >= 0),
-          updated_at timestamptz not null default now(),
-          unique (service_grant_id, period_start)
-        )
-      `;
-      await db`create index if not exists member_point_cycles_user_idx on member_point_cycles (user_id)`;
-      await db`alter table services add column if not exists code text`;
-      await db`alter table services add column if not exists point_period text`;
-      await db`alter table member_service_grants add column if not exists point_period text`;
-      await db`
-        create table if not exists member_point_topups (
-          id uuid primary key default gen_random_uuid(),
-          user_id uuid not null references users(id) on delete cascade,
-          payment_id uuid not null unique references payments(id) on delete cascade,
-          points integer not null check (points > 0),
-          remaining integer not null check (remaining >= 0),
-          created_at timestamptz not null default now()
-        )
-      `;
+      if (!(await hasTable(db, "member_point_cycles"))) {
+        await db`
+          create table if not exists member_point_cycles (
+            id uuid primary key default gen_random_uuid(),
+            user_id uuid not null references users(id) on delete cascade,
+            service_grant_id uuid not null references member_service_grants(id) on delete cascade,
+            period_start timestamptz not null,
+            charged integer not null default 0 check (charged >= 0),
+            spent integer not null default 0 check (spent >= 0),
+            updated_at timestamptz not null default now(),
+            unique (service_grant_id, period_start)
+          )
+        `;
+        await db`create index if not exists member_point_cycles_user_idx on member_point_cycles (user_id)`;
+      }
+      if (!(await hasColumn(db, "services", "code"))) await db`alter table services add column if not exists code text`;
+      if (!(await hasColumn(db, "services", "point_period"))) await db`alter table services add column if not exists point_period text`;
+      if (!(await hasColumn(db, "member_service_grants", "point_period"))) {
+        await db`alter table member_service_grants add column if not exists point_period text`;
+      }
+      if (!(await hasTable(db, "member_point_topups"))) {
+        await db`
+          create table if not exists member_point_topups (
+            id uuid primary key default gen_random_uuid(),
+            user_id uuid not null references users(id) on delete cascade,
+            payment_id uuid not null unique references payments(id) on delete cascade,
+            points integer not null check (points > 0),
+            remaining integer not null check (remaining >= 0),
+            created_at timestamptz not null default now()
+          )
+        `;
+      }
     })().catch((error) => {
       schemaReady = null;
       throw error;
@@ -142,7 +177,7 @@ async function openCycle(
 export async function readPointBalance(db: Sql, userId: string, now = new Date()) {
   await ensurePointSchema(db);
   const grants = await db`
-    select g.id, g.status, g.period, g.point_period, g.point_amount, s.name
+    select g.id, g.status, g.period, g.point_period, g.point_amount, s.name, s.code
     from member_service_grants g
     join services s on s.id = g.service_id
     where g.user_id = ${userId}::uuid
@@ -159,6 +194,7 @@ export async function readPointBalance(db: Sql, userId: string, now = new Date()
     views.push({
       id: String(row["id"]),
       serviceName: String(row["name"] || "서비스"),
+      code: row["code"] ? String(row["code"]) : "",
       status: String(row["status"]),
       period,
       pointAmount,

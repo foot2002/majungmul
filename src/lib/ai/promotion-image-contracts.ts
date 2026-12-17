@@ -54,6 +54,7 @@ export const promotionImageRequestSchema = z
     area: z.string().trim().max(160),
     description: z.string().trim().max(1200),
     plan: promotionImagePlanItemSchema.optional(),
+    draftKey: z.string().trim().min(1).max(80).optional(),
   })
   .strict();
 export type PromotionImageRequest = z.infer<typeof promotionImageRequestSchema>;

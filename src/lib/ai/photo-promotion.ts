@@ -46,7 +46,6 @@ export function photoDraftQuality(
     shorts: "쇼츠",
     threads: "스레드",
     facebook: "페이스북",
-    daangn: "당근",
   };
   const limits: Record<string, number> = {
     blog: 1100,
@@ -54,7 +53,6 @@ export function photoDraftQuality(
     shorts: 80,
     threads: 180,
     facebook: 300,
-    daangn: 300,
   };
   const issues: string[] = [];
   for (const [channel, label] of Object.entries(labels)) {

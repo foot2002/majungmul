@@ -15,10 +15,19 @@ export const getPromotionImageConfiguration = createServerFn({ method: "GET" }).
 export const requestPromotionImage = createServerFn({ method: "POST" })
   .validator(promotionImageRequestSchema)
   .handler(async ({ data }) => {
-    const { generatePromotionImage } = await import("./promotion-image-service.server");
-    return guardAiCall(getRequest(), { task: "promotionImage", shape: "text" }, () =>
-      generatePromotionImage(data),
-    );
+    const { beginPromotionDraft, generatePromotionImage } = await import("./promotion-image-service.server");
+    const claim = beginPromotionDraft(data.draftKey);
+    if (!claim.ok) return claim;
+    try {
+      const result = await guardAiCall(getRequest(), { task: "promotionImage", shape: "text" }, () =>
+        generatePromotionImage(data),
+      );
+      claim.finish(result.ok);
+      return result;
+    } catch (error) {
+      claim.finish(false);
+      throw error;
+    }
   });
 export const requestPromotionImagePlan = createServerFn({ method: "POST" })
   .validator(promotionImagePlanRequestSchema)

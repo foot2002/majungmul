@@ -59,7 +59,7 @@ export function PricingPage() {
               <li style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>{check}<span>쇼츠 영상 <b>2편</b></span></li>
               <li style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>{check}<span>SNS·블로그 바로 올리기</span></li>
             </ul>
-            <a href="/?view=signup" style={{ display: "block", textAlign: "center", border: "1.5px solid #0B6E8A", color: "#0B6E8A", textDecoration: "none", fontWeight: 700, fontSize: 16, borderRadius: 14, padding: 14 }}>무료로 시작</a>
+            <a href="/?mode=guest" style={{ display: "block", textAlign: "center", border: "1.5px solid #0B6E8A", color: "#0B6E8A", textDecoration: "none", fontWeight: 700, fontSize: 16, borderRadius: 14, padding: 14 }}>무료로 시작</a>
           </section>
           <PlanCard name="베이직" badge="추천" blurb="하루 한 번 꾸준히 올리는 가게" amount={basic.amount} unit="글 1세트 약 920원" lines={[`글 만들고 발행 월 ${basic.monthlyPosts}회 (하루 ${basic.createLimit}번)`, `쇼츠 영상 월 ${basic.shortsPerMonth}편`, "SNS·블로그 바로 올리기", "사진·영상 보관 1GB"]} href="/billing/checkout?plan=basic" button="베이직 시작하기" filled />
           <PlanCard name="프로" blurb="하루 두 번, 영상까지 챙기는 가게" amount={pro.amount} unit="글 1세트 약 830원" lines={[`글 만들고 발행 월 ${pro.monthlyPosts}회 (하루 ${pro.createLimit}번)`, `쇼츠 영상 월 ${pro.shortsPerMonth}편`, "SNS·블로그 바로 올리기", "사진·영상 보관 5GB · 먼저 만들기"]} href="/billing/checkout?plan=pro" button="프로 시작하기" />
@@ -372,7 +372,7 @@ export function FailPage() {
 type Me = {
   plan: { code: string; name: string; amount: number; status: string; nextBillingAt: string; cancelAtPeriodEnd: boolean; pendingPlanCode: string | null; dailyLimit: number } | null;
   card: { company: string; number: string } | null;
-  usage: { today: number; dailyLimit: number; month: number; shortsRemaining: number; shortsLimit: number; topupShorts: number };
+  usage: { today: number; dailyLimit: number; month: number; postsUsed: number; postsLimit: number; postsPeriod: string; shortsRemaining: number; shortsLimit: number; topupShorts: number };
   payments: { at: string; name: string; amountLabel: string; receiptUrl: string }[];
 };
 
@@ -385,8 +385,10 @@ export function ManagePage() {
     });
   }, []);
   const plan = me?.plan;
-  const limit = plan?.dailyLimit || 1;
-  const shortsLimit = me?.usage.shortsLimit || 0;
+  const free = !plan;
+  const postLimit = me?.usage.postsLimit || 5;
+  const limit = free ? postLimit : plan.dailyLimit || 1;
+  const shortsLimit = me?.usage.shortsLimit || (free ? 2 : 0);
   const shortsUsed = Math.max(0, shortsLimit - (me?.usage.shortsRemaining || 0));
   const pending = plan?.pendingPlanCode === "basic" ? `${dateLabel(plan.nextBillingAt)}부터 베이직` : "";
   return (
@@ -411,12 +413,12 @@ export function ManagePage() {
         <section style={{ background: "#FFFFFF", border: "1px solid #E3E6EA", borderRadius: 16, padding: 18, display: "flex", flexDirection: "column", gap: 14 }}>
           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>사용량</h2>
           <div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}><span>오늘 발행</span><b>{me?.usage.today || 0} / {limit}회</b></div>
-            <div style={{ height: 10, background: "#EEF0F2", borderRadius: 999 }}><div style={{ width: `${Math.min(100, ((me?.usage.today || 0) / limit) * 100)}%`, height: 10, background: "#0B6E8A", borderRadius: 999 }} /></div>
-            <span style={{ fontSize: 12, color: "#5B6270" }}>이번 달 {me?.usage.month || 0}회 올렸어요 · 매일 {limit}회씩 새로 생겨요</span>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}><span>{free ? "글 세트" : "오늘 발행"}</span><b>{free ? me?.usage.postsUsed || 0 : me?.usage.today || 0} / {limit}회</b></div>
+            <div style={{ height: 10, background: "#EEF0F2", borderRadius: 999 }}><div style={{ width: `${Math.min(100, (((free ? me?.usage.postsUsed : me?.usage.today) || 0) / limit) * 100)}%`, height: 10, background: "#0B6E8A", borderRadius: 999 }} /></div>
+            <span style={{ fontSize: 12, color: "#5B6270" }}>{free ? `무료 요금제는 글 세트 ${limit}회, 쇼츠 ${shortsLimit}편이에요.` : `이번 달 ${me?.usage.month || 0}회 올렸어요 · 매일 ${limit}회씩 새로 생겨요`}</span>
           </div>
           <div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}><span>이번 달 쇼츠 영상</span><b>{shortsUsed} / {shortsLimit}편</b></div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}><span>{free ? "쇼츠" : "이번 달 쇼츠 영상"}</span><b>{shortsUsed} / {shortsLimit}편</b></div>
             <div style={{ height: 10, background: "#EEF0F2", borderRadius: 999 }}><div style={{ width: `${shortsLimit ? Math.min(100, (shortsUsed / shortsLimit) * 100) : 0}%`, height: 10, background: "#F2643A", borderRadius: 999 }} /></div>
             <span style={{ fontSize: 12, color: "#5B6270" }}>충전한 쇼츠 {me?.usage.topupShorts || 0}편 (다 쓸 때까지 남아요)</span>
           </div>

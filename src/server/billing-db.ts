@@ -115,6 +115,17 @@ export async function grantTrial(db: Sql, userId: string) {
   `;
 }
 
+export async function ensureFreePlan(db: Sql, userId: string) {
+  await grantTrial(db, userId);
+  await db`
+    insert into member_post_grants (user_id, status, period, create_limit, edit_limit)
+    select ${userId}::uuid, status, period, create_limit, edit_limit
+    from site_member_defaults
+    where id = 1
+    on conflict (user_id) do nothing
+  `;
+}
+
 export function createPostgresBilling(db: Sql): BillingStore {
   return {
     async customer(userId) {

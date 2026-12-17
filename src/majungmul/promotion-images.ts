@@ -1,7 +1,4 @@
-import {
-  requestPromotionImage,
-  requestPromotionImagePlan,
-} from "@/lib/ai/promotion-image-functions";
+import { requestPromotionImage } from "@/lib/ai/promotion-image-functions";
 import { PROMOTION_IMAGE_ROLES, type PromotionImagePlan } from "@/lib/ai/promotion-image-contracts";
 import { memberFileUrl, uploadMemberFile } from "@/lib/member-media-client";
 import { loadMediaImage, paintCard, type MediaBrief } from "./media";
@@ -82,36 +79,21 @@ export function serializePromotionImages(state?: PromotionImages) {
   );
 }
 
-/** This is the single image list used by both preview and every photo publisher. */
+const EXAMPLE_PROMO_IMAGE = "/media/demo/yuja-latte.png";
+
+/** Original step-1 photos stay attached unless a finished AI image is chosen. */
 export function promotionPublishMedia(
   flow: PromotionFlow,
   brief: MediaBrief,
 ): { photos: string[]; mediaError?: string } {
-  const state = currentPromotionImages(flow, brief),
-    rt = runtime(flow);
-  if (state?.mode === "original" || !brief.photos.length)
-    return { photos: brief.photos.map((p) => p.src) };
-  if (!state)
-    return {
-      photos: [],
-      mediaError: "AI가 홍보이미지를 자동으로 준비하고 있어요. 완료 후 게시해 주세요.",
-    };
-  const selected = state.cards
-    .filter((c) => c.slot < state.count && c.selected)
-    .sort((a, b) => a.slot - b.slot);
-  if (rt.busy || rt.loading)
-    return { photos: [], mediaError: "홍보이미지를 준비하고 있어요. 완료 후 게시해 주세요." };
-  if (!selected.length)
-    return {
-      photos: [],
-      mediaError: "게시할 AI 홍보이미지를 선택하거나 선택 사진 원본으로 변경해 주세요.",
-    };
-  if (selected.some((c) => !c.src))
-    return {
-      photos: [],
-      mediaError: "저장된 홍보이미지를 불러오지 못했어요. 이미지 다시 불러오기를 눌러 주세요.",
-    };
-  return { photos: selected.map((c) => c.src!) };
+  const originals = brief.photos.map((p) => p.src);
+  const state = currentPromotionImages(flow, brief);
+  const making = state?.phase === "generating" || state?.phase === "planning" || state?.phase === "error";
+  if (state?.mode === "ai" && !making) {
+    const selected = state.cards.filter((c) => c.selected && c.src).sort((a, b) => a.slot - b.slot);
+    if (selected.length) return { photos: selected.map((c) => c.src!) };
+  }
+  return { photos: originals };
 }
 
 export function promotionImagesHtml(ctx: PromotionImageContext) {
@@ -120,7 +102,7 @@ export function promotionImagesHtml(ctx: PromotionImageContext) {
     rt = runtime(flow);
   const cards =
     state?.cards.filter((c) => c.slot < state.count).sort((a, b) => a.slot - b.slot) || [];
-  const ai = state?.mode !== "original",
+  const ai = state?.mode === "ai",
     count = state?.count || 0;
   const busy = rt.busy || rt.loading,
     disabled = busy ? "disabled" : "";
@@ -129,26 +111,29 @@ export function promotionImagesHtml(ctx: PromotionImageContext) {
   const incomplete = state && cards.length < count;
   const role = (card: PromotionCard) =>
     state?.plan?.images[card.slot]?.role || PROMOTION_IMAGE_ROLES[card.slot] || "홍보이미지";
+  const hasPhoto = brief.photos.length > 0;
+  const failed = !busy && (message || interrupted || state?.phase === "error");
   const status = ctx.example
-    ? "예시사용에서는 AI 이미지를 생성하지 않아요."
-    : rt.loading
-      ? "저장된 홍보이미지를 불러오고 있어요…"
-      : rt.busy
-        ? rt.progress || "사진과 글을 읽고 필요한 이미지 구성을 판단하고 있어요…"
-        : message || interrupted
-          ? "이미지 준비를 완료하지 못했어요. 완성된 이미지는 유지됩니다."
-          : cards.length
-            ? `AI 홍보이미지 ${cards.length}장 준비 완료`
-            : ctx.auto === false
-              ? "AI 글을 완성하면 홍보이미지도 자동으로 준비해요."
-              : "사진과 글을 읽고 필요한 이미지 구성을 판단하고 있어요…";
+    ? "예시 가게는 준비된 샘플만 보여요."
+    : !hasPhoto
+      ? "사진을 올리면 만들 수 있어요"
+      : rt.loading
+        ? "저장된 홍보이미지를 불러오고 있어요…"
+        : rt.busy
+          ? rt.progress || "홍보이미지 1장을 만들고 있어요…"
+          : failed
+            ? "홍보이미지를 만들지 못했어요. 고른 원본 사진은 그대로 첨부해요."
+            : cards.length && state?.mode === "ai"
+              ? "AI 홍보이미지 1장을 첨부로 골랐어요."
+              : "버튼을 누르면 사진을 바탕으로 SNS용 홍보이미지 1장을 만들어요.";
+  const makeLabel = failed ? "다시 시도" : "AI 홍보이미지 만들기";
   return `<section class="promo-images stack" aria-labelledby="promoImagesTitle">
-    <div><span class="media-eyebrow">글에 맞춰 필요한 만큼</span><h3 id="promoImagesTitle">AI 홍보이미지</h3><p class="small muted">AI가 사진과 글을 보고 필요한 이미지 수와 구성을 정해 자동으로 만들어요. 한 장으로 충분하면 한 장만, 추가 설명이 필요하면 최대 세 장까지 보완해요.</p></div>
-    <div class="banner info small" role="status" data-promo-phase="${rt.busy ? state?.phase || "planning" : state?.phase || "waiting"}">${esc(status)}</div>
-    ${state?.plan ? `<p class="small" data-promo-plan>AI가 정한 구성 · ${count}장 — ${esc(state.plan.summary)}</p>` : ""}
-    <p class="xs muted">완성 이미지는 SNS 첨부에 자동 적용돼요. 실제 메뉴·공간을 유지하며 조명·색감·구도를 보완합니다. 4:5 · 1080 × 1350 · AI 이미지 사용료가 발생해요.</p>
+    <div><span class="media-eyebrow">SNS용 1장</span><h3 id="promoImagesTitle">AI 홍보이미지</h3><p class="small muted">버튼을 누르면 사진을 바탕으로 SNS용 홍보이미지 1장을 만들어요.</p></div>
+    <div class="banner info small" role="status" data-promo-phase="${rt.busy ? state?.phase || "generating" : state?.phase || "waiting"}">${esc(status)}</div>
+    <p class="xs muted">4:5 · 1080 × 1350. 만들기 전에는 1단계에서 고른 원본 사진이 첨부돼요.</p>
     ${message ? `<p class="banner warn small" role="alert">${esc(message)}</p>` : ""}
-    ${!busy && !ctx.example && (message || interrupted || incomplete) ? `<button type="button" class="btn primary" data-act="promoGenerate">${state?.plan ? "남은 이미지 생성 다시 시도" : "자동 이미지 준비 다시 시도"}</button>` : ""}
+    ${!busy && state?.mode !== "ai" ? `<button type="button" class="btn primary" data-act="promoGenerate" ${hasPhoto ? "" : "disabled"}>${makeLabel}</button>` : ""}
+    ${!busy && state?.mode === "ai" && state.phase === "ready" ? `<button type="button" class="btn" data-act="promoMode" data-v="original">원본 사진으로 되돌리기</button>` : ""}
     ${cards.some((c) => !c.src && c.mediaId) && !rt.loading ? '<button class="btn sm" data-act="promoReload">이미지 다시 불러오기</button>' : ""}
     ${cards.length || message || ctx.auto === false ? `<details><summary class="small">첨부 이미지 변경</summary><div class="row" role="group" aria-label="SNS에 사용할 이미지"><button class="btn sm ${ai ? "primary" : ""}" data-act="promoMode" data-v="ai" aria-pressed="${ai}" ${disabled}>AI 홍보이미지</button><button class="btn sm ${!ai ? "primary" : ""}" data-act="promoMode" data-v="original" aria-pressed="${!ai}" ${disabled}>선택 사진 원본</button></div></details>` : ""}
     ${cards.length || !ai ? `<p class="small" data-promo-publish-summary>${ai ? `SNS에 첨부할 AI 홍보이미지 ${cards.filter((c) => c.selected).length}장 · 자동 적용됨` : `SNS에 첨부할 선택 사진 원본 ${brief.photos.length}장`}</p>` : ""}
@@ -254,17 +239,6 @@ export function mountPromotionImages(ctx: PromotionImageContext, render: () => v
   if (!document.getElementById("promoImagesTitle")) return;
   const rt = runtime(ctx.flow),
     state = currentPromotionImages(ctx.flow, ctx.brief);
-  if (
-    !ctx.example &&
-    ctx.auto !== false &&
-    ctx.brief.photos.length &&
-    state?.mode !== "original" &&
-    !rt.busy &&
-    (!state || (!state.phase && !state.cards.length))
-  ) {
-    void handlePromotionImageAction("promoGenerate", "", ctx, render);
-    return;
-  }
   // A persisted in-flight marker is not proof that a billable provider call failed.
   // Reloads offer an explicit retry instead of silently submitting it twice.
   if (state && !rt.busy && ["planning", "generating"].includes(state.phase || "")) {
@@ -334,7 +308,7 @@ export async function handlePromotionImageAction(
     ctx.flow.promotionImages = state = {
       key: promotionImageKey(ctx.brief),
       count: 1,
-      mode: "ai",
+      mode: "original",
       cards: [],
     };
   const current = () => ctx.isCurrent() && currentPromotionImages(ctx.flow, ctx.brief) === state;
@@ -360,17 +334,32 @@ export async function handlePromotionImageAction(
     }
   }
   if (action === "promoGenerate" || action === "promoRegenerate") {
-    if (ctx.example || !ctx.brief.photos.length) return true;
-    const legacy = state.cards.length > 0 && !state.plan;
+    if (!ctx.brief.photos.length) return true;
+    if (ctx.example) {
+      state.mode = "ai";
+      state.phase = "ready";
+      state.count = 1;
+      state.cards = [{
+        id: "example-promo",
+        slot: 0,
+        src: EXAMPLE_PROMO_IMAGE,
+        selected: true,
+        title: "예시 홍보이미지",
+      }];
+      delete state.error;
+      rt.error = "";
+      ctx.persist();
+      render();
+      return true;
+    }
+    if (state.phase === "ready" && state.cards.some((card) => card.src)) return true;
     rt.busy = true;
     rt.error = "";
     delete state.error;
-    state.mode = "ai";
-    state.phase = state.plan || legacy ? "generating" : "planning";
-    rt.progress =
-      state.phase === "planning"
-        ? "사진과 글을 읽고 필요한 이미지 구성을 판단하고 있어요…"
-        : "홍보이미지 준비 중…";
+    state.mode = "original";
+    state.count = 1;
+    state.phase = "generating";
+    rt.progress = "홍보이미지 1장을 만들고 있어요…";
     render();
     try {
       if ((await ctx.persist()) === false)
@@ -378,83 +367,36 @@ export async function handlePromotionImageAction(
           "이미지 준비 상태를 저장하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.",
         );
       if (!current()) return true;
-      if (!state.plan && !legacy) {
-        const images = await Promise.all(
-          ctx.brief.photos.map((p) => preparePromotionSource(p.src)),
-        );
-        if (!current()) return true;
-        const planned = await requestPromotionImagePlan({
-          data: {
-            images,
-            topic: ctx.brief.topic.slice(0, 200),
-            name: ctx.brief.name.slice(0, 120),
-            area: ctx.brief.area.slice(0, 160),
-            post: (ctx.brief.post || "").slice(0, 8000),
-          },
-        });
-        if (!current()) return true;
-        if (!planned.ok) throw new Error(planned.error);
-        state.plan = planned.value;
-        state.count = planned.value.images.length as 1 | 2 | 3;
-        state.phase = "generating";
-        await ctx.persist();
-        render();
-      }
-      const slots =
-        action === "promoRegenerate"
-          ? [Number(value)].filter((n) => Number.isInteger(n) && n >= 0 && n < state!.count)
-          : Array.from({ length: state.count }, (_, i) => i).filter(
-              (i) => !state!.cards.some((c) => c.slot === i),
-            );
-      for (const slot of slots) {
-        if (!current()) return true;
-        const plan = state.plan?.images[slot];
-        rt.progress = `AI가 정한 ${state.count}장 중 ${slot + 1}번째 · ${plan?.role || PROMOTION_IMAGE_ROLES[slot]} 만들기…`;
-        render();
-        const photo = ctx.brief.photos[plan?.sourceIndex ?? slot % ctx.brief.photos.length]!;
-        const image = await preparePromotionSource(photo.src);
-        if (!current()) return true;
-        const result = await requestPromotionImage({
-          data: {
-            image,
-            slot,
-            topic: ctx.brief.topic.slice(0, 200),
-            name: ctx.brief.name.slice(0, 120),
-            area: ctx.brief.area.slice(0, 160),
-            description: photo.caption.slice(0, 1200),
-            ...(plan ? { plan } : {}),
-          },
-        });
-        if (!current()) return true;
-        if (!result.ok) throw new Error(result.error);
-        const finished = await finishPromotionCard(
-          result.value.image,
-          ctx.brief,
-          slot,
-          plan?.title,
-        );
-        if (!current()) return true;
-        const previous = state.cards.find((c) => c.slot === slot);
-        const card: PromotionCard = {
-          ...finished,
-          id: crypto.randomUUID(),
-          slot,
-          selected: previous?.selected ?? true,
-        };
-        state.cards = state.cards.filter((c) => c.slot !== slot).concat(card);
-        await ctx.persist();
-        render();
-        await saveCard(ctx, card);
-        if (current()) {
-          await ctx.persist();
-          render();
-        }
-      }
+      const photo = ctx.brief.photos[0]!;
+      const image = await preparePromotionSource(photo.src);
+      if (!current()) return true;
+      const result = await requestPromotionImage({
+        data: {
+          image,
+          slot: 0,
+          topic: ctx.brief.topic.slice(0, 200),
+          name: ctx.brief.name.slice(0, 120),
+          area: ctx.brief.area.slice(0, 160),
+          description: photo.caption.slice(0, 1200),
+          draftKey: state.key.slice(0, 80),
+        },
+      });
+      if (!current()) return true;
+      if (!result.ok) throw new Error(result.error);
+      const finished = await finishPromotionCard(result.value.image, ctx.brief, 0, ctx.brief.topic);
+      if (!current()) return true;
+      state.cards = [{ ...finished, id: crypto.randomUUID(), slot: 0, selected: true }];
+      state.mode = "ai";
       state.phase = "ready";
+      await ctx.persist();
+      render();
+      await saveCard(ctx, state.cards[0]!);
+      if (current()) await ctx.persist();
     } catch (e) {
       if (current()) {
+        state.mode = "original";
         state.phase = "error";
-        state.error = (e as Error).message;
+        state.error = (e as Error).message || "홍보이미지를 만들지 못했어요. 고른 원본 사진은 그대로 첨부해요.";
       }
     } finally {
       rt.busy = false;

@@ -492,7 +492,9 @@ body.landing main{max-width:none;padding:0;gap:0}
 .create-flow .field{margin:14px 0}
 .create-flow .label{display:flex;justify-content:space-between;margin-bottom:7px}
 .create-flow .label span{font-size:11px;color:var(--accent);font-weight:800}
-.create-flow .upload-channel{display:grid;grid-template-columns:38px minmax(0,1fr) 50px;gap:11px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.create-flow .upload-channel{display:grid;grid-template-columns:38px minmax(0,1fr) auto 50px;gap:11px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.create-flow .upload-channel .mj-guide-mini{grid-column:3;grid-row:1;white-space:nowrap}
+.create-flow .upload-channel .upload-switch{grid-column:4;grid-row:1}
 .create-flow .upload-channel:first-of-type{border-top:0}
 .create-flow .upload-channel.on{background:var(--accent-soft);margin:0 -8px;padding-left:8px;padding-right:8px;border-radius:10px}
 .create-flow .upload-pick{border:0;background:transparent;text-align:left;padding:0;cursor:pointer;min-width:0}
@@ -862,6 +864,9 @@ body.mj-site-lock{overflow:hidden}
 .app-top{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.96);padding-top:env(safe-area-inset-top);border-bottom:1px solid transparent;transition:border-color .2s}
 .app-top.is-scrolled{border-bottom-color:#E3E6EA}
 .app-top .brand-link{flex:1;min-width:0;padding:8px 12px}
+.app-guest-auth{display:none;align-items:center;gap:4px}
+.app-guest-auth a{min-height:44px;display:inline-flex;align-items:center;padding:0 8px;color:#3D434D;text-decoration:none;font-weight:700}
+@media (max-width:960px){.app-guest-auth:not(:empty){display:flex}}
 .app-help{width:44px;height:44px;flex:none;border:0;background:transparent;font-size:22px;font-weight:800}
 .app-help-menu{position:absolute;right:8px;top:calc(100% + 4px);background:#fff;border:1px solid #E3E6EA;border-radius:12px;min-width:220px;z-index:50;display:flex;flex-direction:column;box-shadow:0 8px 24px rgba(10,42,51,.08)}
 .app-help-menu[hidden]{display:none}
