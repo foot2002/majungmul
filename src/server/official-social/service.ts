@@ -27,8 +27,8 @@ const MAX_JSON = 64 * 1024;
 // All owners share one publication slot: resolving an MP4 can retain up to 100 MB.
 let publicationQueue: Promise<unknown> = Promise.resolve();
 const pendingPublications = new Set<string>();
-const SETUP_MESSAGE =
-  "관리자 연결 설정이 필요해요. SNS 앱 설정과 공개 콜백 주소, 저장 암호화 키를 확인해 주세요.";
+const SETUP_MESSAGE = "지금은 이 채널 연결을 준비 중이에요.";
+const SETUP_DETAIL = "SNS 앱 설정, 공개 콜백 주소, 저장 암호화 키를 확인해 주세요.";
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const mac = (key: Buffer, value: string) => createHmac("sha256", key).update(value).digest("hex");
@@ -471,10 +471,12 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
       ))
         throw new SocialError("지원하지 않는 요청이에요.", 405);
       const configured = Boolean(config.key && config.origin && config.providers[platform]);
-      if (!configured)
+      if (!configured) {
+        console.error(`[official ${platform}] ${SETUP_DETAIL}`);
         return action === "status"
           ? reply(blankStatus(false, SETUP_MESSAGE))
           : reply({ error: SETUP_MESSAGE }, 503);
+      }
       if (
         request.method !== "GET" &&
         (request.headers.get("origin") !== config.origin ||

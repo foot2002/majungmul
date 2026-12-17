@@ -328,7 +328,7 @@ export function shortsStudioHtml(next: MediaBrief) {
     <div class="mk-card">
       <div class="mk-head"><span class="num">4</span><h2>15초 쇼츠 만들기</h2><small>선택</small></div>
       <div class="mk-body">
-        ${demo ? `<div class="guide"><b>예시 가게는 준비된 샘플 쇼츠만 보여요.</b> 서버 AI를 부르지 않아요.</div>` : `<div class="guide"><b>쇼츠 생성 → 남은 쇼츠에서 1편 사용</b> 만들지 않으려면 아래 ‘쇼츠 건너뛰기’를 누르세요.</div>`}
+        ${demo ? `<div class="guide"><b>예시 가게는 준비된 샘플만 보여요.</b></div>` : `<div class="guide"><b>쇼츠 생성 → 남은 쇼츠에서 1편 사용</b> 만들지 않으려면 아래 ‘쇼츠 건너뛰기’를 누르세요.</div>`}
         ${pointsApply() ? `<div class="points points-equation" aria-label="남은 쇼츠">
           <div><span>남은 쇼츠</span><b>${shortsPoints ? `${shortsLeft(shortsPoints.balance, pointCost)}편` : "확인 중"}</b></div>
           <span class="points-op">−</span>
@@ -342,7 +342,7 @@ export function shortsStudioHtml(next: MediaBrief) {
           <span class="points-op">=</span>
           <div><span>생성 후 남은 쇼츠</span><b>차감 없음</b></div>
         </div>`}
-        ${demo ? '<p class="xs muted">샘플 영상을 재생해요. 실제 음성·이미지 생성은 하지 않아요.</p>' : `<p class="xs muted">${mode === "video" ? "사진을 바탕으로 AI가 움직임을 연출해요. 대본·음성을 함께 만들며 생성 비용이 발생합니다." : "대본은 선택한 AI로, AI 이미지·목소리는 OpenAI로 만들어요. 생성에는 API 사용료가 발생합니다."} 완성 영상에 AI 연출·AI 내레이션 표시가 포함돼요.</p>`}
+        ${demo ? '<p class="xs muted">예시 가게는 준비된 샘플만 보여요.</p>' : `<p class="xs muted">완성 영상에는 AI로 만든 영상·목소리라는 표시가 들어가요.</p>`}
         ${demo ? "" : configLoading ? '<p class="xs" role="status">AI 연결을 확인하고 있어요.</p>' : configError ? `<p class="small" role="alert">${esc(configError)}</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>` : mode === "narration" && (!config?.speech || !config?.image) ? '<p class="small">OpenAI 이미지·음성 연결이 필요해요. Claude만 연결된 경우 원본 사진·음성 없이 만들기를 선택할 수 있어요.</p>' : ""}
         ${demo ? "" : mode === "video" && config && (!config.video || !config.speech || !selected?.configured) ? '<p class="small" role="alert">영상과 한국어 음성을 만들 연결이 필요해요. 연결 설정을 확인해 주세요.</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>' : ""}
         ${result && !busy && !error ? `<!-- 다시 생성 버튼 숨김: ${generateButton} -->` : generateButton}

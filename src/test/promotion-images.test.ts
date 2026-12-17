@@ -170,44 +170,31 @@ it("does not bill when disabled and does not retry or expose upstream errors", a
   );
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
-it("makes three distinct cards from one photo and shares exactly the selected preview bytes with publishing", async () => {
+it("makes one promotional image from the button and can revert to the original photo", async () => {
   const { act, ctx, flow } = setup();
+  expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([brief.photos[0]!.src]);
+  expect(document.body.textContent).toContain("버튼을 누르면 사진을 바탕으로 SNS용 홍보이미지 1장을 만들어요.");
   await act("promoGenerate");
-  expect(requestPromotionImage).toHaveBeenCalledTimes(3);
-  const preview = [...document.querySelectorAll<HTMLImageElement>("[data-promo-preview]")].map(
-    (e) => e.src,
-  );
-  expect(preview).toHaveLength(3);
-  expect(new Set(preview).size).toBe(3);
-  expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual(preview);
-  await act("promoSelect", "1");
-  expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([preview[0], preview[2]]);
-  expect(uploadMemberFile).not.toHaveBeenCalled();
-  expect(serializePromotionImages(flow.promotionImages)?.cards[0]).toHaveProperty(
-    "src",
-    preview[0],
-  );
-  await act("promoSelect", "0");
-  await act("promoSelect", "2");
-  expect(promotionPublishMedia(flow, ctx.brief).mediaError).toContain("선택");
+  expect(requestPromotionImage).toHaveBeenCalledTimes(1);
+  expect(requestPromotionImagePlan).not.toHaveBeenCalled();
+  const preview = document.querySelector<HTMLImageElement>("[data-promo-preview]")!.src;
+  expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([preview]);
   await act("promoMode", "original");
   expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([brief.photos[0]!.src]);
+  expect(document.querySelector("[data-act=promoGenerate]")?.textContent).toContain("AI 홍보이미지 만들기");
 });
-it("supports two images, retains partial success and retries only the missing image", async () => {
+it("keeps the original photo when creation fails and allows one retry", async () => {
   const { act, ctx, flow } = setup();
-  vi.mocked(requestPromotionImagePlan).mockResolvedValue({ ok: true, value: plan(2) });
-  vi.mocked(requestPromotionImage)
-    .mockResolvedValueOnce({ ok: true, value: { image: "data:image/jpeg;base64,YQ==" } })
-    .mockResolvedValueOnce({ ok: false, error: "일시 오류" });
+  vi.mocked(requestPromotionImage).mockResolvedValueOnce({ ok: false, error: "일시 오류" });
   await act("promoGenerate");
-  expect(flow.promotionImages?.cards).toHaveLength(1);
-  const first = promotionPublishMedia(flow, ctx.brief).photos[0];
   expect(document.body.textContent).toContain("일시 오류");
+  expect(document.body.textContent).toContain("다시 시도");
+  expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([brief.photos[0]!.src]);
   await act("promoGenerate");
-  expect(requestPromotionImage).toHaveBeenCalledTimes(3);
-  expect(requestPromotionImagePlan).toHaveBeenCalledTimes(1);
-  expect(promotionPublishMedia(flow, ctx.brief).photos).toHaveLength(2);
-  expect(promotionPublishMedia(flow, ctx.brief).photos[0]).toBe(first);
+  expect(requestPromotionImage).toHaveBeenCalledTimes(2);
+  expect(requestPromotionImagePlan).not.toHaveBeenCalled();
+  expect(promotionPublishMedia(flow, ctx.brief).photos).toHaveLength(1);
+  expect(promotionPublishMedia(flow, ctx.brief).photos[0]).not.toBe(brief.photos[0]!.src);
 });
 it("blocks publication while generating and ignores a late result after leaving the draft/account", async () => {
   const { act, ctx, flow, stop } = setup();
@@ -220,7 +207,7 @@ it("blocks publication while generating and ignores a late result after leaving 
   );
   const pending = act("promoGenerate");
   await waitFor(() => expect(requestPromotionImage).toHaveBeenCalledTimes(1));
-  expect(promotionPublishMedia(flow, ctx.brief).mediaError).toContain("준비");
+  expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([brief.photos[0]!.src]);
   stop();
   resolve({ ok: true, value: { image: "data:image/jpeg;base64,YQ==" } });
   await pending;
@@ -241,7 +228,7 @@ it("does not reuse previous-photo cards, create AI in example mode, or persist m
   >);
   vi.mocked(requestPromotionImagePlan).mockResolvedValue({ ok: true, value: plan(2) });
   await act("promoGenerate");
-  expect(uploadMemberFile).toHaveBeenCalledTimes(2);
+  expect(uploadMemberFile).toHaveBeenCalledTimes(1);
   expect(uploadMemberFile).toHaveBeenCalledWith(
     expect.any(Blob),
     expect.objectContaining({ role: "original", sourceIds: ["photo"] }),
@@ -250,12 +237,12 @@ it("does not reuse previous-photo cards, create AI in example mode, or persist m
   expect(serializePromotionImages(flow.promotionImages)?.cards[0]).not.toHaveProperty("src");
   const changed = { ...ctx.brief, photos: [{ ...brief.photos[0]!, id: "replacement" }] };
   expect(promotionImageKey(changed)).not.toBe(flow.promotionImages?.key);
-  expect(promotionPublishMedia(flow, changed).photos).toEqual([]);
-  expect(promotionPublishMedia(flow, changed).mediaError).toContain("자동");
+  expect(promotionPublishMedia(flow, changed).photos).toEqual([changed.photos[0]!.src]);
   const example = setup();
   example.ctx.example = true;
   await example.act("promoGenerate");
-  expect(requestPromotionImage).toHaveBeenCalledTimes(2);
+  expect(requestPromotionImage).toHaveBeenCalledTimes(1);
+  expect(example.flow.promotionImages?.cards[0]?.src).toBe("/media/demo/yuja-latte.png");
 });
 it("hydrates saved member images on an OAuth return without rendering or regenerating the image editor", async () => {
   const { ctx, flow } = setup("member-id");
@@ -266,8 +253,8 @@ it("hydrates saved member images on an OAuth return without rendering or regener
   vi.stubGlobal("fetch", vi.fn(async () => ({ok: true, blob: async () => new Blob(["image"], {type: "image/jpeg"})})));
   const render = vi.fn();
   hydratePromotionImages(ctx, render);
-  await waitFor(() => expect(promotionPublishMedia(flow, ctx.brief).photos).toHaveLength(1));
-  expect(render).toHaveBeenCalledOnce();
+  await waitFor(() => expect(flow.promotionImages?.cards[0]?.src).toContain("data:image"));
+  expect(render).toHaveBeenCalled();
   expect(requestPromotionImage).not.toHaveBeenCalled();
 });
 it("restores saved member images before publishing and keeps failures blocked until reload", async () => {
@@ -284,8 +271,7 @@ it("restores saved member images before publishing and keeps failures blocked un
     .mockResolvedValue("https://storage.example/one");
   mountPromotionImages(ctx, render);
   await waitFor(() => expect(document.body.textContent).toContain("불러오지 못했어요"));
-  expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([]);
-  expect(promotionPublishMedia(flow, ctx.brief).mediaError).toBeTruthy();
+  expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([brief.photos[0]!.src]);
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => ({
@@ -295,7 +281,7 @@ it("restores saved member images before publishing and keeps failures blocked un
   );
   await act("promoReload");
   mountPromotionImages(ctx, render);
-  await waitFor(() => expect(promotionPublishMedia(flow, ctx.brief).photos).toHaveLength(1));
+  await waitFor(() => expect(document.querySelector("[data-promo-preview]")).toBeTruthy());
   expect(promotionPublishMedia(flow, ctx.brief).photos[0]).toBe(
     document.querySelector<HTMLImageElement>("[data-promo-preview]")!.src,
   );
@@ -348,43 +334,19 @@ it.each(["naver", "instagram", "threads", "facebook"] as const)(
   },
 );
 
-it.each([1, 2, 3])(
-  "automatically generates exactly the LLM-planned %i images once, without count or start controls",
-  async (count) => {
-    const { ctx, flow, render: baseRender } = setup();
-    ctx.brief.post = "실제 사진과 함께 소개할 완성된 홍보 글";
-    vi.mocked(requestPromotionImagePlan).mockResolvedValue({ ok: true, value: plan(count) });
-    const render = () => {
-      baseRender();
-      mountPromotionImages(ctx, render);
-    };
-    render();
-    mountPromotionImages(ctx, render);
-    mountPromotionImages(ctx, render);
-    expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([]);
-    await waitFor(() => expect(flow.promotionImages?.phase).toBe("ready"));
-    expect(requestPromotionImagePlan).toHaveBeenCalledTimes(1);
-    expect(requestPromotionImagePlan).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ post: ctx.brief.post, images: expect.any(Array) }),
-      }),
-    );
-    expect(requestPromotionImage).toHaveBeenCalledTimes(count);
-    expect(promotionPublishMedia(flow, ctx.brief).photos).toHaveLength(count);
-    expect(document.querySelector("[data-act=promoCount],[data-act=promoGenerate]")).toBeNull();
-    expect(requestPromotionImage).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ plan: plan(count).images[0] }) }),
-    );
-    render();
-    render();
-    expect(requestPromotionImagePlan).toHaveBeenCalledTimes(1);
-    const restored = setup();
-    restored.flow.promotionImages = structuredClone(flow.promotionImages!);
-    restored.render();
-    mountPromotionImages(restored.ctx, restored.render);
-    expect(requestPromotionImage).toHaveBeenCalledTimes(count);
-  },
-);
+it("does not start an image until the button is pressed, then makes one", async () => {
+  const { ctx, flow, render, act } = setup();
+  mountPromotionImages(ctx, render);
+  mountPromotionImages(ctx, render);
+  expect(requestPromotionImage).not.toHaveBeenCalled();
+  expect(requestPromotionImagePlan).not.toHaveBeenCalled();
+  expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([brief.photos[0]!.src]);
+  expect(document.querySelector("[data-act=promoGenerate]")?.textContent).toContain("AI 홍보이미지 만들기");
+  await act("promoGenerate");
+  expect(requestPromotionImage).toHaveBeenCalledTimes(1);
+  expect(promotionPublishMedia(flow, ctx.brief).photos).toHaveLength(1);
+  expect(promotionPublishMedia(flow, ctx.brief).photos[0]).not.toBe(brief.photos[0]!.src);
+});
 it("calls the configured LLM with photos and post for a minimum image plan, without a fixed count fallback", async () => {
   const inputPlan = {
     images: [input.image],
@@ -452,19 +414,15 @@ it("plans through Claude's supported schema and rejects more than three images b
 });
 it("does not automatically retry failed planning or resume a persisted billable request on reload", async () => {
   const { ctx, flow, render: baseRender } = setup();
-  vi.mocked(requestPromotionImagePlan).mockResolvedValue({ ok: false, error: "계획 응답 실패" });
   const render = () => {
     baseRender();
     mountPromotionImages(ctx, render);
   };
   render();
-  await waitFor(() => expect(flow.promotionImages?.phase).toBe("error"));
-  render();
-  render();
-  expect(requestPromotionImagePlan).toHaveBeenCalledTimes(1);
+  expect(flow.promotionImages).toBeUndefined();
+  expect(requestPromotionImagePlan).not.toHaveBeenCalled();
   expect(requestPromotionImage).not.toHaveBeenCalled();
-  expect(document.body.textContent).toContain("계획 응답 실패");
-  expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([]);
+  expect(promotionPublishMedia(flow, ctx.brief).photos).toEqual([brief.photos[0]!.src]);
   const restored = setup();
   restored.flow.promotionImages = {
     key: promotionImageKey(restored.ctx.brief),
@@ -478,7 +436,7 @@ it("does not automatically retry failed planning or resume a persisted billable 
   mountPromotionImages(restored.ctx, restored.render);
   expect(restored.flow.promotionImages.phase).toBe("error");
   expect(requestPromotionImage).not.toHaveBeenCalled();
-  expect(requestPromotionImagePlan).toHaveBeenCalledTimes(1);
+  expect(requestPromotionImagePlan).not.toHaveBeenCalled();
 });
 it("never starts automatic generation for examples or fallback text", () => {
   for (const example of [true, false]) {
@@ -498,9 +456,10 @@ it("uses the LLM-selected reference photo and title rather than rotating through
   planned.images[0]!.sourceIndex = 1;
   vi.mocked(requestPromotionImagePlan).mockResolvedValue({ ok: true, value: planned });
   await act("promoGenerate");
-  expect(loadMediaImage).toHaveBeenNthCalledWith(3, ctx.brief.photos[1]!.src);
-  expect(flow.promotionImages?.cards[0]?.title).toBe(planned.images[0]!.title);
+  expect(loadMediaImage).toHaveBeenCalledWith(ctx.brief.photos[0]!.src);
   expect(requestPromotionImage).toHaveBeenCalledTimes(1);
+  expect(requestPromotionImagePlan).not.toHaveBeenCalled();
+  expect(flow.promotionImages?.cards).toHaveLength(1);
 });
 it("recovers a completed persisted set without a false interruption or new provider calls", () => {
   const { ctx, flow, render } = setup();

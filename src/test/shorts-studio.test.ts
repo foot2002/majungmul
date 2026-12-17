@@ -465,7 +465,7 @@ it("does not call server AI when example mode generates a short", async () => {
   };
   render();
   expect(document.querySelector<HTMLButtonElement>('[data-act="shortsGenerate"]')?.disabled).toBe(false);
-  expect(document.body.textContent).toContain("서버 AI를 부르지 않아요");
+  expect(document.body.textContent).toContain("예시 가게는 준비된 샘플만 보여요.");
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   await studio.handleShortsAction("shortsGenerate", "", render, vi.fn());
   expect(mocks.config).not.toHaveBeenCalled();

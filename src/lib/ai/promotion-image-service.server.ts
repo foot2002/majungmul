@@ -16,6 +16,23 @@ import { generateJson, getAiStatus } from "./service.server";
 const acquire = createSceneBudget();
 type Environment = Record<string, string | undefined>;
 const fail = (error: string) => ({ ok: false as const, error });
+const promotionDrafts = new Set<string>();
+
+export function resetPromotionDraftClaims() {
+  promotionDrafts.clear();
+}
+
+export function beginPromotionDraft(draftKey?: string) {
+  if (!draftKey) return { ok: true as const, finish(_ok: boolean) {} };
+  if (promotionDrafts.has(draftKey))
+    return { ok: false as const, error: "이 글의 홍보이미지는 이미 1장 만들었어요." };
+  return {
+    ok: true as const,
+    finish(ok: boolean) {
+      if (ok) promotionDrafts.add(draftKey);
+    },
+  };
+}
 
 export async function planPromotionImages(
   input: PromotionImagePlanRequest,

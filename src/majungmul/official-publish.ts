@@ -30,6 +30,7 @@ export type OfficialContext = {
   onJob?: (platform: OfficialPlatform, job: OfficialJob) => void;
   onSelect?: (platform: OfficialPlatform) => void;
   manageOnly?: boolean;
+  example?: boolean;
 };
 type Receipt = {
   requestId: string;
@@ -257,10 +258,14 @@ export class OfficialPanel {
     this.disposed = true;
     this.detach();
   }
+  private previewOnly() {
+    return !!this.context.example;
+  }
   mount(host: HTMLElement) {
     this.host = host;
-    this.polling = true;
     this.draw();
+    if (this.previewOnly()) return;
+    this.polling = true;
     if (!this.info || (this.receipt && !this.job)) void this.load();
     else this.schedule();
   }
@@ -272,7 +277,7 @@ export class OfficialPanel {
     this.timer = null;
   }
   beginPolling() {
-    if (this.disposed) return;
+    if (this.disposed || this.previewOnly()) return;
     this.polling = true;
     if (this.receipt && !this.job) void this.load();
     else this.schedule();
@@ -483,7 +488,7 @@ export class OfficialPanel {
       const info = await this.client.status();
       this.active();
       this.info = info;
-      if (!info.configured) throw new Error("관리자 연결 설정이 필요해요.");
+      if (!info.configured) throw new Error("지금은 이 채널 연결을 준비 중이에요.");
       if (!info.connected) throw new Error(`${LABELS[this.platform]} 계정을 먼저 연결해 주세요.`);
       if (
         !info.selectedAccountId ||
@@ -612,6 +617,11 @@ export class OfficialPanel {
     this.schedule();
   }
   private async action(action: string) {
+    if (this.previewOnly()) {
+      this.error = "예시 가게에서는 실제로 올라가지 않아요.";
+      this.draw();
+      return;
+    }
     try {
       if (action === "publish") return await this.publish();
       if (action === "check") return await this.load();
@@ -661,13 +671,14 @@ export class OfficialPanel {
       <h2>${LABELS[p]} ${management ? "공식 연결" : "게시"}</h2>
       <p class="small muted">공식 로그인으로 계정을 연결하고 선택한 계정에 공개 게시해요.</p>
       ${this.loading ? '<p role="status">SNS 연결을 확인하고 있어요…</p>' : ""}
-      ${info && !info.configured ? '<p class="banner info" role="status">관리자 연결 설정이 필요해요. 관리자에게 공식 SNS 앱 설정을 요청해 주세요.</p>' : ""}
-      ${info?.message ? `<p class="small muted">${esc(info.message)}</p>` : ""}
+      ${this.previewOnly() ? '<p class="banner info" role="status">예시 가게에서는 실제로 올라가지 않아요.</p>' : ""}
+      ${info && !info.configured ? '<p class="banner info" role="status">지금은 이 채널 연결을 준비 중이에요.</p>' : ""}
+      ${info?.message && info.configured ? `<p class="small muted">${esc(info.message)}</p>` : ""}
       ${
         info?.connected
           ? `<div class="row between"><span class="chip good">공식 계정 연결됨</span><button type="button" class="btn sm" data-official="disconnect" ${disabled}>연결 해제</button></div>
         <label class="stack small">게시할 ${p === "facebook" ? "페이스북 페이지" : p === "youtube" ? "유튜브 채널" : "계정"}<select class="inp" name="official-account" ${disabled}><option value="">선택해 주세요</option>${info.accounts.map((item) => `<option value="${esc(item.id)}" ${item.id === info.selectedAccountId ? "selected" : ""}>${esc(item.name)}</option>`).join("")}</select></label>`
-          : `<button type="button" class="btn primary" data-official="connect" ${!info?.configured || locked ? "disabled" : ""}>${LABELS[p]} 공식 계정 연결</button>`
+          : `<button type="button" class="btn primary" data-official="connect" ${this.previewOnly() ? "" : !info?.configured || locked ? "disabled" : ""}>${LABELS[p]} 공식 계정 연결</button>`
       }
       ${this.context.account === "guest" ? '<p class="xs muted">무료 사용 연결은 이 브라우저에서 2시간 동안 유효해요.</p>' : ""}
       ${
@@ -695,7 +706,7 @@ export class OfficialPanel {
       ${this.job ? `<div class="banner ${link ? "good" : "info"}" data-official-status data-status="${this.job.status}" role="status"><strong>${STATE[this.job.status]}</strong><p>${esc(this.job.message)}</p></div>` : ""}
       ${link ? `<a class="btn primary" data-official-link href="${esc(link)}" target="_blank" rel="noopener noreferrer">게시된 콘텐츠 보기</a>` : ""}
       ${this.receipt || this.error ? '<button type="button" class="btn" data-official="check">연결·게시 상태 다시 확인</button>' : ""}
-      ${!management && !this.receipt ? `<button type="button" class="btn primary lg block" data-official="publish" ${locked || !info?.configured ? "disabled" : ""}>${LABELS[p]}에 공개 게시</button>` : ""}
+      ${!management && !this.receipt ? `<button type="button" class="btn primary lg block" data-official="publish" ${this.previewOnly() ? "" : locked || !info?.configured ? "disabled" : ""}>${LABELS[p]}에 공개 게시</button>` : ""}
       ${!management && ["done", "failed"].includes(this.job?.status || "") ? `<button type="button" class="btn" data-official="new" ${this.sending ? "disabled" : ""}>게시 결과 확인 후 새 게시 준비</button>` : ""}
     </div>`;
     const bind = (name: string, callback: (element: HTMLInputElement) => void) => {

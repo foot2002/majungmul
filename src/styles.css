@@ -864,6 +864,9 @@ body.mj-site-lock{overflow:hidden}
 .app-top{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.96);padding-top:env(safe-area-inset-top);border-bottom:1px solid transparent;transition:border-color .2s}
 .app-top.is-scrolled{border-bottom-color:#E3E6EA}
 .app-top .brand-link{flex:1;min-width:0;padding:8px 12px}
+.app-guest-auth{display:none;align-items:center;gap:4px}
+.app-guest-auth a{min-height:44px;display:inline-flex;align-items:center;padding:0 8px;color:#3D434D;text-decoration:none;font-weight:700}
+@media (max-width:960px){.app-guest-auth:not(:empty){display:flex}}
 .app-help{width:44px;height:44px;flex:none;border:0;background:transparent;font-size:22px;font-weight:800}
 .app-help-menu{position:absolute;right:8px;top:calc(100% + 4px);background:#fff;border:1px solid #E3E6EA;border-radius:12px;min-width:220px;z-index:50;display:flex;flex-direction:column;box-shadow:0 8px 24px rgba(10,42,51,.08)}
 .app-help-menu[hidden]{display:none}

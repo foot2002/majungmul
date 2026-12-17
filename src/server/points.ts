@@ -9,6 +9,7 @@ export const SHORTS_POINT_COST = 100;
 export type PointGrantView = {
   id: string;
   serviceName: string;
+  code: string;
   status: string;
   period: Period;
   pointAmount: number;
@@ -81,7 +82,7 @@ async function openCycle(
 
 export async function readPointBalance(db: Sql, userId: string, now = new Date()) {
   const grants = await db`
-    select g.id, g.status, g.period, g.point_period, g.point_amount, s.name
+    select g.id, g.status, g.period, g.point_period, g.point_amount, s.name, s.code
     from member_service_grants g
     join services s on s.id = g.service_id
     where g.user_id = ${userId}::uuid
@@ -98,6 +99,7 @@ export async function readPointBalance(db: Sql, userId: string, now = new Date()
     views.push({
       id: String(row["id"]),
       serviceName: String(row["name"] || "서비스"),
+      code: row["code"] ? String(row["code"]) : "",
       status: String(row["status"]),
       period,
       pointAmount,

@@ -130,7 +130,7 @@ const change = (name: string, value: string) =>
 it("disables connect and publish when the operator has not configured the official app", async () => {
   handler = () => Response.json({ configured: false, connected: false, accounts: [], jobs: [] });
   await mount("instagram");
-  expect(document.body.textContent).toContain("관리자 연결 설정");
+  expect(document.body.textContent).toContain("지금은 이 채널 연결을 준비 중이에요.");
   expect(document.querySelector<HTMLButtonElement>('[data-official="connect"]')!.disabled).toBe(
     true,
   );

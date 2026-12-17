@@ -30,7 +30,7 @@ export function publicHeaderMarkup(options: {
       : `<a class="mj-site-start" href="/">내 가게로</a>`;
   const actions = signedIn
     ? shop
-    : `<a class="mj-site-login" href="/?view=login">로그인</a><a class="mj-site-start" href="/?view=signup">무료로 시작</a>`;
+    : `<a class="mj-site-login" href="/?view=login">로그인</a><a class="mj-site-start" href="/?mode=guest">무료로 시작</a>`;
   const drawer = [
     ...NAV.map((item) => link(options.current, item, "mj-site-drawer-link")),
     signedIn

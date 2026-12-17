@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { getUserFromRequest, isAdminGrade, json, type AuthUser } from "./auth";
-import { createPostgresBilling, ensureBillingServices } from "./billing-db";
+import { createPostgresBilling, ensureBillingServices, ensureFreePlan } from "./billing-db";
 import {
   cancelSubscription,
   changePlan,
@@ -12,7 +12,7 @@ import {
   topupWithCard,
   type BillingUser,
 } from "./billing-flow";
-import { PLANS, won, type PaidPlanCode } from "./billing-plans";
+import { FREE_MEMBER_POSTS, PLANS, TRIAL, won, type PaidPlanCode } from "./billing-plans";
 import { getDb, hasDatabaseUrl } from "./db";
 import { SHORTS_POINT_COST, readPointBalance } from "./points";
 import { periodStart } from "./post-quota";
@@ -52,6 +52,7 @@ function reply(result: { ok: boolean; status?: unknown; message?: string }) {
 export async function billingMe(request: Request) {
   const context = await member(request);
   if (context instanceof Response) return context;
+  await ensureFreePlan(context.db, context.user.id);
   const live = await context.deps.store.liveSubscription(context.user.id);
   const customer = await context.deps.store.customer(context.user.id);
   const payments = await context.deps.store.paymentsFor(context.user.id, 12);
@@ -67,9 +68,25 @@ export async function billingMe(request: Request) {
     where user_id = ${context.user.id}::uuid
   `;
   const plan = live ? PLANS[live.planCode] : null;
+  const trial = points.grants.find((grant) => grant.code === "trial" && grant.status === "active");
   const cycle = points.grants.find((grant) => grant.status === "active" && grant.pointAmount > 0);
-  const shortsLimit = plan ? plan.shortsPerMonth : Math.floor((cycle?.pointAmount || 0) / SHORTS_POINT_COST);
-  const shortsLeft = Math.floor((cycle?.remaining || 0) / SHORTS_POINT_COST);
+  const shortsGrant = plan ? cycle : trial || cycle;
+  const shortsLimit = plan
+    ? plan.shortsPerMonth
+    : Math.floor((shortsGrant?.pointAmount || TRIAL.pointAmount) / SHORTS_POINT_COST);
+  const shortsLeft = Math.floor((shortsGrant?.remaining || 0) / SHORTS_POINT_COST);
+  const postGrant = await context.db`
+    select period, create_limit from member_post_grants where user_id = ${context.user.id}::uuid
+  `;
+  const rawPeriod = String(postGrant[0]?.["period"] || "year");
+  const postsPeriod = rawPeriod === "day" || rawPeriod === "week" || rawPeriod === "month" || rawPeriod === "year" ? rawPeriod : "year";
+  const postsLimit = Number(postGrant[0]?.["create_limit"] ?? FREE_MEMBER_POSTS);
+  const postsStart = periodStart(postsPeriod, now);
+  const postUse = await context.db`
+    select count(*)::int as used
+    from member_post_ledger
+    where user_id = ${context.user.id}::uuid and created_at >= ${postsStart}
+  `;
   return json({
     ok: true,
     plan: live
@@ -91,6 +108,9 @@ export async function billingMe(request: Request) {
       today: Number(counts[0]?.["today"] || 0),
       dailyLimit: plan?.createLimit ?? 0,
       month: Number(counts[0]?.["month"] || 0),
+      postsUsed: Number(postUse[0]?.["used"] || 0),
+      postsLimit,
+      postsPeriod,
       shortsRemaining: shortsLeft,
       shortsLimit,
       topupShorts: Math.floor((points.topupRemaining || 0) / SHORTS_POINT_COST),

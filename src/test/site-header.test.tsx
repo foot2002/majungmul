@@ -101,6 +101,20 @@ describe("site header", () => {
     expect(footer.querySelector('a[href="/pricing"]')?.textContent).toBe("요금제");
     mount(publicHeaderMarkup({ current: "home", signedIn: true }));
     expect(document.body.textContent).toContain("내 가게로");
+    expect(document.body.textContent).not.toContain("무료로 시작");
     expect(document.querySelector('a[href="/?view=login"]')).toBeNull();
+  });
+
+  it("sends logged-out visitors to free use and keeps signup on the guest screen", () => {
+    mount(publicHeaderMarkup({ current: "home" }));
+    expect(document.querySelector('a.mj-site-start')?.textContent).toBe("무료로 시작");
+    expect(document.querySelector('a.mj-site-start')?.getAttribute("href")).toBe("/?mode=guest");
+    expect(document.querySelector('a.mj-site-login')?.getAttribute("href")).toBe("/?view=login");
+    mount(html(<PricingPage />));
+    const freeStart = [...document.querySelectorAll("a")].find((anchor) => anchor.textContent === "무료로 시작");
+    expect(freeStart?.getAttribute("href")).toBe("/?mode=guest");
+    mount(publicHeaderMarkup({ current: "pricing", signedIn: true }));
+    expect(document.querySelector(".mj-site-actions")?.textContent).toContain("내 가게로");
+    expect(document.querySelector(".mj-site-actions")?.textContent).not.toContain("무료로 시작");
   });
 });

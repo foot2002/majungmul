@@ -15,6 +15,8 @@ import { clearMediaStudio, handleMediaAction, mediaStudioHtml, mountMediaCards, 
 import { completedShorts, shortsStudioHtml } from './shorts-studio';
 import { KAKAO_CHANNEL_URL } from '@/guide/channels';
 import { installPublicHeader, publicHeaderMarkup } from '@/site/header';
+import { eulReul, eunNeun } from './korean';
+import { exampleDrafts, examplePhotoPreparation, exampleRewrite } from './example-flow';
 
 import { setMediaAccount, uploadMemberFile } from '@/lib/member-media-client';
 import { mountMemberMediaLibrary, refreshMemberMediaLibrary } from './member-media-library';
@@ -469,7 +471,7 @@ function quotaLine(){
   const label=PERIOD_LABEL[QUOTA.period]||'이 기간';
   const off=QUOTA.status!=='active'?' 기본 권한이 꺼져 있어요.':'';
   const extra=(QUOTA.serviceGrants||[]).filter(g=>g.status==='active').map(g=>`${esc(g.serviceName)} ${g.created}/${g.createLimit}`).join(' · ');
-  const createText=QUOTA.createLimit>=1000?'새 글은 하루 개수 제한 없이 만들 수 있어요.':`${label} 새 글 ${QUOTA.created}/${QUOTA.createLimit}건`;
+  const createText=QUOTA.createLimit>=1000?'글은 요금제 횟수 안에서 만들 수 있어요. 무료는 글 세트 5회, 유료 발행은 하루 1·2번이에요.':`${label} 새 글 ${QUOTA.created}/${QUOTA.createLimit}건`;
   return `<p class="xs muted">${createText} · 만든 글은 ${QUOTA.editLimit}번까지 고칠 수 있어요.${off}${extra?` · ${extra}`:''}</p>`;
 }
 function dbStatusLabel(){
@@ -735,7 +737,7 @@ function applyFix(d,pb,how){
   d[pb.field]=dropSentence(d[pb.field],pb.token);
 }
 function styleProblems(f,c){const d=f.drafts[c];const text=(d.title||'')+'\n'+(d.body||'');const out=CLICHES.filter(x=>text.includes(x)).map(x=>({kind:'cliche',token:x}));const others=f.selected.filter(x=>x!==c&&f.drafts[x]).map(x=>sentences(f.drafts[x].body)).flat();sentences(d.body).forEach(sn=>{if(others.includes(sn))out.push({kind:'dup',token:sn.slice(0,20)});});return out;}
-function paceBlocked(c,when){if(!exampleMode||!CHMAP[c]||c==='place')return false;const day=dayKey(when||Date.now());return S.posts.filter(p=>p.channels.includes(c)&&dayKey(p.when)===day).length>=CHMAP[c].perDay;}
+function paceBlocked(){return false;}
 /* 생성 직후 자동으로 고치기: 사장님이 숨은그림 찾기를 하지 않게 */
 async function autoFixAll(f,allowRewrite=true){
   let fixedFact=0,fixedBan=0,fixedStyle=0;
@@ -761,7 +763,7 @@ async function autoFixAll(f,allowRewrite=true){
 function todos(f){
   const list=[];
   const photoCh=f.selected.filter(c=>CHMAP[c].photo);
-  if(!f.photo&&photoCh.length)list.push({id:'photo',text:`${photoCh.map(c=>CHMAP[c].name).join('·')}은 사진이 있어야 올라가요.`,acts:[['openPicker','자료함에서 사진 고르기','primary'],['uploadForPost','지금 찍어 올리기',''],['dropPhotoCh','사진 없이 되는 채널만 올리기','ghost']]});
+  if(!f.photo&&photoCh.length){const names=photoCh.map(c=>CHMAP[c].name).join('·');list.push({id:'photo',text:`${names}${eunNeun(names.split('·').pop())} 사진이 있어야 올라가요.`,acts:[['openPicker','자료함에서 사진 고르기','primary'],['uploadForPost','지금 찍어 올리기',''],['dropPhotoCh','사진 없이 되는 채널만 올리기','ghost']]});}
   DRAFT_CH.forEach(c=>{if(!f.selected.includes(c)||!f.drafts[c])return;contentProblems(f.drafts[c]).forEach((pb,i)=>{
     const where=`${CHMAP[c].name} ${pb.field==='title'?'제목':'본문'}`;
     const what=pb.kind==='price'?`‘${pb.token}’은 매장 정보에 없는 가격이에요.`:pb.kind==='time'?`‘${pb.token}’은 영업시간과 달라요.`:`‘${pb.token}’은 쓰지 않기로 한 표현이에요.`;
@@ -924,13 +926,17 @@ function renderNav(){
   const badge=id=>id==='home'&&inbox?inbox:id==='library'&&pend?pend:id==='status'&&waiting?waiting:0;
   const item=n=>`<button class="nav-btn" data-act="nav" data-v="${n.id}" ${UI.view===n.id?'aria-current="page"':''}>${ic(n.icon)}${n.label}${badge(n.id)?`<span class="badge">${badge(n.id)}</span>`:''}</button>`;
   const by=id=>NAV.find(n=>n.id===id);
-  const authBlock=guestMode?'':AUTH.user
+  const authBlock=AUTH.user
     ?`<div class="nav-auth"><div class="acct">${ic('user',18)}<div class="acct-main"><div class="acct-name"><b class="small">${esc(AUTH.user.name||'사장님')}</b><button class="icon-btn" data-act="nav" data-v="account" aria-label="가입 정보 수정" ${UI.view==='account'?'aria-current="page"':''}>${ic('settings',16)}</button></div><span class="xs muted">${esc(AUTH.user.email)}</span></div></div>${AUTH.admin?'<a class="btn sm ghost block" href="/admin">관리자</a>':''}<button class="btn sm ghost block" data-act="logout">로그아웃</button></div>`
+    :guestMode
+    ?`<div class="nav-auth"><a class="btn sm dark block" href="/?view=login">로그인</a><a class="btn sm ghost block" href="/?view=signup">회원가입</a></div>`
     :`<div class="nav-auth"><button class="btn sm dark block" data-act="nav" data-v="login">${ic('user',14)}로그인</button><button class="btn sm ghost block" data-act="nav" data-v="signup">회원가입</button></div>`;
   const helpBlock=`<div class="nav-help"><span class="nav-label">도움말</span><a class="nav-btn" href="/guide">사용법 보기</a><a class="nav-btn" href="/guide/accounts">채널 만들기 안내</a>${KAKAO_CHANNEL_URL?`<a class="nav-btn" href="${esc(KAKAO_CHANNEL_URL)}">카카오톡 상담</a>`:''}</div>`;
   const helpMenu=document.getElementById('appHelpMenu');
   if(helpMenu) helpMenu.innerHTML=`<a href="/guide">사용법 보기</a><a href="/guide/accounts">채널 만들기 안내</a>${KAKAO_CHANNEL_URL?`<a href="${esc(KAKAO_CHANNEL_URL)}">카카오톡 상담</a>`:''}`;
-  $('#sideNav').innerHTML=`${guestMode?'':''}<button class="nav-btn new" data-act="nav" data-v="create" ${UI.view==='create'?'aria-current="page"':''}>${ic('plus')}새 글 만들기</button>${guestMode?item(by('library')):`${item(by('home'))}<div class="nav-group">${['status','store','library'].map(id=>item(by(id))).join('')}<a class="nav-btn" href="/billing">${ic('store')}요금제</a></div>`}${helpBlock}${guestMode?'':authBlock}`;
+  $('#sideNav').innerHTML=`${guestMode?'':''}<button class="nav-btn new" data-act="nav" data-v="create" ${UI.view==='create'?'aria-current="page"':''}>${ic('plus')}새 글 만들기</button>${guestMode?item(by('library')):`${item(by('home'))}<div class="nav-group">${['status','store','library'].map(id=>item(by(id))).join('')}<a class="nav-btn" href="/billing">${ic('store')}요금제</a></div>`}${helpBlock}${authBlock}`;
+  const guestAuth=document.querySelector('.app-guest-auth');
+  if(guestAuth) guestAuth.innerHTML=guestMode?'<a href="/?view=login">로그인</a><a href="/?view=signup">회원가입</a>':'';
   const bottomIds=guestMode?['create','library']:BNAV;
   $('#bottomNav').innerHTML=bottomIds.map(id=>NAV.find(n=>n.id===id)).filter(Boolean).map(n=>n.id==='create'
     ?`<button class="fab" data-act="nav" data-v="create" aria-label="새 글 만들기" ${UI.view==='create'?'aria-current="page"':''}>${ic('plus',26)}<span class="nav-create-label">새 글</span></button>`
@@ -1048,7 +1054,7 @@ function viewHome(){
   const reward=lastPost&&lastPost.mats&&lastPost.mats.length?`지난 글 ‘${lastPost.topic}’에 자료 ${lastPost.mats.length}개를 썼어요.`:'';
   const weekText=wk?(reward||`${wk}건을 올렸어요. ${wk>=goal?'목표를 채웠어요.':'하루 한 개면 충분해요.'}`):'아직 작성한 글이 없어요. 첫 글을 가볍게 시작해 보세요.';
   const libText=pend?`${pend}개를 정리하고 있어요. 끝나면 추천에 들어가요.`:(photos||S.stories.length||ug)?`사진 ${photos}개, 이야기 ${S.stories.length}개${ug?`, 아직 안 쓴 좋은 사진 ${ug}개`:''}를 새 글에 다시 쓸 수 있어요.`:'이전에 올린 사진이나 저장한 자료가 있다면 새 글을 만들 때 다시 활용할 수 있어요.';
-  const notice=exampleMode?'예시 가게예요. 바꾼 내용은 이번 접속에서만 보이고, 다시 들어오면 처음 예시로 돌아가요.':USE_RDS&&AUTH.user?'로그인 계정 기준으로 오늘의 질문·주제·올린 글이 RDS에 저장돼요.':DB_STATUS==='ok'?'로그인하면 오늘 화면 내용이 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.';
+  const notice=exampleMode?'예시 가게예요. 바꾼 내용은 이번 접속에서만 보이고, 다시 들어오면 처음 예시로 돌아가요.':USE_RDS&&AUTH.user?'내 계정에 안전하게 저장돼요.':DB_STATUS==='ok'?'로그인하면 오늘 화면이 내 계정에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.';
   return `<div class="home">
   ${!exampleMode&&!S.setupDone&&!guideTipDismissed()?`<div class="banner info" role="status"><span>처음이세요? 3분이면 사용법을 알 수 있어요</span><a class="btn sm" href="/guide">사용법 보기</a><button class="btn sm ghost" type="button" data-act="hideGuideTip" aria-label="닫기">×</button></div>`:''}
   ${exampleMode?`<div class="banner info"><span>예시 가게예요. 샘플 글만 보여 주고, AI로 새로 만들지 않아요. 다시 들어오면 처음 예시로 돌아가요.</span></div>`:S.example?`<div class="banner info"><span>지금은 <b>예시 매장(온기카페)</b>이에요. 그대로 눌러보셔도 되고, 내 가게로 바꿔도 돼요.</span><button class="btn sm" data-act="reset">내 가게로 시작</button></div>`:''}
@@ -1146,7 +1152,7 @@ function viewLibrary(){
   if(q) list=list.filter(m=>[m.summary,m.kind,m.text,(m.tags||[]).join(' '),(m.menu||[]).join(' ')].join(' ').toLowerCase().includes(q));
   if(UI.libSort==='pin') list.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.at-a.at);
   const sortLabel=UI.libSort==='pin'?'자주 쓰는 순':'최근 추가한 순';
-  const notice=exampleMode?'예시 가게예요. 바꾼 내용은 이번 접속에서만 보이고, 다시 들어오면 처음 예시로 돌아가요.':USE_RDS&&AUTH.user?'로그인 계정 기준으로 자료가 RDS에 자동 저장돼요.':DB_STATUS==='ok'?'로그인하면 자료가 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.';
+  const notice=exampleMode?'예시 가게예요. 바꾼 내용은 이번 접속에서만 보이고, 다시 들어오면 처음 예시로 돌아가요.':USE_RDS&&AUTH.user?'내 계정에 안전하게 저장돼요.':DB_STATUS==='ok'?'로그인하면 자료가 내 계정에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.';
   const filters=[['전체',shown.length],...KINDS.map(k=>[k,counts[k]||0]),['쓰지 않음',unusedN],['보관함',archN]];
   const empty=q?'찾는 자료가 없어요.':f==='보관함'?'보관함이 비어 있어요.':f==='쓰지 않음'?'쓰지 않음으로 둔 자료가 없어요.':'아직 자료가 없어요. 메뉴·공간·만드는 과정·손님 후기 캡처를 올려보세요.';
   return `<div class="libp">
@@ -1274,7 +1280,7 @@ function viewStore(){
   const nameLabel=p.industry==='academy'?'학원 이름':p.industry==='hospital'?'병원 이름':'가게 이름';
   const hoursLabel=p.industry==='academy'?'운영 시간':p.industry==='hospital'?'진료 시간':'영업·운영 시간';
   const hoursPh=p.industry==='hospital'?'예) 평일 09:00–18:00, 토 09:00–13:00, 일요일 휴진':'예) 매일 10:00–21:00, 월요일 휴무';
-  const notice=exampleMode?'예시 가게예요. 바꾼 내용은 이번 접속에서만 보이고, 다시 들어오면 처음 예시로 돌아가요.':USE_RDS&&AUTH.user?'로그인 계정 기준으로 RDS에 자동 저장돼요.':DB_STATUS==='ok'?'로그인하면 가게 정보가 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.';
+  const notice=exampleMode?'예시 가게예요. 바꾼 내용은 이번 접속에서만 보이고, 다시 들어오면 처음 예시로 돌아가요.':USE_RDS&&AUTH.user?'내 계정에 안전하게 저장돼요.':DB_STATUS==='ok'?'로그인하면 가게 정보가 내 계정에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.';
   const e=UI.storeEdit;
   const features=T?T.req.map(req=>{const v=(p.fields||{})[req.k];const has=x=>Array.isArray(v)?v.includes(x):v===x;
     return `<div class="st-label">${esc(req.label)} <span>· ${req.type==='one'?'하나 고르기':'여러 개 선택 가능'}</span></div>
@@ -1544,7 +1550,7 @@ function flowCreateStep(f){
 function viewCreate(){
   const f=UI.flow||(UI.flow=newFlow(''));
   if(f.stage==='input')return createInput(f);
-  if(f.stage==='gen')return `<div class="create-flow">${prepSteps(2)}${createChrome('2. 글 생성','블로그와 SNS에 올릴 글을 만들고 있어요.')}<div class="mk-card"><div class="mk-body stack" style="align-items:center;text-align:center"><div class="spinner"></div><h2>${esc(f.genMsg||'사진과 기본 정보로 SNS를 만들고 있어요')}</h2><p class="muted small">${guestMode?'사진과 직접 입력한 설명을 읽고':'사진 속 내용과 가게 정보를 함께 읽고'} 채널에 맞춰 써요. 보통 20~60초 걸려요.</p>${usedStrip(f,false)}<button class="btn" data-act="cancelGeneration">취소하고 사진 확인</button></div></div></div>`;
+  if(f.stage==='gen')return `<div class="create-flow">${prepSteps(2)}${createChrome('2. 글 생성','블로그와 SNS에 올릴 글을 만들고 있어요.')}<div class="mk-card"><div class="mk-body stack" style="align-items:center;text-align:center"><div class="spinner"></div><h2>${esc(f.genMsg||'사진과 기본 정보로 SNS를 만들고 있어요')}</h2><p class="muted small">${exampleMode?'예시 가게용 글을 준비하고 있어요. 잠시만 기다려 주세요.':`${guestMode?'사진과 직접 입력한 설명을 읽고':'사진 속 내용과 가게 정보를 함께 읽고'} 채널에 맞춰 써요. 보통 20~60초 걸려요.`}</p>${usedStrip(f,false)}<button class="btn" data-act="cancelGeneration">취소하고 사진 확인</button></div></div></div>`;
   if(f.stage==='review'){
     const step=flowCreateStep(f);
     if(step===2&&f.tab==='shorts') f.tab='blog';
@@ -1803,8 +1809,17 @@ function renderPreparation(){
   }
 }
 async function preparePhoto(f=UI.flow,force=false){
-  if(!f||exampleMode||UI.view!=='create'||f.stage!=='input')return;
+  if(!f||UI.view!=='create'||f.stage!=='input')return;
   const photos=selectedPhotoMats(f);if(!photos.length)return;
+  if(exampleMode){
+    if(!force&&currentPreparation(f))return;
+    const result=examplePhotoPreparation(photos[0]);
+    f.prepQuestions=result.questions.slice();
+    f.preparation=result;f.prepPhotoKey=preparationPhotoKey(f);f.prepIndustry=flowIndustry(f);f.prepError='';f.preparing=false;
+    applyPreparationText(f,result,{topic:f.prepEdits?.topic||0,note:f.prepEdits?.note||0});
+    renderPreparation();
+    return;
+  }
   if(!force&&currentPreparation(f))return;
   cancelPhotoPreparation();
   const job=preparationGate.start(),photoKey=preparationPhotoKey(f),industry=flowIndustry(f),state=S,account=AUTH.user?.id;
@@ -1932,13 +1947,14 @@ function createChrome(title,lead,back){
 }
 function createBanners(f){
   const quality=f.fellBack?[]:photoDraftQuality(f.drafts);
-  return `${exampleMode&&f.fellBack?`<div class="banner warn"><span>직접 선택한 예시 문구예요. LLM이 생성한 결과가 아닙니다.</span></div>`:f.fellBack?`<div class="banner warn"><span>AI에 연결되지 않아 테스트 문구로 준비했어요. 연결되면 같은 버튼으로 다시 만들 수 있어요.</span></div>`:`<div class="banner good"><span><b>${esc(f.generatedBy||'AI')}로 채널별 홍보물을 만들었어요.</b> 사진 ${f.analyzedPhotos||0}장과 ${guestMode?'직접 입력한 설명':'가게 기본 정보'}를 함께 사용했어요.</span></div>`}
+  const basis=guestMode?'직접 입력한 설명':'가게 기본 정보';
+  return `${exampleMode&&f.fellBack?`<div class="banner info"><span>예시 가게용으로 미리 만든 글이에요.</span></div>`:f.fellBack?`<div class="banner warn"><span>AI에 연결되지 않아 테스트 문구로 준비했어요. 연결되면 같은 버튼으로 다시 만들 수 있어요.</span></div>`:`<div class="banner good"><span><b>AI가 채널별 글을 만들었어요.</b> 사진 ${f.analyzedPhotos||0}장과 ${basis}${eulReul(basis)} 함께 사용했어요.</span></div>`}
   ${f.autoNote?`<div class="banner good"><span>${ic('check',16)} ${esc(f.autoNote)} 그대로 올려도 돼요.</span></div>`:''}
   ${quality.length?`<details class="banner warn"><summary>게시 전 문구 확인 ${quality.length}개</summary><ul>${quality.map(q=>`<li>${esc(q)}</li>`).join('')}</ul><p class="small">아래 해당 채널에서 직접 고치거나 ‘더 짧게’ 등을 눌러 다듬을 수 있어요.</p></details>`:''}`;
 }
 function createPosts(f){
   const POST_CH=DRAFT_CH.filter(c=>c!=='shorts');
-  if(!POST_CH.includes(f.tab)) f.tab=exampleMode?'insta':'blog';
+  if(!POST_CH.includes(f.tab)) f.tab='blog';
   const c=f.tab,ch=CHMAP[c],d=f.drafts[c]||{body:''};
   return `${createChrome('2. 글 생성','블로그와 SNS에 올릴 글을 확인하고 필요한 부분만 고치세요.')}
   ${createBanners(f)}
@@ -1946,11 +1962,10 @@ function createPosts(f){
     <div class="mk-head"><span class="num">1</span><h2>글 내용 확인</h2><small>직접 수정 가능</small></div>
     <div class="mk-body">
       <div class="guide">올릴 곳을 하나씩 눌러 글을 확인하세요. 필요한 부분만 고치고 저장하면 됩니다.</div>
-      <div class="post-tabs" role="tablist">${POST_CH.map(x=>`<button class="post-tab ${f.tab===x?'on':''}" role="tab" aria-selected="${f.tab===x}" data-act="tab" data-v="${x}">${CHMAP[x].name}${exampleMode&&!f.selected.includes(x)?' (안 올림)':''}</button>`).join('')}</div>
+      <div class="post-tabs" role="tablist">${POST_CH.map(x=>`<button class="post-tab ${f.tab===x?'on':''}" role="tab" aria-selected="${f.tab===x}" data-act="tab" data-v="${x}">${CHMAP[x].name}</button>`).join('')}</div>
       <div class="post-columns">
         <div class="post-panel">
           <h3>${chMark(ch)}${esc(ch.name)}</h3>
-          ${exampleMode?`<label class="row small" style="gap:6px"><input type="checkbox" data-sel="${c}" ${f.selected.includes(c)?'checked':''} ${S.conn[c]||c==='daangn'?'':'disabled'}> 올리기</label>`:''}
           ${ch.title?`<div class="field"><div class="label"><label for="dTitle">제목</label><span>직접 수정</span></div><input id="dTitle" class="inp" data-draft="title" value="${esc(d.title||'')}"></div>`:''}
           <div class="field"><div class="label"><label for="dBody">본문</label><span>직접 수정</span></div><textarea id="dBody" class="inp" data-draft="body" rows="${c==='blog'?12:7}">${esc(d.body||'')}</textarea></div>
           <div class="smallbtns post-tools">
@@ -1980,30 +1995,24 @@ function createShorts(f){
   <div class="navbar"><button class="btn" type="button" data-act="createStep" data-v="2">← 이전 단계</button><div class="right"><button class="btn skip" type="button" data-act="createStep" data-v="4">쇼츠 건너뛰기 →</button><button class="btn next" type="button" data-act="createStep" data-v="4">다음: 올리기 →</button></div></div>`;
 }
 function createPublish(f){
-  if(!exampleMode){f.whenMode='now';f.paceDropped=[];}
+  f.whenMode='now';f.paceDropped=[];
   const td=todos(f);
   const rows=CH.filter(c=>UPLOAD_CH.includes(c.id)).map(c=>{
     const on=f.selected.includes(c.id);
-    const avail=exampleMode?!!(S.conn[c.id]||exampleMode):!!OFFICIAL_PLATFORM[c.id];
-    let sub=c.how;
-    if(c.id==='blog'&&!S.pcOn)sub='서버 발행을 기다리고 있어요';
-    if(c.id==='place')sub=S.conn.place?'블로그 글이 소식 탭에 하루 안에 떠요':'스마트플레이스에서 ‘블로그 새소식 연결’을 한 번 해주세요';
-    if(c.id==='shorts'&&!S.shortsAudited)sub='지금은 비공개로만 올라가요 (구글 심사 전)';
-    if(!exampleMode)sub=OFFICIAL_PLATFORM[c.id]?'공식 계정을 연결하고 게시할 수 있어요':c.id==='blog'?'네이버 블로그는 별도 발행 경로를 사용해요':'현재 게시를 지원하지 않아요';
-    else if(!avail)sub='연결 안 됨 · 우리 가게 › 채널 연결에서 켜요';
+    const avail=!!OFFICIAL_PLATFORM[c.id];
+    const sub=OFFICIAL_PLATFORM[c.id]?'공식 계정을 연결하고 게시할 수 있어요':c.id==='blog'?'네이버 블로그는 별도 발행 경로를 사용해요':'현재 게시를 지원하지 않아요';
     const job=f.officialJobs?.[OFFICIAL_PLATFORM[c.id]]||f.officialReceipts?.[OFFICIAL_PLATFORM[c.id]]?.job;
-    const how=!channelLinked(c.id)||String(sub).includes('연결 안 됨')?guideMini(c.id,'연결 방법 ›'):'';
-    return `<div data-official-channel="${c.id}" class="upload-channel ${f.tab===c.id?'on':''}"><span class="uc-icon" style="background:${c.color}">${esc(c.mark)}</span><button type="button" class="upload-pick" data-act="tab" data-v="${c.id}"><b>${esc(c.name)}</b><small>${esc(sub)}</small><small data-official-row-status aria-live="polite">${!exampleMode&&job?esc(officialJobLabel(job)):""}</small></button>${how}<button type="button" class="switch upload-switch ${on?'on':''}" role="switch" aria-checked="${on}" data-act="toggleSel" data-v="${c.id}" ${avail?'':'disabled'} aria-label="${esc(c.name)} 올리기"></button></div>`;
+    const how=!channelLinked(c.id)?guideMini(c.id,'연결 방법 ›'):'';
+    return `<div data-official-channel="${c.id}" class="upload-channel ${f.tab===c.id?'on':''}"><span class="uc-icon" style="background:${c.color}">${esc(c.mark)}</span><button type="button" class="upload-pick" data-act="tab" data-v="${c.id}"><b>${esc(c.name)}</b><small>${esc(sub)}</small><small data-official-row-status aria-live="polite">${job?esc(officialJobLabel(job)):""}</small></button>${how}<button type="button" class="switch upload-switch ${on?'on':''}" role="switch" aria-checked="${on}" data-act="toggleSel" data-v="${c.id}" ${avail?'':'disabled'} aria-label="${esc(c.name)} 올리기"></button></div>`;
   }).join('');
-  const times=exampleMode?[['now','지금'],['rec','추천 '+fmtTime(f.recAt)],['tom','하루 뒤']]:[['now','지금 공개 게시']];
+  const times=[['now','지금 공개 게시']];
   const n=f.selected.length;
   return `${createChrome('4. 올리기','마지막 단계입니다. <b>올릴 곳 → 올릴 시간 → 올리기</b> 순서대로 진행하세요.')}
-  ${(f.paceDropped||[]).length?`<div class="banner info"><span>${f.paceDropped.map(x=>CHMAP[x].name).join('·')}은 오늘 이미 올려서 이번 글에선 뺐어요. 몰아서 올리면 노출이 떨어질 수 있어요.</span><button class="btn sm" data-act="when" data-v="tom">하루 뒤로 미루고 넣기</button></div>`:''}
+  ${exampleMode?'<div class="banner info" role="status"><span>예시 가게에서는 실제로 올라가지 않아요.</span></div>':''}
   <div class="mk-card">
     <div class="mk-head"><span class="num">1</span><h2>어디에 올릴까요?</h2><small>오른쪽 버튼을 눌러 선택</small></div>
     <div class="mk-body">
       <div class="guide"><b>파란색으로 켜진 채널에만 글을 올립니다.</b> 여러 곳을 선택할 수 있어요. 채널 이름을 누르면 그곳의 올리기 화면이 열려요.</div>
-      ${exampleMode?`<p><span class="chip warn">시연: 실제로는 안 올라가요</span></p>`:''}
       ${rows}
       <div class="upload-summary">선택됨: ${n}개 채널</div>
     </div>
@@ -2011,14 +2020,14 @@ function createPublish(f){
   <div class="mk-card">
     <div class="mk-head"><span class="num">2</span><h2>언제 올릴까요?</h2><small>하나만 선택</small></div>
     <div class="mk-body">
-      <div class="guide">${exampleMode?'잘 모르겠다면 <b>추천 시간</b>을 그대로 선택하세요.':'연결한 SNS 계정에 지금 공개 게시합니다.'}</div>
+      <div class="guide">연결한 SNS 계정에 지금 공개 게시합니다.</div>
       <div class="time-options">${times.map(([k,l])=>`<button type="button" class="time-choice ${f.whenMode===k?'on':''}" data-act="when" data-v="${k}">${l}</button>`).join('')}</div>
-      <div class="upload-note">${exampleMode?'추천 시간은 업종별 기본 시간이에요.':'공식 계정을 연결한 채널에 지금 공개 게시합니다. 예약 게시는 아직 지원하지 않아요.'}</div>
+      <div class="upload-note">공식 계정을 연결한 채널에 지금 공개 게시합니다. 예약 게시는 아직 지원하지 않아요.</div>
     </div>
   </div>
   ${aiConnected()&&td.length?todoCard(td):''}
-  ${exampleMode?`<section class="mk-card"><div class="mk-body stack"><div class="row between"><h2>선택한 채널에 올리기</h2><span class="chip warn">시연: 실제로는 안 올라가요</span></div>${aiConnected()&&td.length?`<button class="btn primary lg block" data-act="goTodo">위의 할 일 ${td.length}개만 하면 올릴 수 있어요 ↑</button>`:createLimitMessage()?`<button class="btn primary lg block" disabled>${esc(createLimitMessage())}</button>`:`<button class="btn primary lg block" data-act="approve" ${n?'':'disabled'}>${n?`승인하고 ${n}개 채널에 올리기`:'올릴 채널을 하나 이상 켜주세요'}</button>`}</div></section>`:publishPanel(f,td)}
-  <div class="navbar"><button class="btn" type="button" data-act="createStep" data-v="3">← 이전 단계</button><div class="right"><button class="btn dark" type="button" data-act="approve" ${n&&(!exampleMode||!createLimitMessage())?'':'disabled'}>선택한 채널에 올리기 →</button></div></div>`;
+  ${publishPanel(f,td)}
+  <div class="navbar"><button class="btn" type="button" data-act="createStep" data-v="3">← 이전 단계</button><div class="right"><button class="btn dark" type="button" data-act="approve" ${n?'':'disabled'}>선택한 채널에 올리기 →</button></div></div>`;
 }
 function createReview(f){
   const step=flowCreateStep(f);
@@ -2038,27 +2047,11 @@ function previewHtml(c,d,f){
   return `<div class="preview"><div class="pv-head">${chMark(ch,22)}이렇게 보여요${photos.length?` · 사진 ${photos.length}장`:''}</div>${photos.length?`<div class="pv-gallery">${photos.map(p=>`<img src="${esc(p.src)}" alt="${esc(p.caption)}" loading="lazy">`).join('')}</div>`:''}<div class="pv-body">${d.title?`<b style="font-size:16px">${esc(d.title)}</b>\n\n`:''}${esc(d.body||'')}</div></div>`;
 }
 function publishPanel(f,td){
-  if(exampleMode)return examplePublishPanel(f,td);
   if(OFFICIAL_PLATFORM[f.tab])return '<section id="official-publish-panel" class="card stack" aria-label="SNS 공식 게시"></section>';
   if(f.tab!=='blog')return '<section class="card stack"><h2>글 복사해서 올리기</h2><button class="btn primary" data-act="copyDraft">글 복사</button></section>';
   // 네이버 블로그에 공개 발행 임시 숨김
   // return '<section id="naver-publish-panel" class="card stack" aria-label="네이버 블로그 공개 발행"></section>';
   return '';
-}
-function examplePublishPanel(f,td){
-  const rows=CH.filter(c=>UPLOAD_CH.includes(c.id)).map(c=>{const on=f.selected.includes(c.id);const avail=c.id==='daangn'||c.id==='place'||S.conn[c.id];
-    let sub=c.how;if(c.id==='blog'&&!S.pcOn)sub='서버 발행을 기다리고 있어요';if(c.id==='place')sub=S.conn.place?'블로그 글이 소식 탭에 하루 안에 떠요':'스마트플레이스에서 ‘블로그 새소식 연결’을 한 번 해주세요';if(c.id==='shorts'&&!S.shortsAudited)sub='지금은 비공개로만 올라가요 (구글 심사 전)';if(c.id==='daangn')sub='글이 복사돼요 · 당근 앱에 붙여넣으면 끝';
-    const note=avail?sub:'연결 안 됨 · 우리 가게 › 채널 연결에서 켜요';
-    return `<div class="list-row" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left"><button type="button" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;border:0;background:none;text-align:left;padding:0" role="switch" aria-checked="${on}" data-act="toggleSel" data-v="${c.id}" ${avail?'':'disabled'}>${chMark(c)}<span class="stack" style="gap:0;flex:1"><b>${c.name}</b><span class="xs muted">${note}</span></span><span class="switch"></span></button>${avail?'':guideMini(c.id,'연결 방법 ›')}</div>`;}).join('');
-  const times=[['now','지금'],['rec','추천 '+fmtTime(f.recAt)],['tom','하루 뒤']];const n=f.selected.length;
-  return `<section class="card stack"><div class="row between"><h2>어디에, 언제 올릴까요?</h2><span class="chip warn">시연: 실제로는 안 올라가요</span></div>
-    <div class="grid2"><div>${rows}</div><div class="stack">
-      <div class="row">${times.map(([k,l])=>`<button class="tab" aria-selected="${f.whenMode===k}" data-act="when" data-v="${k}">${l}</button>`).join('')}</div>
-      <p class="xs muted">추천 시간은 ${IND[S.profile.industry]?IND[S.profile.industry].label+'에 맞춘 기본 시간':'기본 시간'}이에요.</p>
-      ${aiConnected()&&td.length?`<button class="btn primary lg block" data-act="goTodo">위의 할 일 ${td.length}개만 하면 올릴 수 있어요 ↑</button>`
-        :createLimitMessage()?`<button class="btn primary lg block" disabled>${esc(createLimitMessage())}</button>`
-        :`<button class="btn primary lg block" data-act="approve" ${n?'':'disabled'}>${n?`승인하고 ${n}개 채널에 올리기`:'올릴 채널을 하나 이상 켜주세요'}</button>`}
-    </div></div></section>`;
 }
 function uploadChannels(f){
   const p=S.posts.find(x=>x.id===f?.postId);
@@ -2163,7 +2156,7 @@ function viewStatus(){
   const list=sel?ps.filter(p=>dayKey(p.when)===sel):ps;
   const mats=Object.values(M).filter(m=>m.rep&&!m.archived),usedN=mats.filter(m=>m.used).length;
   const ls=S.placeStats.slice(-4).reverse();
-  const notice=exampleMode?'예시 가게예요. 바꾼 내용은 이번 접속에서만 보이고, 다시 들어오면 처음 예시로 돌아가요.':USE_RDS&&AUTH.user?'올린 글·할 일·플레이스 기록이 RDS에 저장돼요.':DB_STATUS==='ok'?'로그인하면 현황이 RDS에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.';
+  const notice=exampleMode?'예시 가게예요. 바꾼 내용은 이번 접속에서만 보이고, 다시 들어오면 처음 예시로 돌아가요.':USE_RDS&&AUTH.user?'내 계정에 안전하게 저장돼요.':DB_STATUS==='ok'?'로그인하면 현황이 내 계정에 저장돼요.':'서버 DB 연결 전에는 이 브라우저에만 저장돼요.';
   const hint=ps.length?`최근 글 ${ps.length}건 중 ${ps.filter(p=>!p.edited).length}건은 고치지 않고 승인했어요. 자료 ${mats.length}개 중 ${usedN}개를 글에 썼어요. 인스타·쇼츠·스레드의 저장·조회 수는 채널을 연결한 뒤에만 가져와요.`:'아직 올린 글이 없어요. 오늘 화면에서 주제를 고르면 여기서 진행을 볼 수 있어요.';
   const tasks=pa.map(x=>{
     const sub=(x.p.status[x.c]||{}).text||'';
@@ -2419,9 +2412,9 @@ function render(){
   const officialFlow=UI.flow;
   const officialAccount=!guestMode&&AUTH.user?AUTH.user.email:'guest';
   const officialManage=UI.modal==='channelCred'&&OFFICIAL_PLATFORM[UI.channelCredId];
-  const officialActive=!exampleMode&&(officialManage||(v==='create'&&officialFlow?.stage==='review'&&flowCreateStep(officialFlow)===4));
+  const officialActive=officialManage||(v==='create'&&officialFlow?.stage==='review'&&flowCreateStep(officialFlow)===4);
   mountOfficialPublish(officialActive?{
-    account:officialAccount,flow:officialManage?S:officialFlow,manageOnly:!!officialManage,
+    account:officialAccount,flow:officialManage?S:officialFlow,manageOnly:!!officialManage,example:exampleMode,
     getVideo:()=>officialFlow?completedShorts({...promotionBrief(officialFlow,M,S.profile),storeInfo:profileText()})?.blob||null:null,
     videoSourceKey:()=>officialFlow?promotionImageKey({...promotionBrief(officialFlow,M,S.profile),topic:officialFlow.topic+'\n'+profileText()}):'',
     getDraft:platform=>{syncInputs();const f=officialFlow,c=OFFICIAL_CHANNEL[platform],d=f?.drafts?.[c]||{};return {title:d.title||f?.topic||'',text:d.body||'',...(f?promotionPublishMedia(f,promotionBrief(f,M,S.profile)):{photos:[]})};},
@@ -2514,7 +2507,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.kind&&M[el.dataset.kind]){const m=M[el.dataset.kind];m.kind=el.value;m.status='ready';m.summary=m.summary==='정리 전 자료 · 종류를 골라주세요'?el.value+' 자료':m.summary;saveMat(m);render();}
   if(el.id==='emKind'&&UI.modal==='editMat'){UI.editDraft=snapEditDraft();UI.editDraft.kind=el.value;render();setTimeout(()=>{const t=$('#emText');if(t)t.focus();},0);}
 });
-function toggleSel(c){const f=UI.flow;if(!f)return;const i=f.selected.indexOf(c);if(i>=0)f.selected.splice(i,1);else{if(paceBlocked(c,f.whenMode==='now'?Date.now():f.when)){toast(`${CHMAP[c].name}은 그날 이미 올렸어요. ‘하루 뒤’로 바꾸면 넣을 수 있어요`);render();return;}f.selected.push(c);}if(c==='place'&&f.selected.includes('place')&&!f.selected.includes('blog'))toast('플레이스 소식은 블로그 글이 있어야 떠요');render();}
+function toggleSel(c){const f=UI.flow;if(!f)return;const i=f.selected.indexOf(c);if(i>=0)f.selected.splice(i,1);else{if(paceBlocked(c,f.whenMode==='now'?Date.now():f.when)){toast(`${CHMAP[c].name}${eunNeun(CHMAP[c].name)} 그날 이미 올렸어요.`);render();return;}f.selected.push(c);}if(c==='place'&&f.selected.includes('place')&&!f.selected.includes('blog'))toast('플레이스 소식은 블로그 글이 있어야 떠요');render();}
 function setPhotoFromMats(f){
   const photos=f.mats.map(id=>M[id]).filter(m=>m&&m.src==='photo'&&m.thumb&&!m.archived);
   const p=photos.find(m=>m.id===f.photoMat)||photos[0];
@@ -2558,7 +2551,7 @@ document.addEventListener('click',async e=>{
     }
     case 'hideGuideTip': try{localStorage.setItem('mj-guide-tip','1');}catch(_){} render(); break;
     case 'nav': {
-      if(guestMode&&!['create','library','status'].includes(v)){UI.flow=createFlow();UI.view='create';UI.modal=null;render();break;}
+      if(guestMode&&!['create','library','status','login','signup'].includes(v)){UI.flow=createFlow();UI.view='create';UI.modal=null;render();break;}
       if(v==='create'&&(!UI.flow||UI.flow.stage==='done')){
         if(blockNewPost()) break;
         UI.flow=createFlow(); S.draftFlow=null; persist();
@@ -2649,7 +2642,7 @@ document.addEventListener('click',async e=>{
     case 'inboxAll': UI.inboxOpen=true; render(); break;
     case 'inYes': case 'inNo': resolveInbox(b.dataset.i,a==='inYes'); break;
     case 'nextQ': S.qIndex=(S.qIndex||0)+1; UI.qAsk=null; UI.qDraft=''; persist(); render(); setTimeout(()=>{const el=$('#qAns')||$('#qAsk');el&&el.focus();},0); break;
-    case 'saveQ': { const q=((($('#qAsk')||{}).value)||activeQuestion()).trim(); const t=((UI.qDraft||($('#qAns')||{}).value)||'').trim(); if(!q){toast('질문을 적어주세요'); const qe=$('#qAsk'); qe&&qe.focus(); break;} if(!t){toast('답을 먼저 적어주세요'); const ae=$('#qAns'); ae&&ae.focus(); break;} S.stories.push({q,a:t,at:Date.now()}); S.qIndex=(S.qIndex||0)+1; UI.qAsk=null; UI.qDraft=''; S.example=false; await persist(true); render(); toast(USE_RDS&&AUTH.user?'가게 이야기에 저장했어요. RDS에도 반영돼요':'가게 이야기에 저장했어요. 다음 글부터 들어가요'); break; }
+    case 'saveQ': { const q=((($('#qAsk')||{}).value)||activeQuestion()).trim(); const t=((UI.qDraft||($('#qAns')||{}).value)||'').trim(); if(!q){toast('질문을 적어주세요'); const qe=$('#qAsk'); qe&&qe.focus(); break;} if(!t){toast('답을 먼저 적어주세요'); const ae=$('#qAns'); ae&&ae.focus(); break;} S.stories.push({q,a:t,at:Date.now()}); S.qIndex=(S.qIndex||0)+1; UI.qAsk=null; UI.qDraft=''; S.example=false; await persist(true); render(); toast(USE_RDS&&AUTH.user?'가게 이야기에 저장했어요. 내 계정에도 저장돼요':'가게 이야기에 저장했어요. 다음 글부터 들어가요'); break; }
     case 'dict': toggleDict(b.dataset.t); break;
     case 'libAdd': UI.modal='libAdd'; render(); break;
     case 'libHelp': UI.libHelp=!UI.libHelp; render(); break;
@@ -2705,7 +2698,7 @@ document.addEventListener('click',async e=>{
     case 'retryPhotoPreparation': await preparePhoto(UI.flow,true); break;
     case 'suggestTopic': {
       const f=UI.flow; if(!f) break;
-      if(selectedPhotoMats(f).length&&!exampleMode){await preparePhoto(f,true);break;}
+      if(selectedPhotoMats(f).length){await preparePhoto(f,true);break;}
       const pm=M[f.photoMat];
       if(pm&&pm.status==='pending'&&cap.sample){toast('아직 사진을 읽고 있어요. 잠시 후 다시 눌러주세요');break;}
       let idea=photoTopic(pm), from='photo';
@@ -2742,7 +2735,7 @@ document.addEventListener('click',async e=>{
     case 'openSetup': { if(freeMode) break; if(AUTH.user&&!exampleMode){openMemberCreate(); render(); window.scrollTo(0,0); break;} const r=reqStatus(); const p=S.profile; UI.setupStep=!p.name||!p.area||!p.hours?2:r.missing.some(x=>x.label==='차별점')&&r.missing.length===1?4:3; UI.view='setup'; render(); window.scrollTo(0,0); break; }
     case 'setInd': clearMenuImport(); UI.indPicked=true; S.profile.industry=v; S.profile.industryPicked=!!IND[v]; S.profile.banned=Array.from(new Set(IND[v].banned.concat((S.profile.banned||[]).filter(b=>!Object.values(IND).some(t=>t.banned.includes(b)))))); S.topics=null; S.example=false; persist(); render(); break;
     case 'setupStep': UI.setupStep=Number(v); render(); window.scrollTo(0,0); break;
-    case 'setupDone': S.setupDone=true; S.example=false; persist(true); UI.view='home'; render(); window.scrollTo(0,0); toast(USE_RDS&&AUTH.user?'준비 끝! 가게 정보를 RDS에 저장했어요':'준비 끝! 오늘 찍은 사진이나 추천 주제로 첫 글을 만들어 보세요'); break;
+    case 'setupDone': S.setupDone=true; S.example=false; persist(true); UI.view='home'; render(); window.scrollTo(0,0); toast(USE_RDS&&AUTH.user?'준비 끝! 가게 정보를 내 계정에 저장했어요':'준비 끝! 오늘 찍은 사진이나 추천 주제로 첫 글을 만들어 보세요'); break;
     case 'fieldChip': { const k=b.dataset.k; const r=IND[S.profile.industry].req.find(x=>x.k===k); S.profile.fields=S.profile.fields||{}; if(r.type==='one'){S.profile.fields[k]=S.profile.fields[k]===v?'':v;} else {const a=S.profile.fields[k]||[]; S.profile.fields[k]=a.includes(v)?a.filter(x=>x!==v):a.concat([v]);} S.example=false; persist(); render(); break; }
     case 'strEx': { const el=$('#strNew'); if(el){el.value=v; el.focus(); toast('우리 가게에 맞게 고친 뒤 [추가]를 누르세요');} break; }
     case 'tglAud': { const f=UI.flow; f.aud=f.aud||[]; f.aud=f.aud.includes(v)?f.aud.filter(x=>x!==v):f.aud.concat([v]); S.lastAud=f.aud.slice(); persistFlow(); render(); break; }
@@ -2756,12 +2749,12 @@ document.addEventListener('click',async e=>{
     case 'filter': UI.filter=v; render(); break;
     case 'editMat': { const m=M[v]; if(!m||m.status==='pending')break; UI.editId=v; UI.editMenus=(m.menu||[]).slice(); UI.editDraft=null; UI.modal='editMat'; render(); setTimeout(()=>{const el=$('#emSummary');el&&el.focus();},0); break; }
     case 'editMatMenu': { const a=UI.editMenus||[]; UI.editMenus=a.includes(v)?a.filter(x=>x!==v):a.concat([v]); UI.editDraft=snapEditDraft(); render(); break; }
-    case 'saveEditMat': { const m=M[UI.editId]; if(!m)break; const kind=($('#emKind')||{}).value||m.kind; const summary=((($('#emSummary')||{}).value)||'').trim(); if(!summary){toast('설명을 적어주세요');break;} const body=((($('#emText')||{}).value)||'').trim(); if(editMatNeedsText(kind)&&!body){toast(`${kind} 내용을 적어주세요`); const t=$('#emText'); t&&t.focus(); break;} m.kind=KINDS.includes(kind)?kind:(m.kind||'메뉴'); m.summary=summary.slice(0,80); m.tags=(((($('#emTags')||{}).value)||'').split(/[,，、]/).map(s=>s.trim()).filter(Boolean).slice(0,6)); m.menu=(UI.editMenus||[]).filter(n=>S.profile.menu.some(x=>x.name===n)); const ends=(($('#emEnds')||{}).value)||''; m.ends=ends||null; if(editMatNeedsText(kind))m.text=body.slice(0,3000); else if($('#emText'))m.text=($('#emText').value||'').slice(0,3000); if(m.status==='manual'||m.status==='error')m.status='ready'; await saveMat(m); UI.modal=null; UI.editId=null; UI.editMenus=null; UI.editDraft=null; render(); toast(USE_RDS&&AUTH.user?'자료를 수정했어요. RDS에도 반영돼요':'자료를 수정했어요'); break; }
+    case 'saveEditMat': { const m=M[UI.editId]; if(!m)break; const kind=($('#emKind')||{}).value||m.kind; const summary=((($('#emSummary')||{}).value)||'').trim(); if(!summary){toast('설명을 적어주세요');break;} const body=((($('#emText')||{}).value)||'').trim(); if(editMatNeedsText(kind)&&!body){toast(`${kind} 내용을 적어주세요`); const t=$('#emText'); t&&t.focus(); break;} m.kind=KINDS.includes(kind)?kind:(m.kind||'메뉴'); m.summary=summary.slice(0,80); m.tags=(((($('#emTags')||{}).value)||'').split(/[,，、]/).map(s=>s.trim()).filter(Boolean).slice(0,6)); m.menu=(UI.editMenus||[]).filter(n=>S.profile.menu.some(x=>x.name===n)); const ends=(($('#emEnds')||{}).value)||''; m.ends=ends||null; if(editMatNeedsText(kind))m.text=body.slice(0,3000); else if($('#emText'))m.text=($('#emText').value||'').slice(0,3000); if(m.status==='manual'||m.status==='error')m.status='ready'; await saveMat(m); UI.modal=null; UI.editId=null; UI.editMenus=null; UI.editDraft=null; render(); toast(USE_RDS&&AUTH.user?'자료를 수정했어요. 내 계정에도 저장돼요':'자료를 수정했어요'); break; }
     case 'pin': { const m=M[v]; m.pinned=!m.pinned; if(m.pinned)m.excluded=false; saveMat(m); render(); toast(m.pinned?'이 자료를 먼저 골라요':'고정을 풀었어요'); break; }
     case 'excl': { const m=M[v]; m.excluded=!m.excluded; if(m.excluded)m.pinned=false; saveMat(m); render(); break; }
     case 'unarchive': { const m=M[v]; m.archived=false; m.lastUsed=Date.now(); if(m.ends&&new Date(m.ends).getTime()<Date.now())m.ends=null; saveMat(m); render(); break; }
     case 'delMat': UI.delAsk=v; UI.libMore=null; UI.modal='delMat'; render(); break;
-    case 'confirmDelMat': { const id=UI.delAsk; if(!id||(!M[id]&&!AUTH.user)){UI.modal=null; UI.delAsk=null; render(); break;} UI.modal=null; UI.delAsk=null; const deleted=await deleteMat(id); render(); if(deleted)toast(USE_RDS&&AUTH.user?'자료를 지웠어요. RDS에서도 삭제돼요':'자료를 지웠어요'); break; }
+    case 'confirmDelMat': { const id=UI.delAsk; if(!id||(!M[id]&&!AUTH.user)){UI.modal=null; UI.delAsk=null; render(); break;} UI.modal=null; UI.delAsk=null; const deleted=await deleteMat(id); render(); if(deleted)toast(USE_RDS&&AUTH.user?'자료를 지웠어요. 내 계정에서도 지워져요':'자료를 지웠어요'); break; }
     case 'saveStore': { const ok=await persist(true); toast(ok===false?'클라우드 저장에 실패했어요':'가게 정보를 저장했어요'); break; }
     case 'tone': S.profile.tone=v; persist(); render(); break;
     case 'addMenu': { const n=$('#mName').value.trim(),pr=parseMenuPrice($('#mPrice').value); if(!n||pr===null){toast('메뉴 이름과 올바른 원 단위 가격을 적어주세요');break;} S.profile.menu=applyMenuImport(S.profile.menu,[{name:n,price:String(pr),ok:true}]).menu; S.example=false; persist(true); render(); break; }
@@ -2773,7 +2766,7 @@ document.addEventListener('click',async e=>{
     case 'menuCancel': clearMenuImport(); render(); break;
     case 'editStr': UI.storeEdit={i:Number(b.dataset.i)}; render(); { const se=$('#strEdit'); if(se)se.focus(); } break;
     case 'cancelEdit': UI.storeEdit=null; render(); break;
-    case 'saveStr': { const t=$('#strEdit').value.trim(); if(t){S.profile.strengths[Number(b.dataset.i)]=t;persist(true);} UI.storeEdit=null; render(); toast(USE_RDS&&AUTH.user?'저장했어요. RDS에도 반영돼요':'저장했어요. 다음 글부터 반영돼요'); break; }
+    case 'saveStr': { const t=$('#strEdit').value.trim(); if(t){S.profile.strengths[Number(b.dataset.i)]=t;persist(true);} UI.storeEdit=null; render(); toast(USE_RDS&&AUTH.user?'저장했어요. 내 계정에도 저장돼요':'저장했어요. 다음 글부터 반영돼요'); break; }
     case 'delStr': S.profile.strengths.splice(Number(b.dataset.i),1); persist(true); render(); break;
     case 'addStr': { const t=$('#strNew').value.trim(); if(!t)break; S.profile.strengths.push(t); persist(true); render(); break; }
     case 'delBan': S.profile.banned.splice(Number(b.dataset.i),1); persist(); render(); break;
@@ -2791,12 +2784,12 @@ document.addEventListener('click',async e=>{
     case 'approvePhotoFaces': selectedPhotoMats(UI.flow).filter(m=>m.faces).forEach(m=>{m.faceApproved=true;m.excluded=false;saveMat(m);S.inbox=S.inbox.filter(x=>!(x.type==='face'&&x.mat===m.id));});UI.flow.generateError='';persist();render();break;
     case 'copyDraft': {const d=UI.flow.drafts[UI.flow.tab];try{await navigator.clipboard.writeText((d.title?d.title+'\n\n':'')+d.body);toast('홍보 글을 복사했어요. SNS에 붙여넣으세요.');}catch(_){toast('복사가 허용되지 않았어요. 본문을 선택해 복사해 주세요.');}break;}
     case 'backInput': UI.flow.stage='input'; UI.flow.createStep=2; persistFlow(); render(); break;
-    case 'createStep': { const n=Number(v); if(!UI.flow||UI.flow.stage!=='review'||![2,3,4].includes(n)) break; UI.flow.createStep=n; if(n===2&&UI.flow.tab==='shorts')UI.flow.tab=exampleMode?'insta':'blog'; if(n===3)UI.flow.tab='shorts'; if(n===4)UI.flow.tab=exampleMode?'insta':UI.flow.selected.find(c=>OFFICIAL_PLATFORM[c])||'insta'; persistFlow(); render(); window.scrollTo(0,0); break; }
+    case 'createStep': { const n=Number(v); if(!UI.flow||UI.flow.stage!=='review'||![2,3,4].includes(n)) break; UI.flow.createStep=n; if(n===2&&UI.flow.tab==='shorts')UI.flow.tab='blog'; if(n===3)UI.flow.tab='shorts'; if(n===4)UI.flow.tab=UI.flow.selected.find(c=>OFFICIAL_PLATFORM[c])||'insta'; persistFlow(); render(); window.scrollTo(0,0); break; }
     case 'saveDraft': persistFlow(true); toast('이 채널 글을 저장했어요.'); break;
     case 'resetCreate': if(!window.confirm('작성 중인 사진, 글, 쇼츠를 모두 지우고 1단계부터 다시 할까요?')) break; resetCreateFlow(); break;
     case 'tab': UI.flow.tab=v; persistFlow(); render(); break;
     case 'toggleSel': toggleSel(v); break;
-    case 'rw': await doRewrite({short:'핵심만 남겨 절반 길이로 줄여라',friendly:'더 친근하고 말하듯 바꿔라',detail:'이번 글 자료와 가게 이야기의 구체적인 디테일을 하나 더 넣어라'}[v]); break;
+    case 'rw': await doRewrite(v); break;
     case 'restore': { const f=UI.flow; f.drafts[f.tab]=JSON.parse(JSON.stringify(f.orig[f.tab])); render(); break; }
     case 'when': { const f=UI.flow; f.whenMode=v; f.when=v==='now'?Date.now():v==='rec'?f.recAt:f.recAt+DAY; const back=(f.paceDropped||[]).filter(c=>!paceBlocked(c,f.when)); back.forEach(c=>{if(!f.selected.includes(c))f.selected.push(c);}); f.paceDropped=(f.paceDropped||[]).filter(c=>!back.includes(c)); if(back.length)toast(`${back.map(c=>CHMAP[c].name).join('·')}도 다시 넣었어요`); render(); break; }
     case 'goTodo': goTodo(); break;
@@ -2808,7 +2801,7 @@ document.addEventListener('click',async e=>{
     case 'editPost': { const p=S.posts.find(x=>x.id===UI.postId); if(!p||p.example)break; const msg=editLimitMessage(p); if(msg){toast(msg);break;} UI.postEditing=true; UI.postDraft=JSON.parse(JSON.stringify(p.drafts||{})); render(); break; }
     case 'cancelPostEdit': UI.postEditing=false; UI.postDraft=null; render(); break;
     case 'savePostEdit': { await savePostEdit(); break; }
-    case 'delPost': if(UI.delPostAsk!==UI.postId){UI.delPostAsk=UI.postId;toast('한 번 더 누르면 기록을 지워요 (채널에 올라간 글은 그대로예요)');setTimeout(()=>UI.delPostAsk=null,3000);break;} S.posts=S.posts.filter(x=>x.id!==UI.postId); UI.modal=null; await persist(true); render(); toast(USE_RDS&&AUTH.user?'기록을 지웠어요. RDS에서도 삭제돼요':'기록을 지웠어요'); break;
+    case 'delPost': if(UI.delPostAsk!==UI.postId){UI.delPostAsk=UI.postId;toast('한 번 더 누르면 기록을 지워요 (채널에 올라간 글은 그대로예요)');setTimeout(()=>UI.delPostAsk=null,3000);break;} S.posts=S.posts.filter(x=>x.id!==UI.postId); UI.modal=null; await persist(true); render(); toast(USE_RDS&&AUTH.user?'기록을 지웠어요. 내 계정에서도 지워져요':'기록을 지웠어요'); break;
     case 'fixReplace': case 'fixDrop': { const f=UI.flow; const t=todos(f).find(x=>x.id===v); if(t){applyFix(f.drafts[t.ch],t.pb,a==='fixReplace'?'replace':'drop'); toast('고쳤어요');} render(); break; }
     case 'dropPhotoCh': { const f=UI.flow; f.selected=f.selected.filter(c=>!CHMAP[c].photo); toast('사진 없이 되는 채널만 남겼어요'); render(); break; }
     case 'approve': await doApprove(); break;
@@ -2825,10 +2818,10 @@ document.addEventListener('click',async e=>{
     }
     case 'newPost': if(blockNewPost()) break; UI.flow=createFlow(); S.draftFlow=null; persist(); render(); break;
     case 'copy': { const p=S.posts.find(x=>x.id===b.dataset.p); const d=p&&p.drafts[b.dataset.c==='place'?'blog':b.dataset.c]; if(!d)break; try{await navigator.clipboard.writeText((d.title?d.title+'\n\n':'')+d.body);toast('글을 복사했어요. 앱에 붙여넣고 사진을 넣어주세요');}catch(_){toast('복사가 막혀 있어요. 글을 길게 눌러 복사해 주세요');} break; }
-    case 'retry': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'서버에서 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'서버로 다시 보냈어요. RDS에도 반영돼요':'서버로 다시 보냈어요 (시연)');} break; }
-    case 'markDone': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'사장님이 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'완료로 표시했어요. RDS에도 반영돼요':'완료로 표시했어요');} break; }
-    case 'savePs': { const dir=Number(($('#psDir').value||'').replace(/[^\d]/g,'')),call=Number(($('#psCall').value||'').replace(/[^\d]/g,'')); if(!$('#psDir').value&&!$('#psCall').value){toast('숫자를 적어주세요');break;} const d=new Date(); S.placeStats.push({week:(d.getMonth()+1)+'월 '+Math.ceil(d.getDate()/7)+'주',dir,call,posts:weekPosts().length,at:Date.now()}); await persist(true); render(); toast(USE_RDS&&AUTH.user?'플레이스 기록을 저장했어요. RDS에도 반영돼요':'기록했어요'); break; }
-    case 'pc': { S.pcOn=!S.pcOn; let n=0; if(S.pcOn){S.posts.forEach(p=>{if(p.status.blog&&p.status.blog.state==='wait'){p.status.blog={state:'done',text:'서버에서 올렸어요'};n++;}});} await persist(true); render(); if(n)toast(USE_RDS&&AUTH.user?`기다리던 블로그 글 ${n}개를 올렸어요. RDS에도 반영돼요`:`기다리던 블로그 글 ${n}개를 올렸어요 (시연)`); else toast(USE_RDS&&AUTH.user?(S.pcOn?'발행 켜짐 · RDS에 저장돼요':'발행 꺼짐 · RDS에 저장돼요'):(S.pcOn?'시연: 발행 켜짐':'시연: 발행 꺼짐')); break; }
+    case 'retry': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'서버에서 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'서버로 다시 보냈어요. 내 계정에도 저장돼요':'서버로 다시 보냈어요 (시연)');} break; }
+    case 'markDone': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'사장님이 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'완료로 표시했어요. 내 계정에도 저장돼요':'완료로 표시했어요');} break; }
+    case 'savePs': { const dir=Number(($('#psDir').value||'').replace(/[^\d]/g,'')),call=Number(($('#psCall').value||'').replace(/[^\d]/g,'')); if(!$('#psDir').value&&!$('#psCall').value){toast('숫자를 적어주세요');break;} const d=new Date(); S.placeStats.push({week:(d.getMonth()+1)+'월 '+Math.ceil(d.getDate()/7)+'주',dir,call,posts:weekPosts().length,at:Date.now()}); await persist(true); render(); toast(USE_RDS&&AUTH.user?'플레이스 기록을 저장했어요. 내 계정에도 저장돼요':'기록했어요'); break; }
+    case 'pc': { S.pcOn=!S.pcOn; let n=0; if(S.pcOn){S.posts.forEach(p=>{if(p.status.blog&&p.status.blog.state==='wait'){p.status.blog={state:'done',text:'서버에서 올렸어요'};n++;}});} await persist(true); render(); if(n)toast(USE_RDS&&AUTH.user?`기다리던 블로그 글 ${n}개를 올렸어요. 내 계정에도 저장돼요`:`기다리던 블로그 글 ${n}개를 올렸어요 (시연)`); else toast(USE_RDS&&AUTH.user?(S.pcOn?'발행 켜짐 · 내 계정에 저장돼요':'발행 꺼짐 · 내 계정에 저장돼요'):(S.pcOn?'시연: 발행 켜짐':'시연: 발행 꺼짐')); break; }
     case 'openChannelCred': openChannelCred(v); break;
     case 'saveChannelCred': {
       const id=UI.channelCredId; if(!CHMAP[id])break;
@@ -2916,7 +2909,7 @@ async function savePostEdit(){
   UI.postEditing=false; UI.postDraft=null;
   await loadQuota();
   render();
-  toast(USE_RDS&&AUTH.user?'글을 수정했어요. RDS에도 반영돼요':'글을 수정했어요');
+  toast(USE_RDS&&AUTH.user?'글을 수정했어요. 내 계정에도 저장돼요':'글을 수정했어요');
 }
 async function startFromTopic(t){
   if(blockNewPost()) return;
@@ -2926,11 +2919,12 @@ async function startFromTopic(t){
   setPhotoFromMats(f);
   f.fromTopic=true;
   render();window.scrollTo(0,0);
+  void preparePhoto(f);
 }
 async function doTopics(btn){
   if(!cap.sample){toast('AI가 꺼져 있어 기본 제안을 보여드려요');return;}
   btn.disabled=true;btn.textContent='고르는 중…';
-  try{const list=await aiTopics();S.topics={date:today(),list};await persist(true);toast(USE_RDS&&AUTH.user?'맞춤 추천을 저장했어요. RDS에도 반영돼요':'맞춤 추천을 골랐어요');}
+  try{const list=await aiTopics();S.topics={date:today(),list};await persist(true);toast(USE_RDS&&AUTH.user?'맞춤 추천을 저장했어요. 내 계정에도 저장돼요':'맞춤 추천을 골랐어요');}
   catch(e){toast(e&&e.code==='rate_limited'?'잠시 후 다시 눌러주세요':'추천을 못 받았어요. 기본 제안을 보여드려요');}
   render();
 }
@@ -2964,9 +2958,15 @@ async function doGenerate(exampleOnly=false){
     if(!exampleOnly&&!aiUnavailable&&blockedPhoto){stopGenerate(f,blockedPhoto.faces&&!blockedPhoto.faceApproved?'사진 속 사람의 동의를 확인하거나 해당 사진을 빼주세요.':'선택한 사진 중 홍보에 사용할 수 없는 자료가 있어요. 가게 사진으로 바꿔주세요.');return;}
     const pm=M[f.photoMat],qs=flowQuestions(f);f.qa=[];Object.entries(f.answers||{}).forEach(([i,a])=>{if(a&&a.trim()&&qs[i]){f.qa.push({q:qs[i],a:a.trim()});if(!S.stories.some(x=>x.a===a.trim()))S.stories.push({q:qs[i],a:a.trim(),at:Date.now()});}});if(f.qa.length)persist();
     const sample=cap.sample,provider=UI.aiProvider;
-    f.stage='gen';f.genMsg=exampleOnly||aiUnavailable?'테스트 글을 준비하고 있어요':photos.length?(guestMode?'사진을 읽어 SNS를 만들고 있어요':'사진과 기본 정보를 함께 읽어 SNS를 만들고 있어요'):'채널별로 글을 쓰고 있어요';render();window.scrollTo(0,0);
+    f.stage='gen';f.genMsg=photos.length?(guestMode?'사진을 읽어 SNS를 만들고 있어요':'사진과 기본 정보를 함께 읽어 SNS를 만들고 있어요'):'채널별로 글을 쓰고 있어요';render();window.scrollTo(0,0);
     let r;
-    if(exampleOnly||aiUnavailable){f.topic=f.topic||'우리 가게 소개';r=fallbackDrafts(f);}
+    if(exampleMode){
+      await new Promise(resolve=>setTimeout(resolve,2200));
+      if(!current())return;
+      f.topic=f.topic||'우리 가게 소개';
+      const menu=S.profile.menu[0]||{};
+      r=exampleDrafts({name:S.profile.name,area:S.profile.area,hours:S.profile.hours,menuName:menu.name||'',price:Number(menu.price)||0,strength:S.profile.strengths[0]||'',story:(S.stories[0]&&S.stories[0].a)||'',topic:f.topic,note:f.note||'',photo:(M[f.photoMat]&&M[f.photoMat].summary)||''});
+    }else if(exampleOnly||aiUnavailable){f.topic=f.topic||'우리 가게 소개';r=fallbackDrafts(f);}
     else if(photos.length){
       const prompt=buildPhotoPromotionPrompt({storeInfo:profileText(),topic:f.topic,note:[f.note,...f.qa.map(x=>x.a)].filter(Boolean).join('\n'),audience:f.aud||[],reason:[...(f.why||[]),f.whyDetail].filter(Boolean).join(' · '),materials:matsText(f.mats.filter(id=>!photos.some(m=>m.id===id))),stories:S.stories.map(s=>s.a),photoCount:photos.length});
       const images=await Promise.all(photos.map(m=>photoBlob(m.thumb)));if(!current())return;
@@ -2981,22 +2981,23 @@ async function doGenerate(exampleOnly=false){
     const drafts={};DRAFT_CH.forEach(c=>{const x=r[c]||{};drafts[c]={title:x.title||'',body:String(x.body||'')};});
     f.drafts=drafts;f.fellBack=exampleOnly||aiUnavailable;f.generatedBy=exampleOnly||aiUnavailable?'':PROVIDER_LABELS[provider];f.genMsg='가격·영업시간·금지 표현을 확인하고 있어요';render();
     await autoFixAll(f,false);if(!current())return;
-    f.orig=JSON.parse(JSON.stringify(f.drafts));delete f.promotionImages;f.stage='review';f.createStep=2;f.tab=exampleMode?'insta':'blog';f.startedAt=Date.now();f.generateError='';UI.aiError='';await persistFlow(true);render();window.scrollTo(0,0);if(USE_RDS&&AUTH.user&&!freeMode&&!exampleMode&&!aiUnavailable)toast('초안을 만들었어요. RDS에도 임시 저장돼요');
+    f.orig=JSON.parse(JSON.stringify(f.drafts));delete f.promotionImages;f.stage='review';f.createStep=2;f.tab='blog';f.startedAt=Date.now();f.generateError='';UI.aiError='';await persistFlow(true);render();window.scrollTo(0,0);if(USE_RDS&&AUTH.user&&!freeMode&&!exampleMode&&!aiUnavailable)toast('초안을 만들었어요. 내 계정에도 임시 저장돼요');
   }catch(e){
     if(!current())return;
     if(e&&['not_configured','not_granted','no_sample'].includes(e.code)){
       f.topic=f.topic||'우리 가게 소개';
       const sampleDrafts=fallbackDrafts(f),drafts={};
       DRAFT_CH.forEach(c=>{const x=sampleDrafts[c]||{};drafts[c]={title:x.title||'',body:String(x.body||'')};});
-      f.drafts=drafts;f.fellBack=true;f.generatedBy='';f.generateError='';UI.aiError='';f.stage='review';f.createStep=2;f.tab=exampleMode?'insta':'blog';f.startedAt=Date.now();
+      f.drafts=drafts;f.fellBack=true;f.generatedBy='';f.generateError='';UI.aiError='';f.stage='review';f.createStep=2;f.tab='blog';f.startedAt=Date.now();
       await persistFlow(true);render();window.scrollTo(0,0);return;
     }
     f.stage='input';f.generateError=e?.message||'AI 홍보물을 만들지 못했어요. 다시 시도해 주세요.';UI.aiError=f.generateError;render();window.scrollTo(0,0);
   }finally{generationGate.finish(job);if(f.job===job)f.job=null;if(freeMode)void loadFreeQuota();}
 }
-async function doRewrite(instruction,issues){
-  if(exampleMode){toast('예시 가게는 샘플 글만 보여요.');return;}
+async function doRewrite(kind,issues){
+  const instruction={short:'핵심만 남겨 절반 길이로 줄여라',friendly:'더 친근하고 말하듯 바꿔라',detail:'이번 글 자료와 가게 이야기의 구체적인 디테일을 하나 더 넣어라'}[kind]||kind;
   const f=UI.flow,c=f.tab;
+  if(exampleMode){f.drafts[c]=exampleRewrite(kind,f.drafts[c]||{title:'',body:''});render();return;}
   if(!cap.sample){toast('AI 연결이 있어야 자동으로 고쳐요. 직접 고쳐주세요');return;}
   f.busy='고치는 중…';render();
   try{const r=await aiRewrite(c,f.drafts[c],instruction,issues,f.mats);if(r&&r.body){f.drafts[c]={title:r.title!=null?r.title:f.drafts[c].title,body:r.body};contentProblems(f.drafts[c]).forEach(pb=>applyFix(f.drafts[c],pb,'replace'));}}
@@ -3016,7 +3017,8 @@ function recordOfficialPost(f,platform,job){
   void persistFlow(true);
 }
 async function doApprove(){
-  if(!exampleMode){
+  if(exampleMode){toast('예시 가게에서는 실제로 올라가지 않아요.');return;}
+  {
     const f=UI.flow;if(!f)return;
     if(f.selected.includes('blog')){f.selected=f.selected.filter(c=>c!=='blog');toast('네이버 블로그는 별도 발행 경로를 이용해 주세요. 선택한 SNS를 확인한 뒤 다시 눌러주세요.');render();return;}
     if(!f.selected.length){toast('게시할 SNS를 선택해 주세요.');return;}
@@ -3027,27 +3029,6 @@ async function doApprove(){
     finally{f.officialSubmitting=false;}
     return;
   }
-  const blocked=createLimitMessage(); if(blocked){toast(blocked);render();return;}
-  const f=UI.flow;if(aiConnected()&&todos(f).length){goTodo();return;}f.selected=f.selected.filter(c=>!paceBlocked(c,f.whenMode==='now'?Date.now():f.when));if(!f.selected.length){toast('올릴 채널이 없어요');render();return;}
-  const id='p'+Date.now(),when=f.whenMode==='now'?Date.now():f.when;
-  const status={};f.selected.forEach(c=>status[c]=simulateStatus(c,f.whenMode,when));
-  const changed=DRAFT_CH.some(c=>f.drafts[c].body!==f.orig[c].body||f.drafts[c].title!==f.orig[c].title);
-  const order=c=>CH.findIndex(x=>x.id===c);
-  S.posts.push({id,topic:f.topic,when,whenMode:f.whenMode,channels:f.selected.slice().sort((a,b)=>order(a)-order(b)),status,drafts:f.drafts,mats:f.mats.slice(),edited:changed,approveSec:Math.round((Date.now()-f.startedAt)/1000),caught:f.caught||0,appeal:appeal('blog',f.drafts.blog,f).score,photoMat:f.photoMat||null,at:Date.now()});
-  if(S.posts.length>40)S.posts=S.posts.slice(-40);
-  f.mats.forEach(mid=>{const m=M[mid];if(m){m.used=(m.used||0)+1;m.lastUsed=Date.now();saveMat(m);}});
-  S.example=false; S.draftFlow=null; f.stage='done'; f.postId=id; f.uploadStep=0;
-  const saved=await persist(true);
-  if(saved===false){
-    S.posts=S.posts.filter(x=>x.id!==id);
-    f.stage='review'; f.postId=null;
-    try{localStorage.setItem('gk2-state',JSON.stringify(S));}catch(_){}
-    render();
-    return;
-  }
-  await loadQuota();
-  render();window.scrollTo(0,0);
-  toast(USE_RDS&&AUTH.user?'올렸어요. 현황·기록이 RDS에 저장돼요':(f.whenMode==='now'?'올렸어요 (시연)':'예약했어요 (시연)'));
 }
 
 /* 파일 입력 */
@@ -3213,7 +3194,10 @@ if(freeMode){
   }
   if(entryMode==='landing'||!S.seenLanding)UI.view='landing';
   const asked=new URLSearchParams(location.search).get('view');
-  if(asked==='login'||asked==='signup')UI.view=asked;
+  if(asked==='login'||asked==='signup'){
+    UI.view=AUTH.user?'home':asked;
+    try{const url=new URL(location.href);url.searchParams.delete('view');history.replaceState(null,'',url.pathname+url.search+url.hash);}catch(_){}
+  }
   UI.sampleOff=true;UI.sampleKnown=false;
   (async()=>{
     await probeRdsAuth();
@@ -3225,7 +3209,9 @@ if(freeMode){
     }
     else applyDraftFlowFromState();
     if(!UI.userNav){
-      if(!AUTH.user&&DB_STATUS==='ok') UI.view='landing';
+      const authScreen=UI.view==='login'||UI.view==='signup';
+      if(AUTH.user&&authScreen) UI.view='home';
+      else if(!AUTH.user&&DB_STATUS==='ok'&&!authScreen) UI.view='landing';
       else if(AUTH.user&&S.seenLanding&&UI.view==='landing'&&!UI.landingByUser){
         if(shopBelongsToUser()&&S.setupDone) UI.view='home';
         else openMemberCreate();

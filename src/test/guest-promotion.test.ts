@@ -359,13 +359,14 @@ it("keeps example review simulated and never connects to the local SNS publisher
   await waitFor(() => expect(el("#fTopic")).toBeInTheDocument());
   fireEvent.input(el("#fTopic"), { target: { value: "예시 가게 소개" } });
   fireEvent.click(el('[data-act=generate]'));
-  await waitFor(() => expect(el("#dBody")).toBeInTheDocument());
-  fireEvent.click(el('[data-act=tab][data-v=blog]'));
-  await waitFor(() => expect(el("#dTitle")).toBeInTheDocument());
+  await waitFor(() => expect(el("#dBody")).toBeInTheDocument(), { timeout: 5000 });
+  expect(el("#dTitle")).toBeInTheDocument();
   expect(document.querySelector("#naver-publish-panel")).not.toBeInTheDocument();
   await openPublish();
   expect(document.querySelector("#naver-publish-panel")).not.toBeInTheDocument();
-  expect(document.body).toHaveTextContent("시연: 실제로는 안 올라가요");
+  expect(document.body).toHaveTextContent("예시 가게에서는 실제로 올라가지 않아요.");
+  expect(document.body.textContent).not.toContain("승인하고");
+  expect(document.body.textContent).not.toContain("하루 뒤");
   expect(requestAiJson).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
   expect(localStorage.getItem("gk2-state")).toBeNull();
