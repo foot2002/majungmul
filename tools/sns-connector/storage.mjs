@@ -2,10 +2,24 @@ import { randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
 import { mkdir, readFile, writeFile, rename, chmod, rm } from "node:fs/promises";
 import { join } from "node:path";
 
+const REPLACE_LOCK_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
+
 export async function atomicJson(path, value) {
   const tmp = `${path}.${randomBytes(8).toString("hex")}.tmp`;
   await writeFile(tmp, JSON.stringify(value), { mode: 0o600 });
-  await rename(tmp, path);
+  let last;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try {
+      await rename(tmp, path);
+      return;
+    } catch (error) {
+      last = error;
+      if (!REPLACE_LOCK_CODES.has(error?.code)) break;
+      await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
+    }
+  }
+  await rm(tmp, { force: true }).catch(() => {});
+  throw last;
 }
 export class Vault {
   constructor(root) {
