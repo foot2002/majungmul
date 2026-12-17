@@ -7,6 +7,14 @@
   --bad:#B42318; --bad-soft:#FDECEA; --info:#1B4FBF; --info-soft:#EEF3FF; --chip:#F1F2F5;
   --font:'Noto Sans KR',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
   --r:16px; color-scheme:light;
+  --mj-teal:#0B6E8A;
+  --mj-coral:#F2643A;
+  --mj-gold:#F7B500;
+  --mj-gold-edge:#C98A00;
+  --mj-silver:#98A4B0;
+  --mj-silver-dark:#6F7B87;
+  --mj-deep:#0A2A33;
+  --mj-mint:#DDF1F5;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -813,3 +821,4 @@ body.landing main{max-width:none;padding:0;gap:0}
 .prep-photo-count{font-size:14px;color:var(--muted);font-weight:500;white-space:nowrap}
 .pick:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:600px){.prep-photos{grid-template-columns:repeat(2,minmax(0,1fr))}.prep-photo-item:first-child{grid-column:1/-1;grid-row:auto}}
+.brand-on{color:var(--mj-coral)}

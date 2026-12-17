@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
-    meta: [{ title: "마중물 관리" }, { name: "robots", content: "noindex" }],
+    meta: [{ title: "마중물ON 관리" }, { name: "robots", content: "noindex" }],
   }),
   component: AdminPage,
 });
@@ -245,7 +245,7 @@ function AdminPage() {
   if (gate !== "ready") {
     return (
       <main className="admin-gate">
-        <h1>마중물 관리</h1>
+        <h1>마중물ON 관리</h1>
         <p>{error || "관리자만 들어올 수 있어요."}</p>
         <a className="btn dark" href="/">가게 화면으로</a>
       </main>
@@ -255,7 +255,7 @@ function AdminPage() {
   return (
     <div className="admin-app">
       <aside className="admin-side">
-        <a className="admin-brand" href="/">마중물 관리</a>
+        <a className="admin-brand" href="/">마중물ON 관리</a>
         {NAV.map((item) => (
           <button key={item.id} className="nav-btn" type="button" aria-current={section === item.id ? "page" : undefined} onClick={() => { setNotice(""); setSection(item.id); }}>
             {item.label}
