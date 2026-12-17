@@ -415,9 +415,6 @@ async function loadFreeQuota(){
     if(res.ok&&data&&data.ok&&data.quota) FREE_QUOTA=data.quota;
   }catch(_){}
 }
-async function releaseFreeQuota(){
-  try{const {data}=await apiFetch('/api/free/quota',{method:'POST',body:JSON.stringify({action:'release'})});if(data&&data.quota)FREE_QUOTA=data.quota;}catch(_){}
-}
 async function loadQuota(){
   if(!USE_RDS||!AUTH.user){QUOTA=null;return;}
   try{
@@ -2930,7 +2927,6 @@ async function doGenerate(exampleOnly=false){
   cancelPhotoPreparation();
   const job=generationGate.start();f.job=job;
   const current=()=>generationGate.isCurrent(job)&&UI.flow===f&&UI.view==='create';
-  let freeHeld=false, freeKept=false;
   try{
     f.stage='gen';f.genMsg='진행 중';render();await paintSoon();
     if(!current())return;
@@ -2940,13 +2936,6 @@ async function doGenerate(exampleOnly=false){
     const aiUnavailable=!exampleOnly&&(devWithoutAi()||!cap.sample);
     const photos=selectedPhotoMats(f),blockedPhoto=photos.find(m=>m.archived||m.excluded||(m.faces&&!m.faceApproved)||(m.storePhoto===false&&!(f.photoAck&&m.id===f.photoMat)));
     if(!exampleOnly&&!aiUnavailable&&blockedPhoto){stopGenerate(f,blockedPhoto.faces&&!blockedPhoto.faceApproved?'사진 속 사람의 동의를 확인하거나 해당 사진을 빼주세요.':'선택한 사진 중 홍보에 사용할 수 없는 자료가 있어요. 가게 사진으로 바꿔주세요.');return;}
-    if(freeMode&&!exampleOnly&&!aiUnavailable){
-      const hold=await apiFetch('/api/free/quota',{method:'POST',body:JSON.stringify({action:'reserve'})});
-      if(hold.data&&hold.data.quota) FREE_QUOTA=hold.data.quota;
-      if(!hold.res.ok||!hold.data||!hold.data.ok){f.stage='input';toast((hold.data&&hold.data.error)||'무료 사용 횟수를 확인하지 못했어요.');render();return;}
-      freeHeld=true;
-      if(!current())return;
-    }
     const pm=M[f.photoMat],qs=flowQuestions(f);f.qa=[];Object.entries(f.answers||{}).forEach(([i,a])=>{if(a&&a.trim()&&qs[i]){f.qa.push({q:qs[i],a:a.trim()});if(!S.stories.some(x=>x.a===a.trim()))S.stories.push({q:qs[i],a:a.trim(),at:Date.now()});}});if(f.qa.length)persist();
     const sample=cap.sample,provider=UI.aiProvider;
     f.stage='gen';f.genMsg=exampleOnly||aiUnavailable?'테스트 글을 준비하고 있어요':photos.length?(guestMode?'사진을 읽어 SNS를 만들고 있어요':'사진과 기본 정보를 함께 읽어 SNS를 만들고 있어요'):'채널별로 글을 쓰고 있어요';render();window.scrollTo(0,0);
@@ -2966,7 +2955,7 @@ async function doGenerate(exampleOnly=false){
     const drafts={};DRAFT_CH.forEach(c=>{const x=r[c]||{};drafts[c]={title:x.title||'',body:String(x.body||'')};});
     f.drafts=drafts;f.fellBack=exampleOnly||aiUnavailable;f.generatedBy=exampleOnly||aiUnavailable?'':PROVIDER_LABELS[provider];f.genMsg='가격·영업시간·금지 표현을 확인하고 있어요';render();
     await autoFixAll(f,false);if(!current())return;
-    f.orig=JSON.parse(JSON.stringify(f.drafts));delete f.promotionImages;f.stage='review';f.createStep=2;f.tab=exampleMode?'insta':'blog';f.startedAt=Date.now();f.generateError='';UI.aiError='';freeKept=!aiUnavailable;await persistFlow(true);render();window.scrollTo(0,0);if(USE_RDS&&AUTH.user&&!freeMode&&!exampleMode&&!aiUnavailable)toast('초안을 만들었어요. RDS에도 임시 저장돼요');
+    f.orig=JSON.parse(JSON.stringify(f.drafts));delete f.promotionImages;f.stage='review';f.createStep=2;f.tab=exampleMode?'insta':'blog';f.startedAt=Date.now();f.generateError='';UI.aiError='';await persistFlow(true);render();window.scrollTo(0,0);if(USE_RDS&&AUTH.user&&!freeMode&&!exampleMode&&!aiUnavailable)toast('초안을 만들었어요. RDS에도 임시 저장돼요');
   }catch(e){
     if(!current())return;
     if(e&&['not_configured','not_granted','no_sample'].includes(e.code)){
@@ -2977,7 +2966,7 @@ async function doGenerate(exampleOnly=false){
       await persistFlow(true);render();window.scrollTo(0,0);return;
     }
     f.stage='input';f.generateError=e?.message||'AI 홍보물을 만들지 못했어요. 다시 시도해 주세요.';UI.aiError=f.generateError;render();window.scrollTo(0,0);
-  }finally{if(freeHeld&&!freeKept)releaseFreeQuota();generationGate.finish(job);if(f.job===job)f.job=null;}
+  }finally{generationGate.finish(job);if(f.job===job)f.job=null;if(freeMode)void loadFreeQuota();}
 }
 async function doRewrite(instruction,issues){
   if(exampleMode){toast('예시 가게는 샘플 글만 보여요.');return;}

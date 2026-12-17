@@ -66,18 +66,6 @@ async function refreshShortsPoints(render: () => void) {
   }
 }
 
-async function spendShortsPoints() {
-  if (!pointsApply()) return;
-  const res = await fetch("/api/points", {
-    method: "POST",
-    credentials: "include",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ action: "spend" }),
-  });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; points?: ShortsPoints };
-  if (data.points) shortsPoints = data.points;
-  if (!res.ok || !data.ok) throw new Error(data.error || "포인트를 차감하지 못했어요.");
-}
 const MODE_LABELS = { narration: "내레이션 숏츠", video: "영상 숏츠" };
 let mode: ShortsMode = "narration";
 let brief: MediaBrief | null = null,
@@ -575,7 +563,6 @@ export async function handleShortsAction(
     token = ++version,
     controller = new AbortController();
   const generationAccount = mediaAccount();
-  const resumePaid = Boolean(error);
   job = controller;
   error = "";
   editorOpen = false;
@@ -603,8 +590,6 @@ export async function handleShortsAction(
     const preparingAudio = prepareShortsAudio();
     update("숏츠 생성을 시작하고 있어요…");
     audio = await preparingAudio;
-    if (!current()) return true;
-    if (!resumePaid) await spendShortsPoints();
     if (!current()) return true;
     clearResult();
     if (!script) {
@@ -774,6 +759,7 @@ export async function handleShortsAction(
       job = null;
       stage = "";
       render();
+      if (pointsApply()) void refreshShortsPoints(render);
     }
   }
   return true;

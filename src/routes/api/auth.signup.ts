@@ -54,7 +54,7 @@ export const Route = createFileRoute("/api/auth/signup")({
           const { token } = await createSession(String(user["id"]));
           return json(
             { ok: true, user: { id: user["id"], email: user["email"], name: user["name"] || "" } },
-            { headers: { "set-cookie": sessionCookieValue(token) } },
+            { headers: { "set-cookie": sessionCookieValue(token, request) } },
           );
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);

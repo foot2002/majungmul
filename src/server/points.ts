@@ -176,6 +176,25 @@ export async function spendPoints(db: Sql, userId: string, cost = SHORTS_POINT_C
   return run(db);
 }
 
+export async function refundPoints(db: Sql, userId: string, cost = SHORTS_POINT_COST, now = new Date()) {
+  await ensurePointSchema(db);
+  const current = await readPointBalance(db, userId, now);
+  let left = cost;
+  for (const grant of current.grants) {
+    if (left <= 0 || grant.spent <= 0) continue;
+    const give = Math.min(grant.spent, left);
+    await db`
+      update member_point_cycles
+      set spent = greatest(spent - ${give}, 0), updated_at = now()
+      where service_grant_id = ${grant.id}::uuid
+        and period_start = ${grant.periodStart}::timestamptz
+        and spent >= ${give}
+    `;
+    left -= give;
+  }
+  return { ok: left === 0, points: await readPointBalance(db, userId, now) };
+}
+
 export async function topUpPoints(
   db: Sql,
   userId: string,

@@ -1,77 +1,41 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { guestCookieHeader, issueGuestToken, readGuestKey } from "@/server/ai-access";
+import { createPostgresUsageStore, readGuestQuota } from "@/server/ai-usage";
 import { getUserFromRequest, isAdminGrade, json } from "@/server/auth";
 import { getDb, hasDatabaseUrl } from "@/server/db";
-import {
-  FreeQuotaError,
-  freeUseContext,
-  isFreeIpBlocked,
-  readFreeKey,
-  readFreeQuota,
-  recordFreeUse,
-  releaseFreeGeneration,
-  reserveFreeGeneration,
-  updateFreeLimit,
-} from "@/server/free-quota";
+import { updateFreeLimit } from "@/server/free-quota";
+
+async function readQuota(request: Request) {
+  if (!hasDatabaseUrl()) {
+    return json({ ok: false, error: "DATABASE_URL missing" }, { status: 503 });
+  }
+  let key = readGuestKey(request);
+  let setCookie = "";
+  if (!key) {
+    try {
+      const issued = issueGuestToken();
+      key = issued.key;
+      setCookie = guestCookieHeader(issued.value, request);
+    } catch (error) {
+      console.error("[free.quota]", error instanceof Error ? error.message : String(error));
+      return json({ ok: false, error: "서버 서명 설정이 필요해요" }, { status: 500 });
+    }
+  }
+  try {
+    const quota = await readGuestQuota(createPostgresUsageStore(), key);
+    return json({ ok: true, quota }, setCookie ? { headers: { "set-cookie": setCookie } } : {});
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("[free.quota]", message);
+    return json({ ok: false, error: "무료 사용 횟수를 불러오지 못했어요" }, { status: 500 });
+  }
+}
 
 export const Route = createFileRoute("/api/free/quota")({
   server: {
     handlers: {
-      GET: async ({ request }) => {
-        if (!hasDatabaseUrl()) {
-          return json({ ok: false, error: "DATABASE_URL missing" }, { status: 503 });
-        }
-        const key = readFreeKey(request);
-        if (!key) return json({ ok: false, error: "브라우저 키가 필요해요" }, { status: 400 });
-        try {
-          const quota = await readFreeQuota(getDb(), key);
-          return json({ ok: true, quota });
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          console.error("[free.quota GET]", message);
-          return json({ ok: false, error: "무료 사용 횟수를 불러오지 못했어요" }, { status: 500 });
-        }
-      },
-      POST: async ({ request }) => {
-        if (!hasDatabaseUrl()) {
-          return json({ ok: false, error: "DATABASE_URL missing" }, { status: 503 });
-        }
-        const key = readFreeKey(request);
-        if (!key) return json({ ok: false, error: "브라우저 키가 필요해요" }, { status: 400 });
-        const body = (await request.json().catch(() => ({}))) as { action?: string };
-        const context = freeUseContext(request);
-        try {
-          const db = getDb();
-          if (body.action === "release") {
-            return json({ ok: true, quota: await releaseFreeGeneration(db, key) });
-          }
-          const remember = async (result: "reserved" | "limited" | "blocked") => {
-            try {
-              await recordFreeUse(db, key, context, result);
-            } catch (error) {
-              console.error("[free.quota log]", error instanceof Error ? error.message : String(error));
-            }
-          };
-          if (await isFreeIpBlocked(db, context.ip)) {
-            await remember("blocked");
-            return json({ ok: false, error: "이 접속 환경에서는 무료 사용을 이용할 수 없어요." }, { status: 403 });
-          }
-          try {
-            const quota = await reserveFreeGeneration(db, key);
-            await remember("reserved");
-            return json({ ok: true, quota });
-          } catch (error) {
-            if (error instanceof FreeQuotaError) {
-              await remember("limited");
-              return json({ ok: false, error: error.message, quota: error.quota }, { status: 409 });
-            }
-            throw error;
-          }
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          console.error("[free.quota POST]", message);
-          return json({ ok: false, error: "무료 사용 횟수를 저장하지 못했어요" }, { status: 500 });
-        }
-      },
+      GET: async ({ request }) => readQuota(request),
+      POST: async ({ request }) => readQuota(request),
       PATCH: async ({ request }) => {
         if (!hasDatabaseUrl()) {
           return json({ ok: false, error: "DATABASE_URL missing" }, { status: 503 });

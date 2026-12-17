@@ -23,7 +23,8 @@
     "sns:connector": "npm --prefix tools/sns-connector start",
     "sns:connector:dev": "SNS_APP_ORIGINS=https://16.208.56.91:8443 npm run sns:connector",
     "sns:test": "npm --prefix tools/sns-connector test",
-    "db:media:dev": "node --env-file=.env_dev scripts/migrate-media.mjs"
+    "db:media:dev": "node --env-file=.env_dev scripts/migrate-media.mjs",
+    "db:ai-usage:dev": "node --env-file=.env_dev scripts/migrate-ai-usage.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"

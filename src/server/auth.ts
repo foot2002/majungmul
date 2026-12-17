@@ -38,18 +38,25 @@ export function verifyPassword(password: string, stored: string) {
   return stored === legacy || stored === `plain:${password}`;
 }
 
-function cookieSecureFlag() {
-  // Only set Secure when HTTPS is actually used (HTTP EC2 would drop the cookie).
-  return process.env["COOKIE_SECURE"] === "1" ? "; Secure" : "";
+export function cookieSecureFlag(request?: Request, env: NodeJS.ProcessEnv = process.env) {
+  if (env["COOKIE_SECURE"] === "1" || env["NODE_ENV"] === "production") return "; Secure";
+  const forwarded = request?.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  if (forwarded === "https") return "; Secure";
+  try {
+    if (request && new URL(request.url).protocol === "https:") return "; Secure";
+  } catch {
+    /* Request URL can be relative in tests. */
+  }
+  return "";
 }
 
-export function sessionCookieValue(token: string) {
+export function sessionCookieValue(token: string, request?: Request) {
   const maxAge = SESSION_DAYS * 24 * 60 * 60;
-  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${cookieSecureFlag()}`;
+  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${cookieSecureFlag(request)}`;
 }
 
-export function clearSessionCookie() {
-  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${cookieSecureFlag()}`;
+export function clearSessionCookie(request?: Request) {
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${cookieSecureFlag(request)}`;
 }
 
 export function readSessionToken(request: Request) {
@@ -81,6 +88,13 @@ export async function destroySession(token: string | null) {
   if (!token) return;
   const db = getDb();
   await db`delete from sessions where token_hash = ${hashToken(token)}`;
+}
+
+type SessionDb = (strings: TemplateStringsArray, ...values: unknown[]) => unknown;
+
+export async function destroyOtherSessions(db: SessionDb, userId: string, currentToken: string | null) {
+  const current = currentToken ? hashToken(currentToken) : "";
+  await db`delete from sessions where user_id = ${userId}::uuid and token_hash <> ${current}`;
 }
 
 export async function getUserFromRequest(request: Request): Promise<AuthUser | null> {
