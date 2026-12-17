@@ -389,7 +389,10 @@ export function ManagePage() {
   const shortsLimit = me?.usage.shortsLimit || 0;
   const shortsUsed = Math.max(0, shortsLimit - (me?.usage.shortsRemaining || 0));
   const pending = plan?.pendingPlanCode === "basic" ? `${dateLabel(plan.nextBillingAt)}부터 베이직` : "";
-  return frame(
+  return (
+    <>
+      <PublicHeader current="billing" />
+      {frame(
     <>
       <header style={{ height: 56, background: "#FFFFFF", borderBottom: "1px solid #E3E6EA", display: "flex", alignItems: "center", gap: 4, padding: "0 8px" }}>
         <a href="/" aria-label="우리 가게로 돌아가기" style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "center" }}>{back}</a>
@@ -438,6 +441,8 @@ export function ManagePage() {
       </div>
     </>,
     910,
+  )}
+    </>
   );
 }
 

@@ -7,10 +7,29 @@ import { PublicFooter, PublicHeader } from "@/site/chrome";
 const font = "'Noto Sans KR', sans-serif";
 const link = { color: "var(--mj-teal)", fontWeight: 700, textDecoration: "underline" } as const;
 
-function pageShell(children: ReactNode) {
+const CHANNEL_ROW = [
+  ["naver-blog", "네이버 블로그"],
+  ["smartplace", "스마트플레이스"],
+  ["instagram", "인스타그램"],
+  ["threads", "스레드"],
+  ["facebook", "페이스북"],
+  ["youtube", "유튜브"],
+] as const;
+
+function GuideTabs({ current }: { current: "guide" | "accounts" }) {
+  return (
+    <nav className="mj-guide-tabs" aria-label="가이드 이동">
+      <a href="/guide" aria-current={current === "guide" ? "page" : undefined}>사용법</a>
+      <a href="/guide/accounts" aria-current={current === "accounts" ? "page" : undefined}>채널 만들기</a>
+    </nav>
+  );
+}
+
+function pageShell(children: ReactNode, current: "guide" | "accounts") {
   return (
     <div className="mj-guide" style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#F7F8FA", fontFamily: font, color: "#16181D", letterSpacing: "-0.01em" }}>
-      <PublicHeader current="guide" />
+      <PublicHeader current={current} />
+      <GuideTabs current={current} />
       {children}
     </div>
   );
@@ -150,6 +169,7 @@ export function GuidePage() {
       </main>
       <PublicFooter />
     </>,
+    "guide",
   );
 }
 
@@ -219,27 +239,24 @@ export function AccountsPage() {
           </ul>
         </section>
       </main>
-      <footer style={{ background: "var(--mj-deep)", color: "#CFE3E8" }}>
-        <div style={{ maxWidth: 1120, margin: "0 auto", padding: "32px 24px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 14, fontSize: 13 }}>
-          <img src="/brand/logo-horizontal-dark.svg" alt="마중물ON" style={{ height: 28, width: "auto" }} />
-          {KAKAO_CHANNEL_URL ? <a href={KAKAO_CHANNEL_URL} style={{ color: "#FFFFFF", fontWeight: 700, textDecoration: "none" }}>막히면 카카오톡으로 물어보세요 →</a> : null}
-        </div>
-      </footer>
+      <PublicFooter />
     </>,
+    "accounts",
   );
 }
 
 export function ChannelGuide({ channel }: { channel: GuideChannel }) {
   return (
     <div className="mj-guide" style={{ minHeight: "100vh", background: "#F7F8FA", fontFamily: font, color: "#16181D", letterSpacing: "-0.01em" }}>
+      <PublicHeader current="accounts" />
       <div style={{ width: "100%", maxWidth: 640, margin: "0 auto", minHeight: "100vh", boxSizing: "border-box", background: "#FFFFFF", display: "flex", flexDirection: "column" }}>
-        <header style={{ height: 56, borderBottom: "1px solid #E3E6EA", display: "flex", alignItems: "center", padding: "0 8px" }}>
-          <a href="/guide/accounts" style={{ display: "flex", alignItems: "center", gap: 2, minHeight: 44, padding: "0 8px", fontSize: 15, fontWeight: 700, color: "#16181D", textDecoration: "none" }}>
-            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#16181D" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            계정 만들기
-          </a>
-        </header>
-        <main style={{ padding: "24px 20px 28px", display: "flex", flexDirection: "column", gap: 24, flexGrow: 1 }}>
+        <nav className="mj-channel-row" aria-label="채널 가이드">
+          {CHANNEL_ROW.map(([slug, label]) => (
+            <a key={slug} href={`/guide/accounts/${slug}`} aria-current={channel.slug === slug ? "page" : undefined}>{label}</a>
+          ))}
+        </nav>
+        <main style={{ padding: "8px 20px 28px", display: "flex", flexDirection: "column", gap: 24, flexGrow: 1 }}>
+          <a href="/guide/accounts" style={{ alignSelf: "flex-start", minHeight: 44, display: "inline-flex", alignItems: "center", fontSize: 15, fontWeight: 700, color: "#16181D", textDecoration: "none" }}>‹ 채널 만들기</a>
           <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <span aria-hidden="true" style={{ width: 52, height: 52, borderRadius: 14, background: channel.color, color: "#FFFFFF", fontWeight: 800, fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center" }}>{channel.mark}</span>
             <h1 style={{ margin: 0, fontSize: 26, lineHeight: 1.35, fontWeight: 800 }}>{channel.title}</h1>
