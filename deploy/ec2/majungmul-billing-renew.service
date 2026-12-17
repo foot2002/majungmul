@@ -1,0 +1,13 @@
+[Unit]
+Description=Renew Majungmul subscriptions
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=-/etc/majungmul/billing.env
+ExecStart=/bin/sh -c 'curl -fsS -X POST -H "x-cron-secret: $BILLING_CRON_SECRET" http://127.0.0.1:3000/api/billing/renew'
+TimeoutStartSec=5min
+Nice=10
+PrivateTmp=true

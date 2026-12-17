@@ -210,6 +210,15 @@ export async function handleMediaAction(
   render: () => void,
   toast: (message: string) => void,
 ): Promise<boolean> {
+  if (
+    (action === "shortsGenerate" || action === "makeMediaVideo" || action === "makePhotoVideo") &&
+    new URLSearchParams(location.search).get("mode") === "guest"
+  ) {
+    toast("쇼츠는 가입한 뒤에 만들 수 있어요.");
+    sessionStorage.setItem("mj_next", "/pricing");
+    location.assign("/?view=signup");
+    return true;
+  }
   if (await handleShortsAction(action, value, render, toast)) return true;
   if (await handleAiSceneAction(action, value, render, toast)) return true;
   if (

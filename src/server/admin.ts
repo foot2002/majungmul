@@ -395,6 +395,13 @@ export async function saveService(
 
 export async function deleteService(db: Sql, id: string) {
   if (!isUuid(id)) return false;
+  try {
+    const protectedRow = await db`select code from services where id = ${id}::uuid limit 1`;
+    const code = String(protectedRow[0]?.["code"] || "");
+    if (code === "basic" || code === "pro" || code === "trial") return false;
+  } catch {
+    /* code column arrives with deploy/rds/billing.sql */
+  }
   const rows = await db`delete from services where id = ${id}::uuid returning id`;
   return Boolean(rows[0]);
 }

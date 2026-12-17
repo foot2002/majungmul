@@ -459,7 +459,7 @@ function blockNewPost(){
   return true;
 }
 function quotaLine(){
-  if(freeMode&&FREE_QUOTA) return `<p class="xs muted">무료 사용 글 만들기 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회</p>`;
+  if(freeMode&&FREE_QUOTA) return `<p class="xs muted">무료 사용 글 만들기 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회${FREE_QUOTA.remaining<=0?' · <a href="/pricing">요금제 보기</a>':''}</p>`;
   if(!(USE_RDS&&AUTH.user)||!QUOTA) return '';
   const label=PERIOD_LABEL[QUOTA.period]||'이 기간';
   const off=QUOTA.status!=='active'?' 기본 권한이 꺼져 있어요.':'';
@@ -922,7 +922,7 @@ function renderNav(){
   const authBlock=guestMode?'':AUTH.user
     ?`<div class="nav-auth"><div class="acct">${ic('user',18)}<div class="acct-main"><div class="acct-name"><b class="small">${esc(AUTH.user.name||'사장님')}</b><button class="icon-btn" data-act="nav" data-v="account" aria-label="가입 정보 수정" ${UI.view==='account'?'aria-current="page"':''}>${ic('settings',16)}</button></div><span class="xs muted">${esc(AUTH.user.email)}</span></div></div>${AUTH.admin?'<a class="btn sm ghost block" href="/admin">관리자</a>':''}<button class="btn sm ghost block" data-act="logout">로그아웃</button></div>`
     :`<div class="nav-auth"><button class="btn sm dark block" data-act="nav" data-v="login">${ic('user',14)}로그인</button><button class="btn sm ghost block" data-act="nav" data-v="signup">회원가입</button></div>`;
-  $('#sideNav').innerHTML=`${guestMode?'':''}<button class="nav-btn new" data-act="nav" data-v="create" ${UI.view==='create'?'aria-current="page"':''}>${ic('plus')}새 글 만들기</button>${guestMode?item(by('library')):`${item(by('home'))}<div class="nav-group">${['status','store','library'].map(id=>item(by(id))).join('')}</div>${authBlock}`}`;
+  $('#sideNav').innerHTML=`${guestMode?'':''}<button class="nav-btn new" data-act="nav" data-v="create" ${UI.view==='create'?'aria-current="page"':''}>${ic('plus')}새 글 만들기</button>${guestMode?item(by('library')):`${item(by('home'))}<div class="nav-group">${['status','store','library'].map(id=>item(by(id))).join('')}<a class="nav-btn" href="/billing">${ic('store')}요금제</a></div>${authBlock}`}`;
   const bottomIds=guestMode?['create','library']:BNAV;
   $('#bottomNav').innerHTML=bottomIds.map(id=>NAV.find(n=>n.id===id)).filter(Boolean).map(n=>n.id==='create'
     ?`<button class="fab" data-act="nav" data-v="create" aria-label="새 글 만들기" ${UI.view==='create'?'aria-current="page"':''}>${ic('plus',26)}<span class="nav-create-label">새 글</span></button>`
@@ -2242,7 +2242,7 @@ function viewLanding(){
   return `<div class="ld">
   <div class="ld-top"><div class="in"><button class="brand-link" data-act="goLanding" style="border:0;background:transparent;display:flex;align-items:center;gap:10px"><span class="logo" style="width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#0B6E8A">${logoSvg}</span><b style="font-size:20px;font-weight:900;letter-spacing:-0.04em">마중물</b></button>
     <div class="row" style="margin-left:auto;justify-content:flex-end;flex-wrap:wrap">
-      <button class="btn ghost hide-m" data-act="ldScroll" data-v="how">사용법</button><button class="btn ghost hide-m" data-act="ldScroll" data-v="why">차이점</button><button class="btn ghost hide-m" data-act="ldScroll" data-v="faq">자주 묻는 질문</button>
+      <button class="btn ghost hide-m" data-act="ldScroll" data-v="how">사용법</button><a class="btn ghost hide-m" href="/pricing">요금제</a><button class="btn ghost hide-m" data-act="ldScroll" data-v="why">차이점</button><button class="btn ghost hide-m" data-act="ldScroll" data-v="faq">자주 묻는 질문</button>
       <button class="bt pri" style="height:44px;padding:0 18px;font-size:14.5px" ${AUTH.user?'data-act="ldStart"':'data-act="goFree"'}>${AUTH.user?'내 가게':startTxt}</button>
       ${AUTH.user
         ?`<span class="small muted hide-m">${esc(AUTH.user.name||AUTH.user.email)}</span><button class="btn ghost" data-act="logout">로그아웃</button>`
@@ -2556,6 +2556,8 @@ document.addEventListener('click',async e=>{
         saveSession({id:data.user.id,email:data.user.email,name:data.user.name||''});
         AUTH.admin=!!data.admin;
         if(freeMode||exampleMode){window.location.assign('/');break;}
+        const next=sessionStorage.getItem('mj_next');
+        if(next&&next.startsWith('/billing')){sessionStorage.removeItem('mj_next');window.location.assign(next);break;}
         toast(`${data.user.name||'사장님'}, 환영해요`);
         await afterAuth(); break;
       }catch(_){UI.authErr='서버에 연결하지 못했어요';b.disabled=false;render();break;}
@@ -3186,6 +3188,8 @@ if(freeMode){
     upgradeExampleThumbs();
   }
   if(entryMode==='landing'||!S.seenLanding)UI.view='landing';
+  const asked=new URLSearchParams(location.search).get('view');
+  if(asked==='login'||asked==='signup')UI.view=asked;
   UI.sampleOff=true;UI.sampleKnown=false;
   (async()=>{
     await probeRdsAuth();
