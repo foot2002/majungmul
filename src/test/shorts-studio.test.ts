@@ -466,6 +466,7 @@ it("does not call server AI when example mode generates a short", async () => {
   render();
   expect(document.querySelector<HTMLButtonElement>('[data-act="shortsGenerate"]')?.disabled).toBe(false);
   expect(document.body.textContent).toContain("서버 AI를 부르지 않아요");
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   await studio.handleShortsAction("shortsGenerate", "", render, vi.fn());
   expect(mocks.config).not.toHaveBeenCalled();
   expect(mocks.shortsConfig).not.toHaveBeenCalled();
@@ -475,5 +476,13 @@ it("does not call server AI when example mode generates a short", async () => {
   expect(mocks.speech).not.toHaveBeenCalled();
   expect(mocks.video).not.toHaveBeenCalled();
   expect(mocks.poll).not.toHaveBeenCalled();
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain("/media/demo/shorts-narration.mp4");
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+    "예시 화면에서는 쇼츠를 만들지 않아요. 회원가입하면 쇼츠 2편을 무료로 만들어 볼 수 있어요.",
+  );
+  expect(document.body.textContent).not.toContain("/media/demo/shorts-narration.mp4");
+  expect(document.querySelector('[data-act="nav"][data-v="signup"]')?.textContent).toContain("회원가입");
+  expect(consoleError.mock.calls.some((call) => String(call[0]).includes("/media/demo/shorts-narration.mp4"))).toBe(
+    true,
+  );
+  consoleError.mockRestore();
 });

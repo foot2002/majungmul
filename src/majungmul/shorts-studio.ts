@@ -40,6 +40,8 @@ const esc = (v: string) =>
 const AI_SLOTS = [0, 1, 2];
 const SHORTS_POINT_COST = 100;
 const EXAMPLE_SHORTS_SAMPLE = "/media/demo/shorts-narration.mp4";
+const EXAMPLE_SHORTS_NOTICE =
+  "예시 화면에서는 쇼츠를 만들지 않아요. 회원가입하면 쇼츠 2편을 무료로 만들어 볼 수 있어요.";
 type ShortsPoints = { balance: number; cost: number; after: number };
 let shortsPoints: ShortsPoints | null = null;
 let shortsPointsError = "";
@@ -347,7 +349,7 @@ export function shortsStudioHtml(next: MediaBrief) {
         ${demo && result && !busy ? `<video class="shorts-output" controls playsinline src="${result.url}" aria-label="예시 15초 쇼츠"></video>` : ""}
         ${!demo && !videoMimeType(true) ? '<p class="small">영상 생성은 최신 Chrome 또는 Safari에서 이용해 주세요.</p>' : ""}
         ${busy ? `<div class="stack" role="status"><b id="shortsStage">${esc(stage)}</b><progress id="shortsProgress" max="15" value="0" ${stage.startsWith("영상 합성") ? "" : "hidden"}></progress><button class="btn sm" data-act="shortsCancel">만들기 취소</button><p class="xs muted">완성될 때까지 화면을 열어두세요. 장면과 음성을 준비한 뒤 영상까지 자동으로 만들어요.</p></div>` : ""}
-        ${error ? `<p class="small" role="alert">${esc(error)}</p>` : ""}
+        ${error ? `<p class="small" role="alert">${esc(error)}</p>${error === EXAMPLE_SHORTS_NOTICE ? '<button class="btn dark" type="button" data-act="nav" data-v="signup">회원가입</button>' : ""}` : ""}
       </div>
     </div>
     ${script ? `<div class="mk-card">
@@ -501,7 +503,8 @@ async function playExampleShorts(render: () => void, toast: (message: string) =>
     };
     toast("예시 쇼츠를 보여 드려요.");
   } catch {
-    if (current()) error = "예시 쇼츠 영상을 아직 두지 않았어요. 자리는 /media/demo/shorts-narration.mp4 예요.";
+    console.error(`예시 쇼츠 샘플 파일이 없어요: ${EXAMPLE_SHORTS_SAMPLE}`);
+    if (current()) error = EXAMPLE_SHORTS_NOTICE;
   } finally {
     if (token === version) {
       job = null;

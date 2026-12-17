@@ -59,21 +59,58 @@ describe("AI caller gate", () => {
   it("rejects every AI task without a caller and does not run the provider", async () => {
     for (const task of TASKS) {
       const run = vi.fn();
-      const result = await guardAiCall(guestRequest(), { task, shape: "text" }, run, {
+      const call = guardAiCall(guestRequest(), { task, shape: "text" }, run, {
         store: createMemoryUsageStore(),
       });
+      if (task === "shortsImage" || task === "shortsSpeech" || task === "shortsVideo") {
+        await expect(call).rejects.toMatchObject({ status: 401 });
+      } else {
+        await expect(call).resolves.toEqual({ ok: false, error: LOGIN_REQUIRED });
+      }
       expect(run).not.toHaveBeenCalled();
-      expect(result).toEqual({ ok: false, error: LOGIN_REQUIRED });
     }
     const status = vi.fn();
-    const checked = await guardAiCall(
-      guestRequest(),
-      { task: "shortsVideoStatus", shape: "text", charge: false },
-      status,
-      { store: createMemoryUsageStore() },
-    );
+    await expect(
+      guardAiCall(guestRequest(), { task: "shortsVideoStatus", shape: "text", charge: false }, status, {
+        store: createMemoryUsageStore(),
+      }),
+    ).rejects.toMatchObject({ status: 401 });
     expect(status).not.toHaveBeenCalled();
-    expect(checked).toEqual({ ok: false, error: LOGIN_REQUIRED });
+  });
+
+  it("rejects a guest cookie before a shorts call starts", async () => {
+    const request = guestRequest(issueGuestToken().value);
+    const store = createMemoryUsageStore();
+    for (const task of ["shortsScript", "shortsImage", "shortsSpeech", "shortsVideo"] as const) {
+      const run = vi.fn(async () => ({ ok: true as const }));
+      await expect(
+        guardAiCall(request, { task, shape: task === "shortsScript" ? "json" : "text" }, run, { store }),
+      ).rejects.toMatchObject({ status: 401 });
+      expect(run).not.toHaveBeenCalled();
+    }
+    expect(store.rows).toHaveLength(0);
+  });
+
+  it("rejects a member with no shorts left before generation starts", async () => {
+    vi.mocked(getUserFromRequest).mockResolvedValue({
+      id: "member-1",
+      email: "member@example.com",
+      name: "회원",
+      grade: "member",
+    });
+    const request = new Request("https://maonai.co.kr/api/ai", { headers: { cookie: "mj_session=member" } });
+    const store = createMemoryUsageStore();
+    const spend = vi.fn();
+    const run = vi.fn();
+    const denied = await guardAiCall(request, { task: "shortsVideo", shape: "text", points: true }, run, {
+      store,
+      spend,
+      shortsRemaining: async () => 0,
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(spend).not.toHaveBeenCalled();
+    expect(denied).toEqual({ ok: false, error: "남은 쇼츠가 없어요." });
+    expect(store.rows).toHaveLength(0);
   });
 
   it("rejects a forged or expired guest cookie", async () => {
@@ -170,6 +207,7 @@ describe("AI caller gate", () => {
     const denied = await guardAiCall(request, { task: "shortsVideo", shape: "text", points: true }, replicate, {
       store,
       spend,
+      shortsRemaining: async () => 1,
     });
     expect(replicate).not.toHaveBeenCalled();
     expect(denied).toEqual({ ok: false, error: "포인트가 부족해요. 기간이 끝나기 전에 추가 충전을 받을 수 있어요." });
