@@ -3,12 +3,12 @@ import { useCallback, useEffect, useState } from "react";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
-    meta: [{ title: "마중물 관리" }, { name: "robots", content: "noindex" }],
+    meta: [{ title: "마중물ON 관리" }, { name: "robots", content: "noindex" }],
   }),
   component: AdminPage,
 });
 
-type Section = "home" | "members" | "permissions" | "posts" | "settings" | "freeUse";
+type Section = "home" | "members" | "permissions" | "posts" | "settings" | "freeUse" | "payments";
 type Grant = {
   status: "active" | "inactive";
   period: "day" | "week" | "month" | "year";
@@ -53,6 +53,7 @@ const NAV: { id: Section; label: string }[] = [
   { id: "permissions", label: "권한설정" },
   { id: "posts", label: "글 관리" },
   { id: "freeUse", label: "무료사용 로그" },
+  { id: "payments", label: "결제 내역" },
   { id: "settings", label: "사이트 설정" },
 ];
 const PERIODS: { id: Grant["period"]; label: string }[] = [
@@ -155,6 +156,15 @@ function AdminPage() {
   const [loaded, setLoaded] = useState<Section | "">("");
   const [freeIps, setFreeIps] = useState<FreeIp[]>([]);
   const [freeEvents, setFreeEvents] = useState<FreeEvent[]>([]);
+  const [payments, setPayments] = useState<{ id: string; user: string; kind: string; amount: number; status: string; at: string }[]>([]);
+  const [refundAmount, setRefundAmount] = useState<Record<string, string>>({});
+  const [refundReason, setRefundReason] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (section !== "payments") return;
+    void fetch("/api/admin/payments").then((res) => res.json()).then((data) => {
+      if (data.ok) setPayments(data.payments);
+    });
+  }, [section]);
 
   const load = useCallback(async (next: Section, extra = "") => {
     setError("");
@@ -235,7 +245,7 @@ function AdminPage() {
   if (gate !== "ready") {
     return (
       <main className="admin-gate">
-        <h1>마중물 관리</h1>
+        <h1>마중물ON 관리</h1>
         <p>{error || "관리자만 들어올 수 있어요."}</p>
         <a className="btn dark" href="/">가게 화면으로</a>
       </main>
@@ -245,7 +255,7 @@ function AdminPage() {
   return (
     <div className="admin-app">
       <aside className="admin-side">
-        <a className="admin-brand" href="/">마중물 관리</a>
+        <a className="admin-brand" href="/">마중물ON 관리</a>
         {NAV.map((item) => (
           <button key={item.id} className="nav-btn" type="button" aria-current={section === item.id ? "page" : undefined} onClick={() => { setNotice(""); setSection(item.id); }}>
             {item.label}
@@ -447,6 +457,30 @@ function AdminPage() {
               </table>
               {loaded === "freeUse" && !freeEvents.length ? <p className="muted">아직 생성 기록이 없어요.</p> : null}
             </div>
+          </section>
+        ) : null}
+        {section === "payments" ? (
+          <section className="stack">
+            <h1>결제 내역</h1>
+            <button className="btn ghost" type="button" onClick={() => void fetch("/api/admin/payments").then((res) => res.json()).then((data) => { if (data.ok) setPayments(data.payments); })}>다시 불러오기</button>
+            <table className="admin-table">
+              <tbody>
+                {payments.map((item) => (
+                  <tr key={item.id}>
+                    <td>{item.user}</td>
+                    <td>{item.kind}</td>
+                    <td>{item.amount.toLocaleString("ko-KR")}원</td>
+                    <td>{item.status}</td>
+                    <td>{item.at.slice(0, 10)}</td>
+                    <td>
+                      <input className="inp" placeholder="금액" value={refundAmount[item.id] || ""} onChange={(event) => setRefundAmount({ ...refundAmount, [item.id]: event.target.value })} />
+                      <input className="inp" placeholder="사유" value={refundReason[item.id] || ""} onChange={(event) => setRefundReason({ ...refundReason, [item.id]: event.target.value })} />
+                      <button className="btn sm" type="button" onClick={() => void fetch("/api/admin/payments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ paymentId: item.id, cancelReason: refundReason[item.id] || "관리자 환불", ...(refundAmount[item.id] ? { cancelAmount: Number(refundAmount[item.id]) } : {}) }) }).then(() => setNotice("환불을 요청했어요"))}>환불</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </section>
         ) : null}
         {section === "settings" ? (

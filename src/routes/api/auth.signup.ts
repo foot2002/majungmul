@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createSession, hashPassword, json, sessionCookieValue } from "@/server/auth";
+import { grantTrial } from "@/server/billing-db";
 import { getDb, hasDatabaseUrl } from "@/server/db";
 
 function validEmail(email: string) {
@@ -51,10 +52,15 @@ export const Route = createFileRoute("/api/auth/signup")({
           if (!user) {
             return json({ ok: false, error: "DB 저장에 실패했어요. 잠시 후 다시 시도해 주세요" }, { status: 500 });
           }
+          try {
+            await grantTrial(db, String(user["id"]));
+          } catch (error) {
+            console.error("[auth.signup] trial grant", error instanceof Error ? error.message : String(error));
+          }
           const { token } = await createSession(String(user["id"]));
           return json(
             { ok: true, user: { id: user["id"], email: user["email"], name: user["name"] || "" } },
-            { headers: { "set-cookie": sessionCookieValue(token) } },
+            { headers: { "set-cookie": sessionCookieValue(token, request) } },
           );
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);

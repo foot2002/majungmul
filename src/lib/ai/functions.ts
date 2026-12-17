@@ -1,4 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
+import { guardAiCall } from "@/server/ai-guard";
 import { generateSchema } from "./contracts";
 
 export const getAiConfiguration = createServerFn({ method: "GET" }).handler(async () => {
@@ -6,10 +8,14 @@ export const getAiConfiguration = createServerFn({ method: "GET" }).handler(asyn
   return getAiStatus();
 });
 
-// Existing src/start.ts CSRF middleware protects this POST server function.
 export const requestAiJson = createServerFn({ method: "POST" })
   .validator(generateSchema)
   .handler(async ({ data }) => {
     const { generateJson } = await import("./service.server");
-    return generateJson(data);
+    const task = { task: data.task, shape: "json" as const };
+    return guardAiCall(
+      getRequest(),
+      data.task === "drafts" ? { ...task, followupTask: "photoPromotion" } : task,
+      () => generateJson(data),
+    );
   });

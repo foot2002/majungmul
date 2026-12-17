@@ -1,0 +1,114 @@
+import { clientAddress } from "./free-quota";
+import { LOGIN_REQUIRED, resolveCaller, type Caller } from "./ai-access";
+import {
+  AiLimitError,
+  createPostgresUsageStore,
+  refundUsage,
+  reserveUsage,
+  settleUsage,
+  type UsageStore,
+} from "./ai-usage";
+import { refundPoints, spendPoints, SHORTS_POINT_COST } from "./points";
+import { getDb } from "./db";
+
+type Shape = "json" | "text";
+type OkResult = { ok: boolean };
+
+export type GuardOptions = {
+  task: string;
+  shape: Shape;
+  charge?: boolean;
+  points?: boolean;
+  followupTask?: string;
+};
+
+type SpendResult = { ok: true } | { ok: false; error: string };
+type Deps = {
+  store?: UsageStore;
+  now?: () => number;
+  spend?: (userId: string) => Promise<SpendResult>;
+  refundPoints?: (userId: string) => Promise<unknown>;
+  env?: Record<string, string | undefined>;
+};
+
+function deny(shape: Shape, message: string, code: "unavailable" | "quota_exceeded" = "quota_exceeded") {
+  if (shape === "json") return { ok: false as const, error: { code, message } };
+  return { ok: false as const, error: message };
+}
+
+async function defaultSpend(userId: string): Promise<SpendResult> {
+  const result = await spendPoints(getDb(), userId, SHORTS_POINT_COST);
+  return result.ok ? { ok: true } : { ok: false, error: result.error };
+}
+
+async function defaultRefund(userId: string) {
+  await refundPoints(getDb(), userId, SHORTS_POINT_COST);
+}
+
+export function guardAiCall<T extends OkResult>(
+  request: Request,
+  options: GuardOptions & { shape: "json" },
+  run: () => Promise<T>,
+  deps?: Deps,
+): Promise<T | { ok: false; error: { code: "unavailable" | "quota_exceeded"; message: string } }>;
+export function guardAiCall<T extends OkResult>(
+  request: Request,
+  options: GuardOptions & { shape: "text" },
+  run: () => Promise<T>,
+  deps?: Deps,
+): Promise<T | { ok: false; error: string }>;
+export async function guardAiCall<T extends OkResult>(
+  request: Request,
+  options: GuardOptions,
+  run: () => Promise<T>,
+  deps: Deps = {},
+): Promise<T | ReturnType<typeof deny>> {
+  const caller = await resolveCaller(request, deps.now?.());
+  if (!caller) return deny(options.shape, LOGIN_REQUIRED, "unavailable");
+  if (options.charge === false) return run();
+  const store = deps.store ?? createPostgresUsageStore();
+  let usage: Awaited<ReturnType<typeof reserveUsage>>;
+  try {
+    const reserveOptions: {
+      now?: number;
+      points?: boolean;
+      followupTask?: string;
+      env?: Record<string, string | undefined>;
+    } = {};
+    if (deps.now) reserveOptions.now = deps.now();
+    if (options.points) reserveOptions.points = true;
+    if (options.followupTask) reserveOptions.followupTask = options.followupTask;
+    if (deps.env) reserveOptions.env = deps.env;
+    usage = await reserveUsage(store, caller, options.task, clientAddress(request), reserveOptions);
+  } catch (error) {
+    if (error instanceof AiLimitError) return deny(options.shape, error.message);
+    console.error("[ai-usage]", error instanceof Error ? error.message : String(error));
+    return deny(options.shape, "사용량을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.", "unavailable");
+  }
+  let charged = false;
+  const giveBack = async () => {
+    await refundUsage(store, usage.id, deps.now?.());
+    if (charged && caller.kind === "member") {
+      await (deps.refundPoints ?? defaultRefund)(caller.userId);
+    }
+  };
+  try {
+    if (options.points && caller.kind === "member" && usage.units >= SHORTS_POINT_COST) {
+      const spent = await (deps.spend ?? defaultSpend)(caller.userId);
+      if (!spent.ok) {
+        await refundUsage(store, usage.id, deps.now?.());
+        return deny(options.shape, spent.error);
+      }
+      charged = true;
+    }
+    const result = await run();
+    if (result.ok) await settleUsage(store, usage.id, deps.now?.());
+    else await giveBack();
+    return result;
+  } catch (error) {
+    await giveBack().catch(() => undefined);
+    throw error;
+  }
+}
+
+export type { Caller };

@@ -415,9 +415,6 @@ async function loadFreeQuota(){
     if(res.ok&&data&&data.ok&&data.quota) FREE_QUOTA=data.quota;
   }catch(_){}
 }
-async function releaseFreeQuota(){
-  try{const {data}=await apiFetch('/api/free/quota',{method:'POST',body:JSON.stringify({action:'release'})});if(data&&data.quota)FREE_QUOTA=data.quota;}catch(_){}
-}
 async function loadQuota(){
   if(!USE_RDS||!AUTH.user){QUOTA=null;return;}
   try{
@@ -462,7 +459,7 @@ function blockNewPost(){
   return true;
 }
 function quotaLine(){
-  if(freeMode&&FREE_QUOTA) return `<p class="xs muted">무료 사용 글 만들기 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회</p>`;
+  if(freeMode&&FREE_QUOTA) return `<p class="xs muted">무료 사용 글 만들기 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회${FREE_QUOTA.remaining<=0?' · <a href="/pricing">요금제 보기</a>':''}</p>`;
   if(!(USE_RDS&&AUTH.user)||!QUOTA) return '';
   const label=PERIOD_LABEL[QUOTA.period]||'이 기간';
   const off=QUOTA.status!=='active'?' 기본 권한이 꺼져 있어요.':'';
@@ -925,7 +922,7 @@ function renderNav(){
   const authBlock=guestMode?'':AUTH.user
     ?`<div class="nav-auth"><div class="acct">${ic('user',18)}<div class="acct-main"><div class="acct-name"><b class="small">${esc(AUTH.user.name||'사장님')}</b><button class="icon-btn" data-act="nav" data-v="account" aria-label="가입 정보 수정" ${UI.view==='account'?'aria-current="page"':''}>${ic('settings',16)}</button></div><span class="xs muted">${esc(AUTH.user.email)}</span></div></div>${AUTH.admin?'<a class="btn sm ghost block" href="/admin">관리자</a>':''}<button class="btn sm ghost block" data-act="logout">로그아웃</button></div>`
     :`<div class="nav-auth"><button class="btn sm dark block" data-act="nav" data-v="login">${ic('user',14)}로그인</button><button class="btn sm ghost block" data-act="nav" data-v="signup">회원가입</button></div>`;
-  $('#sideNav').innerHTML=`${guestMode?'':''}<button class="nav-btn new" data-act="nav" data-v="create" ${UI.view==='create'?'aria-current="page"':''}>${ic('plus')}새 글 만들기</button>${guestMode?item(by('library')):`${item(by('home'))}<div class="nav-group">${['status','store','library'].map(id=>item(by(id))).join('')}</div>${authBlock}`}`;
+  $('#sideNav').innerHTML=`${guestMode?'':''}<button class="nav-btn new" data-act="nav" data-v="create" ${UI.view==='create'?'aria-current="page"':''}>${ic('plus')}새 글 만들기</button>${guestMode?item(by('library')):`${item(by('home'))}<div class="nav-group">${['status','store','library'].map(id=>item(by(id))).join('')}<a class="nav-btn" href="/billing">${ic('store')}요금제</a></div>${authBlock}`}`;
   const bottomIds=guestMode?['create','library']:BNAV;
   $('#bottomNav').innerHTML=bottomIds.map(id=>NAV.find(n=>n.id===id)).filter(Boolean).map(n=>n.id==='create'
     ?`<button class="fab" data-act="nav" data-v="create" aria-label="새 글 만들기" ${UI.view==='create'?'aria-current="page"':''}>${ic('plus',26)}<span class="nav-create-label">새 글</span></button>`
@@ -969,7 +966,7 @@ async function afterAuth(shopName){
 function viewAuthShell(title,sub,body,footer){
   const logoSvg=(document.querySelector('.brand .logo')||{innerHTML:''}).innerHTML;
   const dbNote=dbStatusLabel();
-  return `<div class="ld" style="min-height:100vh"><div class="ld-top"><div class="in"><button class="brand-link" data-act="goLanding" style="border:0;background:transparent;display:flex;align-items:center;gap:10px"><span class="logo" style="width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#0B6E8A">${logoSvg}</span><b style="font-size:20px;font-weight:900;letter-spacing:-0.04em">마중물</b></button>
+  return `<div class="ld" style="min-height:100vh"><div class="ld-top"><div class="in"><button class="brand-link" data-act="goLanding" style="border:0;background:transparent;display:flex;align-items:center;gap:10px"><span class="logo" style="width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#0B6E8A">${logoSvg}</span><b style="font-size:20px;font-weight:900;letter-spacing:-0.04em">마중물<span class="brand-on">ON</span></b></button>
     <div class="row" style="margin-left:auto;justify-content:flex-end"><button class="btn ghost" data-act="nav" data-v="login">로그인</button><button class="btn dark" data-act="nav" data-v="signup">회원가입</button></div></div></div>
     <div class="stack" style="max-width:440px;width:100%;margin:40px auto;padding:0 20px 60px;gap:16px">
       <div class="stack" style="gap:6px"><h1>${title}</h1><p class="muted">${sub}</p></div>
@@ -2243,9 +2240,9 @@ function viewLanding(){
   const row1=[ichip('음식점','bowl','#F2643A','#F2643A'),cchip(CH[0],'#03A94E'),ichip('카페','cup','#A0652C','#A0652C'),cchip(CH[1],'linear-gradient(90deg,#F58529,#DD2A7B,#8134AF)'),ichip('학원·교습소','book','#2F6BFF','#2F6BFF'),cchip(CH[2],'#E8002D'),ichip('미용·뷰티','cut','#DB2777','#DB2777'),cchip(CH[3],'#222'),ichip('동네 가게','bag','#0B8F86','#0B8F86'),cchip(CH[4],'#16A34A'),cchip(CH[5],'#FF6F0F')].join('');
   const row2=['오늘의 메뉴','신메뉴 소식','수강생 모집','시술 전후','입고 소식','단골 이야기','이벤트 안내','계절 한정','후기 모음','영업시간 안내'].map((t,i)=>`<span class="chip" style="background:${['#FFD84D','#7DD3FC','#C4B5FD','#FDA4AF','#86EFAC','#FDBA74'][i%6]};color:#0A2A33;padding-left:20px">#${t}</span>`).join('');
   return `<div class="ld">
-  <div class="ld-top"><div class="in"><button class="brand-link" data-act="goLanding" style="border:0;background:transparent;display:flex;align-items:center;gap:10px"><span class="logo" style="width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#0B6E8A">${logoSvg}</span><b style="font-size:20px;font-weight:900;letter-spacing:-0.04em">마중물</b></button>
+  <div class="ld-top"><div class="in"><button class="brand-link" data-act="goLanding" style="border:0;background:transparent;display:flex;align-items:center;gap:10px"><span class="logo" style="width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#0B6E8A">${logoSvg}</span><b style="font-size:20px;font-weight:900;letter-spacing:-0.04em">마중물<span class="brand-on">ON</span></b></button>
     <div class="row" style="margin-left:auto;justify-content:flex-end;flex-wrap:wrap">
-      <button class="btn ghost hide-m" data-act="ldScroll" data-v="how">사용법</button><button class="btn ghost hide-m" data-act="ldScroll" data-v="why">차이점</button><button class="btn ghost hide-m" data-act="ldScroll" data-v="faq">자주 묻는 질문</button>
+      <button class="btn ghost hide-m" data-act="ldScroll" data-v="how">사용법</button><a class="btn ghost hide-m" href="/pricing">요금제</a><button class="btn ghost hide-m" data-act="ldScroll" data-v="why">차이점</button><button class="btn ghost hide-m" data-act="ldScroll" data-v="faq">자주 묻는 질문</button>
       <button class="bt pri" style="height:44px;padding:0 18px;font-size:14.5px" ${AUTH.user?'data-act="ldStart"':'data-act="goFree"'}>${AUTH.user?'내 가게':startTxt}</button>
       ${AUTH.user
         ?`<span class="small muted hide-m">${esc(AUTH.user.name||AUTH.user.email)}</span><button class="btn ghost" data-act="logout">로그아웃</button>`
@@ -2559,6 +2556,8 @@ document.addEventListener('click',async e=>{
         saveSession({id:data.user.id,email:data.user.email,name:data.user.name||''});
         AUTH.admin=!!data.admin;
         if(freeMode||exampleMode){window.location.assign('/');break;}
+        const next=sessionStorage.getItem('mj_next');
+        if(next&&next.startsWith('/billing')){sessionStorage.removeItem('mj_next');window.location.assign(next);break;}
         toast(`${data.user.name||'사장님'}, 환영해요`);
         await afterAuth(); break;
       }catch(_){UI.authErr='서버에 연결하지 못했어요';b.disabled=false;render();break;}
@@ -2930,7 +2929,6 @@ async function doGenerate(exampleOnly=false){
   cancelPhotoPreparation();
   const job=generationGate.start();f.job=job;
   const current=()=>generationGate.isCurrent(job)&&UI.flow===f&&UI.view==='create';
-  let freeHeld=false, freeKept=false;
   try{
     f.stage='gen';f.genMsg='진행 중';render();await paintSoon();
     if(!current())return;
@@ -2940,13 +2938,6 @@ async function doGenerate(exampleOnly=false){
     const aiUnavailable=!exampleOnly&&(devWithoutAi()||!cap.sample);
     const photos=selectedPhotoMats(f),blockedPhoto=photos.find(m=>m.archived||m.excluded||(m.faces&&!m.faceApproved)||(m.storePhoto===false&&!(f.photoAck&&m.id===f.photoMat)));
     if(!exampleOnly&&!aiUnavailable&&blockedPhoto){stopGenerate(f,blockedPhoto.faces&&!blockedPhoto.faceApproved?'사진 속 사람의 동의를 확인하거나 해당 사진을 빼주세요.':'선택한 사진 중 홍보에 사용할 수 없는 자료가 있어요. 가게 사진으로 바꿔주세요.');return;}
-    if(freeMode&&!exampleOnly&&!aiUnavailable){
-      const hold=await apiFetch('/api/free/quota',{method:'POST',body:JSON.stringify({action:'reserve'})});
-      if(hold.data&&hold.data.quota) FREE_QUOTA=hold.data.quota;
-      if(!hold.res.ok||!hold.data||!hold.data.ok){f.stage='input';toast((hold.data&&hold.data.error)||'무료 사용 횟수를 확인하지 못했어요.');render();return;}
-      freeHeld=true;
-      if(!current())return;
-    }
     const pm=M[f.photoMat],qs=flowQuestions(f);f.qa=[];Object.entries(f.answers||{}).forEach(([i,a])=>{if(a&&a.trim()&&qs[i]){f.qa.push({q:qs[i],a:a.trim()});if(!S.stories.some(x=>x.a===a.trim()))S.stories.push({q:qs[i],a:a.trim(),at:Date.now()});}});if(f.qa.length)persist();
     const sample=cap.sample,provider=UI.aiProvider;
     f.stage='gen';f.genMsg=exampleOnly||aiUnavailable?'테스트 글을 준비하고 있어요':photos.length?(guestMode?'사진을 읽어 SNS를 만들고 있어요':'사진과 기본 정보를 함께 읽어 SNS를 만들고 있어요'):'채널별로 글을 쓰고 있어요';render();window.scrollTo(0,0);
@@ -2966,7 +2957,7 @@ async function doGenerate(exampleOnly=false){
     const drafts={};DRAFT_CH.forEach(c=>{const x=r[c]||{};drafts[c]={title:x.title||'',body:String(x.body||'')};});
     f.drafts=drafts;f.fellBack=exampleOnly||aiUnavailable;f.generatedBy=exampleOnly||aiUnavailable?'':PROVIDER_LABELS[provider];f.genMsg='가격·영업시간·금지 표현을 확인하고 있어요';render();
     await autoFixAll(f,false);if(!current())return;
-    f.orig=JSON.parse(JSON.stringify(f.drafts));delete f.promotionImages;f.stage='review';f.createStep=2;f.tab=exampleMode?'insta':'blog';f.startedAt=Date.now();f.generateError='';UI.aiError='';freeKept=!aiUnavailable;await persistFlow(true);render();window.scrollTo(0,0);if(USE_RDS&&AUTH.user&&!freeMode&&!exampleMode&&!aiUnavailable)toast('초안을 만들었어요. RDS에도 임시 저장돼요');
+    f.orig=JSON.parse(JSON.stringify(f.drafts));delete f.promotionImages;f.stage='review';f.createStep=2;f.tab=exampleMode?'insta':'blog';f.startedAt=Date.now();f.generateError='';UI.aiError='';await persistFlow(true);render();window.scrollTo(0,0);if(USE_RDS&&AUTH.user&&!freeMode&&!exampleMode&&!aiUnavailable)toast('초안을 만들었어요. RDS에도 임시 저장돼요');
   }catch(e){
     if(!current())return;
     if(e&&['not_configured','not_granted','no_sample'].includes(e.code)){
@@ -2977,7 +2968,7 @@ async function doGenerate(exampleOnly=false){
       await persistFlow(true);render();window.scrollTo(0,0);return;
     }
     f.stage='input';f.generateError=e?.message||'AI 홍보물을 만들지 못했어요. 다시 시도해 주세요.';UI.aiError=f.generateError;render();window.scrollTo(0,0);
-  }finally{if(freeHeld&&!freeKept)releaseFreeQuota();generationGate.finish(job);if(f.job===job)f.job=null;}
+  }finally{generationGate.finish(job);if(f.job===job)f.job=null;if(freeMode)void loadFreeQuota();}
 }
 async function doRewrite(instruction,issues){
   if(exampleMode){toast('예시 가게는 샘플 글만 보여요.');return;}
@@ -3197,6 +3188,8 @@ if(freeMode){
     upgradeExampleThumbs();
   }
   if(entryMode==='landing'||!S.seenLanding)UI.view='landing';
+  const asked=new URLSearchParams(location.search).get('view');
+  if(asked==='login'||asked==='signup')UI.view=asked;
   UI.sampleOff=true;UI.sampleKnown=false;
   (async()=>{
     await probeRdsAuth();

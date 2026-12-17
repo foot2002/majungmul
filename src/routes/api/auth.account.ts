@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getUserFromRequest, hashPassword, json, verifyPassword } from "@/server/auth";
+import { destroyOtherSessions, getUserFromRequest, hashPassword, json, readSessionToken, verifyPassword } from "@/server/auth";
 import { getDb, hasDatabaseUrl } from "@/server/db";
 
 function validEmail(email: string) {
@@ -76,6 +76,7 @@ export const Route = createFileRoute("/api/auth/account")({
               `;
           const row = updated[0];
           if (!row) return json({ ok: false, error: "계정 저장에 실패했어요" }, { status: 500 });
+          if (newPassword) await destroyOtherSessions(db, user.id, readSessionToken(request));
           return json({
             ok: true,
             user: { id: user.id, email: String(row["email"]), name: String(row["name"] || "") },

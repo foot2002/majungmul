@@ -11,14 +11,30 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as BillingRouteImport } from './routes/billing'
+import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ApiAdminRouteImport } from './routes/api/admin'
 import { Route as ApiIndustriesRouteImport } from './routes/api/industries'
 import { Route as ApiPointsRouteImport } from './routes/api/points'
+import { Route as BillingIndexRouteImport } from './routes/billing.index'
+import { Route as BillingCancelRouteImport } from './routes/billing.cancel'
+import { Route as BillingCheckoutRouteImport } from './routes/billing.checkout'
+import { Route as BillingFailRouteImport } from './routes/billing.fail'
+import { Route as BillingSuccessRouteImport } from './routes/billing.success'
+import { Route as ApiAdminPaymentsRouteImport } from './routes/api/admin.payments'
 import { Route as ApiAuthAccountRouteImport } from './routes/api/auth.account'
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth.login'
 import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth.logout'
 import { Route as ApiAuthMeRouteImport } from './routes/api/auth.me'
 import { Route as ApiAuthSignupRouteImport } from './routes/api/auth.signup'
+import { Route as ApiBillingCancelRouteImport } from './routes/api/billing.cancel'
+import { Route as ApiBillingChangePlanRouteImport } from './routes/api/billing.change-plan'
+import { Route as ApiBillingConfirmRouteImport } from './routes/api/billing.confirm'
+import { Route as ApiBillingIntentRouteImport } from './routes/api/billing.intent'
+import { Route as ApiBillingMeRouteImport } from './routes/api/billing.me'
+import { Route as ApiBillingRenewRouteImport } from './routes/api/billing.renew'
+import { Route as ApiBillingResumeRouteImport } from './routes/api/billing.resume'
+import { Route as ApiBillingTopupRouteImport } from './routes/api/billing.topup'
 import { Route as ApiChannelsCredentialsRouteImport } from './routes/api/channels.credentials'
 import { Route as ApiFreeQuotaRouteImport } from './routes/api/free.quota'
 import { Route as ApiHealthDbRouteImport } from './routes/api/health.db'
@@ -42,6 +58,16 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BillingRoute = BillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PricingRoute = PricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAdminRoute = ApiAdminRouteImport.update({
   id: '/api/admin',
   path: '/api/admin',
@@ -56,6 +82,36 @@ const ApiPointsRoute = ApiPointsRouteImport.update({
   id: '/api/points',
   path: '/api/points',
   getParentRoute: () => rootRouteImport,
+} as any)
+const BillingIndexRoute = BillingIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => BillingRoute,
+} as any)
+const BillingCancelRoute = BillingCancelRouteImport.update({
+  id: '/cancel',
+  path: '/cancel',
+  getParentRoute: () => BillingRoute,
+} as any)
+const BillingCheckoutRoute = BillingCheckoutRouteImport.update({
+  id: '/checkout',
+  path: '/checkout',
+  getParentRoute: () => BillingRoute,
+} as any)
+const BillingFailRoute = BillingFailRouteImport.update({
+  id: '/fail',
+  path: '/fail',
+  getParentRoute: () => BillingRoute,
+} as any)
+const BillingSuccessRoute = BillingSuccessRouteImport.update({
+  id: '/success',
+  path: '/success',
+  getParentRoute: () => BillingRoute,
+} as any)
+const ApiAdminPaymentsRoute = ApiAdminPaymentsRouteImport.update({
+  id: '/payments',
+  path: '/payments',
+  getParentRoute: () => ApiAdminRoute,
 } as any)
 const ApiAuthAccountRoute = ApiAuthAccountRouteImport.update({
   id: '/api/auth/account',
@@ -80,6 +136,46 @@ const ApiAuthMeRoute = ApiAuthMeRouteImport.update({
 const ApiAuthSignupRoute = ApiAuthSignupRouteImport.update({
   id: '/api/auth/signup',
   path: '/api/auth/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingCancelRoute = ApiBillingCancelRouteImport.update({
+  id: '/api/billing/cancel',
+  path: '/api/billing/cancel',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingChangePlanRoute = ApiBillingChangePlanRouteImport.update({
+  id: '/api/billing/change-plan',
+  path: '/api/billing/change-plan',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingConfirmRoute = ApiBillingConfirmRouteImport.update({
+  id: '/api/billing/confirm',
+  path: '/api/billing/confirm',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingIntentRoute = ApiBillingIntentRouteImport.update({
+  id: '/api/billing/intent',
+  path: '/api/billing/intent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingMeRoute = ApiBillingMeRouteImport.update({
+  id: '/api/billing/me',
+  path: '/api/billing/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingRenewRoute = ApiBillingRenewRouteImport.update({
+  id: '/api/billing/renew',
+  path: '/api/billing/renew',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingResumeRoute = ApiBillingResumeRouteImport.update({
+  id: '/api/billing/resume',
+  path: '/api/billing/resume',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingTopupRoute = ApiBillingTopupRouteImport.update({
+  id: '/api/billing/topup',
+  path: '/api/billing/topup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiChannelsCredentialsRoute = ApiChannelsCredentialsRouteImport.update({
@@ -146,14 +242,30 @@ const ApiSnsSocialRoute = ApiSnsSocialRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
-  '/api/admin': typeof ApiAdminRoute
+  '/billing': typeof BillingRouteWithChildren
+  '/pricing': typeof PricingRoute
+  '/api/admin': typeof ApiAdminRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
   '/api/points': typeof ApiPointsRoute
+  '/billing/cancel': typeof BillingCancelRoute
+  '/billing/checkout': typeof BillingCheckoutRoute
+  '/billing/fail': typeof BillingFailRoute
+  '/billing/success': typeof BillingSuccessRoute
+  '/billing/': typeof BillingIndexRoute
+  '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
+  '/api/billing/confirm': typeof ApiBillingConfirmRoute
+  '/api/billing/intent': typeof ApiBillingIntentRoute
+  '/api/billing/me': typeof ApiBillingMeRoute
+  '/api/billing/renew': typeof ApiBillingRenewRoute
+  '/api/billing/resume': typeof ApiBillingResumeRoute
+  '/api/billing/topup': typeof ApiBillingTopupRoute
   '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
@@ -170,14 +282,29 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
-  '/api/admin': typeof ApiAdminRoute
+  '/pricing': typeof PricingRoute
+  '/api/admin': typeof ApiAdminRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
   '/api/points': typeof ApiPointsRoute
+  '/billing/cancel': typeof BillingCancelRoute
+  '/billing/checkout': typeof BillingCheckoutRoute
+  '/billing/fail': typeof BillingFailRoute
+  '/billing/success': typeof BillingSuccessRoute
+  '/billing': typeof BillingIndexRoute
+  '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
+  '/api/billing/confirm': typeof ApiBillingConfirmRoute
+  '/api/billing/intent': typeof ApiBillingIntentRoute
+  '/api/billing/me': typeof ApiBillingMeRoute
+  '/api/billing/renew': typeof ApiBillingRenewRoute
+  '/api/billing/resume': typeof ApiBillingResumeRoute
+  '/api/billing/topup': typeof ApiBillingTopupRoute
   '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
@@ -195,14 +322,30 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
-  '/api/admin': typeof ApiAdminRoute
+  '/billing': typeof BillingRouteWithChildren
+  '/pricing': typeof PricingRoute
+  '/api/admin': typeof ApiAdminRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
   '/api/points': typeof ApiPointsRoute
+  '/billing/cancel': typeof BillingCancelRoute
+  '/billing/checkout': typeof BillingCheckoutRoute
+  '/billing/fail': typeof BillingFailRoute
+  '/billing/success': typeof BillingSuccessRoute
+  '/billing/': typeof BillingIndexRoute
+  '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
+  '/api/billing/confirm': typeof ApiBillingConfirmRoute
+  '/api/billing/intent': typeof ApiBillingIntentRoute
+  '/api/billing/me': typeof ApiBillingMeRoute
+  '/api/billing/renew': typeof ApiBillingRenewRoute
+  '/api/billing/resume': typeof ApiBillingResumeRoute
+  '/api/billing/topup': typeof ApiBillingTopupRoute
   '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
@@ -221,14 +364,30 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/billing'
+    | '/pricing'
     | '/api/admin'
     | '/api/industries'
     | '/api/points'
+    | '/billing/cancel'
+    | '/billing/checkout'
+    | '/billing/fail'
+    | '/billing/success'
+    | '/billing/'
+    | '/api/admin/payments'
     | '/api/auth/account'
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/signup'
+    | '/api/billing/cancel'
+    | '/api/billing/change-plan'
+    | '/api/billing/confirm'
+    | '/api/billing/intent'
+    | '/api/billing/me'
+    | '/api/billing/renew'
+    | '/api/billing/resume'
+    | '/api/billing/topup'
     | '/api/channels/credentials'
     | '/api/free/quota'
     | '/api/health/db'
@@ -245,14 +404,29 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
+    | '/pricing'
     | '/api/admin'
     | '/api/industries'
     | '/api/points'
+    | '/billing/cancel'
+    | '/billing/checkout'
+    | '/billing/fail'
+    | '/billing/success'
+    | '/billing'
+    | '/api/admin/payments'
     | '/api/auth/account'
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/signup'
+    | '/api/billing/cancel'
+    | '/api/billing/change-plan'
+    | '/api/billing/confirm'
+    | '/api/billing/intent'
+    | '/api/billing/me'
+    | '/api/billing/renew'
+    | '/api/billing/resume'
+    | '/api/billing/topup'
     | '/api/channels/credentials'
     | '/api/free/quota'
     | '/api/health/db'
@@ -269,14 +443,30 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/billing'
+    | '/pricing'
     | '/api/admin'
     | '/api/industries'
     | '/api/points'
+    | '/billing/cancel'
+    | '/billing/checkout'
+    | '/billing/fail'
+    | '/billing/success'
+    | '/billing/'
+    | '/api/admin/payments'
     | '/api/auth/account'
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/signup'
+    | '/api/billing/cancel'
+    | '/api/billing/change-plan'
+    | '/api/billing/confirm'
+    | '/api/billing/intent'
+    | '/api/billing/me'
+    | '/api/billing/renew'
+    | '/api/billing/resume'
+    | '/api/billing/topup'
     | '/api/channels/credentials'
     | '/api/free/quota'
     | '/api/health/db'
@@ -294,7 +484,9 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
-  ApiAdminRoute: typeof ApiAdminRoute
+  BillingRoute: typeof BillingRouteWithChildren
+  PricingRoute: typeof PricingRoute
+  ApiAdminRoute: typeof ApiAdminRouteWithChildren
   ApiIndustriesRoute: typeof ApiIndustriesRoute
   ApiPointsRoute: typeof ApiPointsRoute
   ApiAuthAccountRoute: typeof ApiAuthAccountRoute
@@ -302,6 +494,14 @@ export interface RootRouteChildren {
   ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
   ApiAuthMeRoute: typeof ApiAuthMeRoute
   ApiAuthSignupRoute: typeof ApiAuthSignupRoute
+  ApiBillingCancelRoute: typeof ApiBillingCancelRoute
+  ApiBillingChangePlanRoute: typeof ApiBillingChangePlanRoute
+  ApiBillingConfirmRoute: typeof ApiBillingConfirmRoute
+  ApiBillingIntentRoute: typeof ApiBillingIntentRoute
+  ApiBillingMeRoute: typeof ApiBillingMeRoute
+  ApiBillingRenewRoute: typeof ApiBillingRenewRoute
+  ApiBillingResumeRoute: typeof ApiBillingResumeRoute
+  ApiBillingTopupRoute: typeof ApiBillingTopupRoute
   ApiChannelsCredentialsRoute: typeof ApiChannelsCredentialsRoute
   ApiFreeQuotaRoute: typeof ApiFreeQuotaRoute
   ApiHealthDbRoute: typeof ApiHealthDbRoute
@@ -332,6 +532,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/billing': {
+      id: '/billing'
+      path: '/billing'
+      fullPath: '/billing'
+      preLoaderRoute: typeof BillingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pricing': {
+      id: '/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof PricingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/admin': {
       id: '/api/admin'
       path: '/api/admin'
@@ -352,6 +566,48 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/points'
       preLoaderRoute: typeof ApiPointsRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/billing/': {
+      id: '/billing/'
+      path: '/'
+      fullPath: '/billing/'
+      preLoaderRoute: typeof BillingIndexRouteImport
+      parentRoute: typeof BillingRoute
+    }
+    '/billing/cancel': {
+      id: '/billing/cancel'
+      path: '/cancel'
+      fullPath: '/billing/cancel'
+      preLoaderRoute: typeof BillingCancelRouteImport
+      parentRoute: typeof BillingRoute
+    }
+    '/billing/checkout': {
+      id: '/billing/checkout'
+      path: '/checkout'
+      fullPath: '/billing/checkout'
+      preLoaderRoute: typeof BillingCheckoutRouteImport
+      parentRoute: typeof BillingRoute
+    }
+    '/billing/fail': {
+      id: '/billing/fail'
+      path: '/fail'
+      fullPath: '/billing/fail'
+      preLoaderRoute: typeof BillingFailRouteImport
+      parentRoute: typeof BillingRoute
+    }
+    '/billing/success': {
+      id: '/billing/success'
+      path: '/success'
+      fullPath: '/billing/success'
+      preLoaderRoute: typeof BillingSuccessRouteImport
+      parentRoute: typeof BillingRoute
+    }
+    '/api/admin/payments': {
+      id: '/api/admin/payments'
+      path: '/payments'
+      fullPath: '/api/admin/payments'
+      preLoaderRoute: typeof ApiAdminPaymentsRouteImport
+      parentRoute: typeof ApiAdminRoute
     }
     '/api/auth/account': {
       id: '/api/auth/account'
@@ -386,6 +642,62 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/signup'
       fullPath: '/api/auth/signup'
       preLoaderRoute: typeof ApiAuthSignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/cancel': {
+      id: '/api/billing/cancel'
+      path: '/api/billing/cancel'
+      fullPath: '/api/billing/cancel'
+      preLoaderRoute: typeof ApiBillingCancelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/change-plan': {
+      id: '/api/billing/change-plan'
+      path: '/api/billing/change-plan'
+      fullPath: '/api/billing/change-plan'
+      preLoaderRoute: typeof ApiBillingChangePlanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/confirm': {
+      id: '/api/billing/confirm'
+      path: '/api/billing/confirm'
+      fullPath: '/api/billing/confirm'
+      preLoaderRoute: typeof ApiBillingConfirmRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/intent': {
+      id: '/api/billing/intent'
+      path: '/api/billing/intent'
+      fullPath: '/api/billing/intent'
+      preLoaderRoute: typeof ApiBillingIntentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/me': {
+      id: '/api/billing/me'
+      path: '/api/billing/me'
+      fullPath: '/api/billing/me'
+      preLoaderRoute: typeof ApiBillingMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/renew': {
+      id: '/api/billing/renew'
+      path: '/api/billing/renew'
+      fullPath: '/api/billing/renew'
+      preLoaderRoute: typeof ApiBillingRenewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/resume': {
+      id: '/api/billing/resume'
+      path: '/api/billing/resume'
+      fullPath: '/api/billing/resume'
+      preLoaderRoute: typeof ApiBillingResumeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/topup': {
+      id: '/api/billing/topup'
+      path: '/api/billing/topup'
+      fullPath: '/api/billing/topup'
+      preLoaderRoute: typeof ApiBillingTopupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/channels/credentials': {
@@ -475,10 +787,43 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface BillingRouteChildren {
+  BillingCancelRoute: typeof BillingCancelRoute
+  BillingCheckoutRoute: typeof BillingCheckoutRoute
+  BillingFailRoute: typeof BillingFailRoute
+  BillingSuccessRoute: typeof BillingSuccessRoute
+  BillingIndexRoute: typeof BillingIndexRoute
+}
+
+const BillingRouteChildren: BillingRouteChildren = {
+  BillingCancelRoute: BillingCancelRoute,
+  BillingCheckoutRoute: BillingCheckoutRoute,
+  BillingFailRoute: BillingFailRoute,
+  BillingSuccessRoute: BillingSuccessRoute,
+  BillingIndexRoute: BillingIndexRoute,
+}
+
+const BillingRouteWithChildren =
+  BillingRoute._addFileChildren(BillingRouteChildren)
+
+interface ApiAdminRouteChildren {
+  ApiAdminPaymentsRoute: typeof ApiAdminPaymentsRoute
+}
+
+const ApiAdminRouteChildren: ApiAdminRouteChildren = {
+  ApiAdminPaymentsRoute: ApiAdminPaymentsRoute,
+}
+
+const ApiAdminRouteWithChildren = ApiAdminRoute._addFileChildren(
+  ApiAdminRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
-  ApiAdminRoute: ApiAdminRoute,
+  BillingRoute: BillingRouteWithChildren,
+  PricingRoute: PricingRoute,
+  ApiAdminRoute: ApiAdminRouteWithChildren,
   ApiIndustriesRoute: ApiIndustriesRoute,
   ApiPointsRoute: ApiPointsRoute,
   ApiAuthAccountRoute: ApiAuthAccountRoute,
@@ -486,6 +831,14 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthLogoutRoute: ApiAuthLogoutRoute,
   ApiAuthMeRoute: ApiAuthMeRoute,
   ApiAuthSignupRoute: ApiAuthSignupRoute,
+  ApiBillingCancelRoute: ApiBillingCancelRoute,
+  ApiBillingChangePlanRoute: ApiBillingChangePlanRoute,
+  ApiBillingConfirmRoute: ApiBillingConfirmRoute,
+  ApiBillingIntentRoute: ApiBillingIntentRoute,
+  ApiBillingMeRoute: ApiBillingMeRoute,
+  ApiBillingRenewRoute: ApiBillingRenewRoute,
+  ApiBillingResumeRoute: ApiBillingResumeRoute,
+  ApiBillingTopupRoute: ApiBillingTopupRoute,
   ApiChannelsCredentialsRoute: ApiChannelsCredentialsRoute,
   ApiFreeQuotaRoute: ApiFreeQuotaRoute,
   ApiHealthDbRoute: ApiHealthDbRoute,

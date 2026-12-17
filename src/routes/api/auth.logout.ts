@@ -11,7 +11,7 @@ export const Route = createFileRoute("/api/auth/logout")({
     handlers: {
       POST: async ({ request }) => {
         await destroySession(readSessionToken(request)).catch(() => undefined);
-        return json({ ok: true }, { headers: { "set-cookie": clearSessionCookie() } });
+        return json({ ok: true }, { headers: { "set-cookie": clearSessionCookie(request) } });
       },
     },
   },
