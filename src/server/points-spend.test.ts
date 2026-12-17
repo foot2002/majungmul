@@ -13,6 +13,11 @@ function memoryPoints(pointAmount: number) {
   const spent: string[] = [];
   const tag = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join(" ");
+    // The application role can use existing tables but does not own them.
+    if (/^\s*(alter|create|drop|grant|revoke|truncate)\b/i.test(text)) {
+      throw Object.assign(new Error("must be owner of table services"), { code: "42501" });
+    }
+    if (text.includes("information_schema.columns")) return [{ exists: 1 }];
     if (text.includes("from member_service_grants")) {
       return [
         {
@@ -66,6 +71,17 @@ function memoryPoints(pointAmount: number) {
 }
 
 describe("spendPoints order and monthly refill", () => {
+  it("reads the balance with data permissions and no table ownership", async () => {
+    const { db } = memoryPoints(400);
+    const result = await readPointBalance(db, "user-1", new Date("2026-05-15T03:00:00.000Z"));
+
+    expect(result.balance).toBe(1400);
+    expect(result.cost).toBe(100);
+    expect(result.after).toBe(1300);
+    expect(result.grants[0]).toMatchObject({ charged: 400, spent: 0, remaining: 400 });
+    expect(result.topupRemaining).toBe(1000);
+  });
+
   it("spends this period's points before the oldest top-up", async () => {
     const { db, topups, spent } = memoryPoints(150);
     const result = await spendPoints(db, "user-1", 400, new Date("2026-05-15T03:00:00.000Z"));
