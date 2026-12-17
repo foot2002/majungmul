@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { PLANS, TOPUP, kstParts, won } from "@/billing/plans";
+import { PublicFooter, PublicHeader } from "@/site/chrome";
 
 const font = "'Noto Sans KR', sans-serif";
 const check = (
@@ -40,17 +41,7 @@ export function PricingPage() {
   const pro = PLANS.pro;
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#F7F8FA", fontFamily: font, color: "#16181D", letterSpacing: "-0.01em" }}>
-      <header style={{ background: "#FFFFFF", borderBottom: "1px solid #E3E6EA" }}>
-        <div style={{ maxWidth: 1120, margin: "0 auto", padding: "14px 24px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-          <a href="/" aria-label="마중물ON 첫 페이지"><img src="/brand/logo-horizontal.svg" alt="마중물ON" style={{ height: 38, width: "auto", display: "block" }} /></a>
-          <nav style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 22, fontSize: 15, fontWeight: 500 }}>
-            <a href="/" style={{ color: "#3D434D", textDecoration: "none" }}>사용법</a>
-            <a href="/pricing" style={{ color: "#0B6E8A", textDecoration: "none", fontWeight: 700 }}>요금제</a>
-            <a href="/?view=login" style={{ color: "#3D434D", textDecoration: "none" }}>로그인</a>
-            <a href="/?view=signup" style={{ background: "#0B6E8A", color: "#FFFFFF", textDecoration: "none", fontWeight: 700, borderRadius: 12, padding: "11px 18px" }}>무료로 시작</a>
-          </nav>
-        </div>
-      </header>
+      <PublicHeader current="pricing" />
       <main id="plans" style={{ flexGrow: 1, width: "100%", boxSizing: "border-box", maxWidth: 1120, margin: "0 auto", padding: "56px 24px 72px", display: "flex", flexDirection: "column", gap: 40 }}>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, textAlign: "center" }}>
           <h1 style={{ margin: 0, fontSize: 40, lineHeight: 1.3, fontWeight: 800, letterSpacing: "-0.03em" }}>우리 가게에 맞는 요금제를 고르세요</h1>
@@ -111,18 +102,7 @@ export function PricingPage() {
           <Faq q="세금계산서를 받을 수 있나요?" a="카드로 결제하면 카드 영수증(매출전표)이 증빙이라 세금계산서는 따로 나오지 않아요. 사업자라면 이 영수증으로 부가세 공제를 받을 수 있어요. 영수증은 요금제 관리에서 언제든 볼 수 있어요." />
         </section>
       </main>
-      <footer style={{ background: "#0A2A33", color: "#CFE3E8" }}>
-        <div style={{ maxWidth: 1120, margin: "0 auto", padding: "36px 24px", display: "flex", flexDirection: "column", gap: 14, fontSize: 13, lineHeight: 1.8 }}>
-          <img src="/brand/logo-horizontal-dark.svg" alt="마중물ON" style={{ height: 30, width: "auto", alignSelf: "flex-start" }} />
-          <nav style={{ display: "flex", flexWrap: "wrap", gap: 18, fontWeight: 700 }}>
-            <a href="#terms" style={{ color: "#FFFFFF", textDecoration: "none" }}>이용약관</a>
-            <a href="#privacy" style={{ color: "#FFFFFF", textDecoration: "none" }}>개인정보처리방침</a>
-            <a href="#refund" style={{ color: "#FFFFFF", textDecoration: "none" }}>환불정책</a>
-            <a href="#contact" style={{ color: "#FFFFFF", textDecoration: "none" }}>고객센터 (카카오톡)</a>
-          </nav>
-          <p style={{ margin: 0 }}>상호 [상호명] · 대표 [대표자] · 사업자등록번호 [000-00-00000] · 통신판매업 신고 [제0000-지역-0000호]<br />주소 [사업장 주소] · 고객센터 [전화번호] · [이메일]</p>
-        </div>
-      </footer>
+      <PublicFooter />
     </div>
   );
 }

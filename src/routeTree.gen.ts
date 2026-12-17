@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BillingRouteImport } from './routes/billing'
+import { Route as GuideRouteImport } from './routes/guide'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ApiAdminRouteImport } from './routes/api/admin'
 import { Route as ApiIndustriesRouteImport } from './routes/api/industries'
@@ -21,6 +22,8 @@ import { Route as BillingCancelRouteImport } from './routes/billing.cancel'
 import { Route as BillingCheckoutRouteImport } from './routes/billing.checkout'
 import { Route as BillingFailRouteImport } from './routes/billing.fail'
 import { Route as BillingSuccessRouteImport } from './routes/billing.success'
+import { Route as GuideIndexRouteImport } from './routes/guide.index'
+import { Route as GuideAccountsRouteImport } from './routes/guide.accounts'
 import { Route as ApiAdminPaymentsRouteImport } from './routes/api/admin.payments'
 import { Route as ApiAuthAccountRouteImport } from './routes/api/auth.account'
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth.login'
@@ -47,6 +50,8 @@ import { Route as ApiSnsMemberTicketRouteImport } from './routes/api/sns.member-
 import { Route as ApiSnsNaverRouteImport } from './routes/api/sns.naver'
 import { Route as ApiSnsOfficialRouteImport } from './routes/api/sns.official'
 import { Route as ApiSnsSocialRouteImport } from './routes/api/sns.social'
+import { Route as GuideAccountsIndexRouteImport } from './routes/guide.accounts.index'
+import { Route as GuideAccountsChannelRouteImport } from './routes/guide.accounts.$channel'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -61,6 +66,11 @@ const AdminRoute = AdminRouteImport.update({
 const BillingRoute = BillingRouteImport.update({
   id: '/billing',
   path: '/billing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuideRoute = GuideRouteImport.update({
+  id: '/guide',
+  path: '/guide',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PricingRoute = PricingRouteImport.update({
@@ -107,6 +117,16 @@ const BillingSuccessRoute = BillingSuccessRouteImport.update({
   id: '/success',
   path: '/success',
   getParentRoute: () => BillingRoute,
+} as any)
+const GuideIndexRoute = GuideIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => GuideRoute,
+} as any)
+const GuideAccountsRoute = GuideAccountsRouteImport.update({
+  id: '/accounts',
+  path: '/accounts',
+  getParentRoute: () => GuideRoute,
 } as any)
 const ApiAdminPaymentsRoute = ApiAdminPaymentsRouteImport.update({
   id: '/payments',
@@ -238,11 +258,22 @@ const ApiSnsSocialRoute = ApiSnsSocialRouteImport.update({
   path: '/api/sns/social',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GuideAccountsIndexRoute = GuideAccountsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => GuideAccountsRoute,
+} as any)
+const GuideAccountsChannelRoute = GuideAccountsChannelRouteImport.update({
+  id: '/$channel',
+  path: '/$channel',
+  getParentRoute: () => GuideAccountsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/billing': typeof BillingRouteWithChildren
+  '/guide': typeof GuideRouteWithChildren
   '/pricing': typeof PricingRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
@@ -251,7 +282,9 @@ export interface FileRoutesByFullPath {
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/fail': typeof BillingFailRoute
   '/billing/success': typeof BillingSuccessRoute
+  '/guide/accounts': typeof GuideAccountsRouteWithChildren
   '/billing/': typeof BillingIndexRoute
+  '/guide/': typeof GuideIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -278,6 +311,8 @@ export interface FileRoutesByFullPath {
   '/api/sns/naver': typeof ApiSnsNaverRoute
   '/api/sns/official': typeof ApiSnsOfficialRoute
   '/api/sns/social': typeof ApiSnsSocialRoute
+  '/guide/accounts/$channel': typeof GuideAccountsChannelRoute
+  '/guide/accounts/': typeof GuideAccountsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -291,6 +326,7 @@ export interface FileRoutesByTo {
   '/billing/fail': typeof BillingFailRoute
   '/billing/success': typeof BillingSuccessRoute
   '/billing': typeof BillingIndexRoute
+  '/guide': typeof GuideIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -317,12 +353,15 @@ export interface FileRoutesByTo {
   '/api/sns/naver': typeof ApiSnsNaverRoute
   '/api/sns/official': typeof ApiSnsOfficialRoute
   '/api/sns/social': typeof ApiSnsSocialRoute
+  '/guide/accounts/$channel': typeof GuideAccountsChannelRoute
+  '/guide/accounts': typeof GuideAccountsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/billing': typeof BillingRouteWithChildren
+  '/guide': typeof GuideRouteWithChildren
   '/pricing': typeof PricingRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
@@ -331,7 +370,9 @@ export interface FileRoutesById {
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/fail': typeof BillingFailRoute
   '/billing/success': typeof BillingSuccessRoute
+  '/guide/accounts': typeof GuideAccountsRouteWithChildren
   '/billing/': typeof BillingIndexRoute
+  '/guide/': typeof GuideIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -358,6 +399,8 @@ export interface FileRoutesById {
   '/api/sns/naver': typeof ApiSnsNaverRoute
   '/api/sns/official': typeof ApiSnsOfficialRoute
   '/api/sns/social': typeof ApiSnsSocialRoute
+  '/guide/accounts/$channel': typeof GuideAccountsChannelRoute
+  '/guide/accounts/': typeof GuideAccountsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -365,6 +408,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/billing'
+    | '/guide'
     | '/pricing'
     | '/api/admin'
     | '/api/industries'
@@ -373,7 +417,9 @@ export interface FileRouteTypes {
     | '/billing/checkout'
     | '/billing/fail'
     | '/billing/success'
+    | '/guide/accounts'
     | '/billing/'
+    | '/guide/'
     | '/api/admin/payments'
     | '/api/auth/account'
     | '/api/auth/login'
@@ -400,6 +446,8 @@ export interface FileRouteTypes {
     | '/api/sns/naver'
     | '/api/sns/official'
     | '/api/sns/social'
+    | '/guide/accounts/$channel'
+    | '/guide/accounts/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -413,6 +461,7 @@ export interface FileRouteTypes {
     | '/billing/fail'
     | '/billing/success'
     | '/billing'
+    | '/guide'
     | '/api/admin/payments'
     | '/api/auth/account'
     | '/api/auth/login'
@@ -439,11 +488,14 @@ export interface FileRouteTypes {
     | '/api/sns/naver'
     | '/api/sns/official'
     | '/api/sns/social'
+    | '/guide/accounts/$channel'
+    | '/guide/accounts'
   id:
     | '__root__'
     | '/'
     | '/admin'
     | '/billing'
+    | '/guide'
     | '/pricing'
     | '/api/admin'
     | '/api/industries'
@@ -452,7 +504,9 @@ export interface FileRouteTypes {
     | '/billing/checkout'
     | '/billing/fail'
     | '/billing/success'
+    | '/guide/accounts'
     | '/billing/'
+    | '/guide/'
     | '/api/admin/payments'
     | '/api/auth/account'
     | '/api/auth/login'
@@ -479,12 +533,15 @@ export interface FileRouteTypes {
     | '/api/sns/naver'
     | '/api/sns/official'
     | '/api/sns/social'
+    | '/guide/accounts/$channel'
+    | '/guide/accounts/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   BillingRoute: typeof BillingRouteWithChildren
+  GuideRoute: typeof GuideRouteWithChildren
   PricingRoute: typeof PricingRoute
   ApiAdminRoute: typeof ApiAdminRouteWithChildren
   ApiIndustriesRoute: typeof ApiIndustriesRoute
@@ -537,6 +594,13 @@ declare module '@tanstack/react-router' {
       path: '/billing'
       fullPath: '/billing'
       preLoaderRoute: typeof BillingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guide': {
+      id: '/guide'
+      path: '/guide'
+      fullPath: '/guide'
+      preLoaderRoute: typeof GuideRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pricing': {
@@ -601,6 +665,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/billing/success'
       preLoaderRoute: typeof BillingSuccessRouteImport
       parentRoute: typeof BillingRoute
+    }
+    '/guide/': {
+      id: '/guide/'
+      path: '/'
+      fullPath: '/guide/'
+      preLoaderRoute: typeof GuideIndexRouteImport
+      parentRoute: typeof GuideRoute
+    }
+    '/guide/accounts': {
+      id: '/guide/accounts'
+      path: '/accounts'
+      fullPath: '/guide/accounts'
+      preLoaderRoute: typeof GuideAccountsRouteImport
+      parentRoute: typeof GuideRoute
     }
     '/api/admin/payments': {
       id: '/api/admin/payments'
@@ -784,6 +862,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSnsSocialRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/guide/accounts/': {
+      id: '/guide/accounts/'
+      path: '/'
+      fullPath: '/guide/accounts/'
+      preLoaderRoute: typeof GuideAccountsIndexRouteImport
+      parentRoute: typeof GuideAccountsRoute
+    }
+    '/guide/accounts/$channel': {
+      id: '/guide/accounts/$channel'
+      path: '/$channel'
+      fullPath: '/guide/accounts/$channel'
+      preLoaderRoute: typeof GuideAccountsChannelRouteImport
+      parentRoute: typeof GuideAccountsRoute
+    }
   }
 }
 
@@ -806,6 +898,32 @@ const BillingRouteChildren: BillingRouteChildren = {
 const BillingRouteWithChildren =
   BillingRoute._addFileChildren(BillingRouteChildren)
 
+interface GuideAccountsRouteChildren {
+  GuideAccountsChannelRoute: typeof GuideAccountsChannelRoute
+  GuideAccountsIndexRoute: typeof GuideAccountsIndexRoute
+}
+
+const GuideAccountsRouteChildren: GuideAccountsRouteChildren = {
+  GuideAccountsChannelRoute: GuideAccountsChannelRoute,
+  GuideAccountsIndexRoute: GuideAccountsIndexRoute,
+}
+
+const GuideAccountsRouteWithChildren = GuideAccountsRoute._addFileChildren(
+  GuideAccountsRouteChildren,
+)
+
+interface GuideRouteChildren {
+  GuideAccountsRoute: typeof GuideAccountsRouteWithChildren
+  GuideIndexRoute: typeof GuideIndexRoute
+}
+
+const GuideRouteChildren: GuideRouteChildren = {
+  GuideAccountsRoute: GuideAccountsRouteWithChildren,
+  GuideIndexRoute: GuideIndexRoute,
+}
+
+const GuideRouteWithChildren = GuideRoute._addFileChildren(GuideRouteChildren)
+
 interface ApiAdminRouteChildren {
   ApiAdminPaymentsRoute: typeof ApiAdminPaymentsRoute
 }
@@ -822,6 +940,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   BillingRoute: BillingRouteWithChildren,
+  GuideRoute: GuideRouteWithChildren,
   PricingRoute: PricingRoute,
   ApiAdminRoute: ApiAdminRouteWithChildren,
   ApiIndustriesRoute: ApiIndustriesRoute,

@@ -39,14 +39,24 @@ const esc = (v: string) =>
   );
 const AI_SLOTS = [0, 1, 2];
 const SHORTS_POINT_COST = 100;
+const EXAMPLE_SHORTS_SAMPLE = "/media/demo/shorts-narration.mp4";
 type ShortsPoints = { balance: number; cost: number; after: number };
 let shortsPoints: ShortsPoints | null = null;
 let shortsPointsError = "";
 let shortsPointsLoading = false;
 
+function exampleShop() {
+  if (typeof location === "undefined") return false;
+  return new URLSearchParams(location.search).get("mode") === "example";
+}
+
 function pointsApply() {
   if (typeof location === "undefined") return false;
-  return Boolean(mediaAccount()) && new URLSearchParams(location.search).get("mode") !== "example";
+  return Boolean(mediaAccount()) && !exampleShop();
+}
+
+function shortsLeft(balance: number, cost: number) {
+  return Math.floor(balance / cost);
 }
 
 async function refreshShortsPoints(render: () => void) {
@@ -272,10 +282,11 @@ export function shortsStudioHtml(next: MediaBrief) {
   const busy = !!job,
     selected = status?.providers.find((p) => p.id === provider);
   const generateLabel = busy ? "숏츠 생성 중…" : error ? "이어서 숏츠 생성" : result ? "선택한 설정으로 다시 생성" : `15초 ${MODE_LABELS[mode]} 생성`;
+  const demo = exampleShop();
   const pointCost = shortsPoints?.cost ?? SHORTS_POINT_COST;
   const pointsShort = pointsApply() && (!shortsPoints || shortsPoints.balance < pointCost);
-  const generateDisabled = busy || pointsShort || !selected?.configured || !config || (narrated && !config.speech) || (mode === "narration" && useAiImages && !config.image) || (mode === "video" && (!config.video || !config.speech)) || !videoMimeType(true);
-  const generateButton = `<button class="create" data-act="shortsGenerate" ${generateDisabled ? "disabled" : ""}>${generateLabel}${pointsApply() ? `<small>−${pointCost}P</small>` : ""}</button>`;
+  const generateDisabled = demo ? busy : busy || pointsShort || !selected?.configured || !config || (narrated && !config.speech) || (mode === "narration" && useAiImages && !config.image) || (mode === "video" && (!config.video || !config.speech)) || !videoMimeType(true);
+  const generateButton = `<button class="create" data-act="shortsGenerate" ${generateDisabled ? "disabled" : ""}>${generateLabel}${pointsApply() ? "<small>1편</small>" : ""}</button>`;
   const option = (on: boolean, act: string, value: string, label: string, disabled = false) =>
     `<button class="option${on ? " on" : ""}" data-act="${act}" data-v="${value}" aria-pressed="${on}" ${disabled || busy ? "disabled" : ""}>${label}</button>`;
   const cover = next.photos[0];
@@ -315,25 +326,26 @@ export function shortsStudioHtml(next: MediaBrief) {
     <div class="mk-card">
       <div class="mk-head"><span class="num">4</span><h2>15초 쇼츠 만들기</h2><small>선택</small></div>
       <div class="mk-body">
-        <div class="guide"><b>쇼츠 생성 버튼을 누르면 ${pointCost}포인트가 차감돼요.</b> 만들지 않으려면 아래 ‘쇼츠 건너뛰기’를 누르세요. 기간이 끝나면 남은 포인트는 사라지고, 기간 안에 포인트가 떨어지면 추가 충전을 받을 수 있어요.</div>
-        ${pointsApply() ? `<div class="points points-equation" aria-label="쇼츠 생성 포인트">
-          <div><span>현재 남은포인트</span><b>${shortsPoints ? `${shortsPoints.balance}P` : "확인 중"}</b></div>
+        ${demo ? `<div class="guide"><b>예시 가게는 준비된 샘플 쇼츠만 보여요.</b> 서버 AI를 부르지 않아요.</div>` : `<div class="guide"><b>쇼츠 생성 → 남은 쇼츠에서 1편 사용</b> 만들지 않으려면 아래 ‘쇼츠 건너뛰기’를 누르세요.</div>`}
+        ${pointsApply() ? `<div class="points points-equation" aria-label="남은 쇼츠">
+          <div><span>남은 쇼츠</span><b>${shortsPoints ? `${shortsLeft(shortsPoints.balance, pointCost)}편` : "확인 중"}</b></div>
           <span class="points-op">−</span>
-          <div><span>쇼츠 생성</span><b>${pointCost}P</b></div>
+          <div><span>쇼츠 생성</span><b>1편</b></div>
           <span class="points-op">=</span>
-          <div><span>생성 후 남은 포인트</span><b>${shortsPoints ? `${Math.max(0, shortsPoints.balance - pointCost)}P` : "확인 중"}</b></div>
-        </div>${shortsPointsLoading ? '<p class="xs" role="status">보유 포인트를 확인하고 있어요.</p>' : ""}${shortsPointsError ? `<p class="small" role="alert">${esc(shortsPointsError)}</p>` : ""}${shortsPoints && shortsPoints.balance < pointCost ? '<p class="small" role="alert">포인트가 부족해요. 기간이 끝나기 전에 추가 충전을 받을 수 있어요.</p>' : ""}` : `<div class="points points-equation" aria-label="쇼츠 생성 포인트">
-          <div><span>현재 남은포인트</span><b>시연</b></div>
+          <div><span>생성 후 남은 쇼츠</span><b>${shortsPoints ? `${Math.max(0, shortsLeft(shortsPoints.balance - pointCost, pointCost))}편` : "확인 중"}</b></div>
+        </div>${shortsPointsLoading ? '<p class="xs" role="status">남은 쇼츠를 확인하고 있어요.</p>' : ""}${shortsPointsError ? `<p class="small" role="alert">${esc(shortsPointsError)}</p>` : ""}${shortsPoints && shortsPoints.balance < pointCost ? '<p class="small" role="alert">남은 쇼츠가 없어요.</p>' : ""}` : `<div class="points points-equation" aria-label="남은 쇼츠">
+          <div><span>남은 쇼츠</span><b>${demo ? "시연" : "확인 중"}</b></div>
           <span class="points-op">−</span>
-          <div><span>쇼츠 생성</span><b>${pointCost}P</b></div>
+          <div><span>쇼츠 생성</span><b>1편</b></div>
           <span class="points-op">=</span>
-          <div><span>생성 후 남은 포인트</span><b>차감 없음</b></div>
+          <div><span>생성 후 남은 쇼츠</span><b>차감 없음</b></div>
         </div>`}
-        <p class="xs muted">${mode === "video" ? "사진을 바탕으로 AI가 움직임을 연출해요. 대본·음성을 함께 만들며 생성 비용이 발생합니다." : "대본은 선택한 AI로, AI 이미지·목소리는 OpenAI로 만들어요. 생성에는 API 사용료가 발생합니다."} 완성 영상에 AI 연출·AI 내레이션 표시가 포함돼요.</p>
-        ${configLoading ? '<p class="xs" role="status">AI 연결을 확인하고 있어요.</p>' : configError ? `<p class="small" role="alert">${esc(configError)}</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>` : mode === "narration" && (!config?.speech || !config?.image) ? '<p class="small">OpenAI 이미지·음성 연결이 필요해요. Claude만 연결된 경우 원본 사진·음성 없이 만들기를 선택할 수 있어요.</p>' : ""}
-        ${mode === "video" && config && (!config.video || !config.speech || !selected?.configured) ? '<p class="small" role="alert">영상과 한국어 음성을 만들 연결이 필요해요. 연결 설정을 확인해 주세요.</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>' : ""}
+        ${demo ? '<p class="xs muted">샘플 영상을 재생해요. 실제 음성·이미지 생성은 하지 않아요.</p>' : `<p class="xs muted">${mode === "video" ? "사진을 바탕으로 AI가 움직임을 연출해요. 대본·음성을 함께 만들며 생성 비용이 발생합니다." : "대본은 선택한 AI로, AI 이미지·목소리는 OpenAI로 만들어요. 생성에는 API 사용료가 발생합니다."} 완성 영상에 AI 연출·AI 내레이션 표시가 포함돼요.</p>`}
+        ${demo ? "" : configLoading ? '<p class="xs" role="status">AI 연결을 확인하고 있어요.</p>' : configError ? `<p class="small" role="alert">${esc(configError)}</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>` : mode === "narration" && (!config?.speech || !config?.image) ? '<p class="small">OpenAI 이미지·음성 연결이 필요해요. Claude만 연결된 경우 원본 사진·음성 없이 만들기를 선택할 수 있어요.</p>' : ""}
+        ${demo ? "" : mode === "video" && config && (!config.video || !config.speech || !selected?.configured) ? '<p class="small" role="alert">영상과 한국어 음성을 만들 연결이 필요해요. 연결 설정을 확인해 주세요.</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>' : ""}
         ${result && !busy && !error ? `<!-- 다시 생성 버튼 숨김: ${generateButton} -->` : generateButton}
-        ${!videoMimeType(true) ? '<p class="small">영상 생성은 최신 Chrome 또는 Safari에서 이용해 주세요.</p>' : ""}
+        ${demo && result && !busy ? `<video class="shorts-output" controls playsinline src="${result.url}" aria-label="예시 15초 쇼츠"></video>` : ""}
+        ${!demo && !videoMimeType(true) ? '<p class="small">영상 생성은 최신 Chrome 또는 Safari에서 이용해 주세요.</p>' : ""}
         ${busy ? `<div class="stack" role="status"><b id="shortsStage">${esc(stage)}</b><progress id="shortsProgress" max="15" value="0" ${stage.startsWith("영상 합성") ? "" : "hidden"}></progress><button class="btn sm" data-act="shortsCancel">만들기 취소</button><p class="xs muted">완성될 때까지 화면을 열어두세요. 장면과 음성을 준비한 뒤 영상까지 자동으로 만들어요.</p></div>` : ""}
         ${error ? `<p class="small" role="alert">${esc(error)}</p>` : ""}
       </div>
@@ -378,7 +390,7 @@ async function refreshConfig(render: () => void) {
 
 export function mountShortsStudio(render: () => void) {
   if (!brief) return;
-  if (!status && !configLoading && !configError) void refreshConfig(render);
+  if (!exampleShop() && !status && !configLoading && !configError) void refreshConfig(render);
   if (pointsApply() && !shortsPoints && !shortsPointsLoading && !shortsPointsError) void refreshShortsPoints(render);
   const token = version;
   const editor = document.querySelector<HTMLDetailsElement>(".shorts-editor");
@@ -460,6 +472,46 @@ function waitForVideo(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+async function playExampleShorts(render: () => void, toast: (message: string) => void) {
+  const token = ++version;
+  const controller = new AbortController();
+  job = controller;
+  error = "";
+  editorOpen = false;
+  const current = () => token === version && !controller.signal.aborted;
+  try {
+    stage = "예시 쇼츠를 불러오고 있어요…";
+    render();
+    const response = await fetch(EXAMPLE_SHORTS_SAMPLE);
+    if (!response.ok) throw new Error("missing");
+    const blob = await response.blob();
+    if (!blob.size) throw new Error("missing");
+    if (!current() || !brief) return true;
+    const file = blob.type.startsWith("video/") ? blob : new Blob([blob], { type: "video/mp4" });
+    result = {
+      url: URL.createObjectURL(file),
+      extension: "mp4",
+      blob: file,
+      accountId: null,
+      requestId: crypto.randomUUID(),
+      title: `${brief.topic || brief.name || "예시"} · 샘플 쇼츠`,
+      mode,
+      sourceIds: brief.photos.map((photo) => photo.id),
+      storage: "local",
+    };
+    toast("예시 쇼츠를 보여 드려요.");
+  } catch {
+    if (current()) error = "예시 쇼츠 영상을 아직 두지 않았어요. 자리는 /media/demo/shorts-narration.mp4 예요.";
+  } finally {
+    if (token === version) {
+      job = null;
+      stage = "";
+      render();
+    }
+  }
+  return true;
+}
+
 export async function handleShortsAction(
   action: string,
   value: string,
@@ -476,7 +528,7 @@ export async function handleShortsAction(
     return true;
   }
   if (action === "shortsConfig") {
-    await refreshConfig(render);
+    if (!exampleShop()) await refreshConfig(render);
     return true;
   }
   if (action === "shortsSettings") {
@@ -559,6 +611,7 @@ export async function handleShortsAction(
     return true;
   }
   if (action !== "shortsGenerate") return false;
+  if (exampleShop()) return playExampleShorts(render, toast);
   const currentBrief = brief,
     token = ++version,
     controller = new AbortController();
@@ -585,7 +638,7 @@ export async function handleShortsAction(
     if (mode === "video" && (!config?.video || provider !== "openai"))
       throw new Error("영상과 ChatGPT 연결을 확인해 주세요.");
     if (pointsApply() && (!shortsPoints || shortsPoints.balance < (shortsPoints.cost || SHORTS_POINT_COST)))
-      throw new Error("포인트가 부족해요. 기간이 끝나기 전에 추가 충전을 받을 수 있어요.");
+      throw new Error("남은 쇼츠가 없어요.");
     // Preserve browser audio permission from this click across all AI requests.
     const preparingAudio = prepareShortsAudio();
     update("숏츠 생성을 시작하고 있어요…");

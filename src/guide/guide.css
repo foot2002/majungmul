@@ -1,0 +1,4 @@
+.mj-guide a:hover { color: #075A71; }
+.mj-guide .faq summary { cursor: pointer; font-weight: 700; font-size: 16px; list-style: none; padding: 18px 0; }
+.mj-guide .faq summary::-webkit-details-marker { display: none; }
+.mj-guide .faq summary::marker { content: ""; }

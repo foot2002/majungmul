@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   download: vi.fn(),
   member: vi.fn(),
   saveFile: vi.fn(),
+  config: vi.fn(),
+  shortsConfig: vi.fn(),
 }));
 vi.mock("../lib/member-media-client", () => ({
   mediaAccount: mocks.member,
@@ -26,13 +28,7 @@ vi.mock("../majungmul/shorts-video", async (importOriginal) => ({
   cacheShortsVideo: mocks.download,
 }));
 vi.mock("../lib/ai/client", () => ({
-  getAiConfiguration: async () => ({
-    defaultProvider: "anthropic",
-    providers: [
-      { id: "anthropic", configured: true },
-      { id: "openai", configured: true },
-    ],
-  }),
+  getAiConfiguration: () => mocks.config(),
   resolveAiProvider: () => "anthropic",
   createAiSample: (provider: string) => {
     mocks.provider(provider);
@@ -40,12 +36,7 @@ vi.mock("../lib/ai/client", () => ({
   },
 }));
 vi.mock("../lib/ai/shorts-functions", () => ({
-  getShortsConfiguration: async () => ({
-    image: true,
-    speech: true,
-    video: true,
-    videoResolution: "480p",
-  }),
+  getShortsConfiguration: () => mocks.shortsConfig(),
   requestShortsImage: mocks.image,
   requestShortsSpeech: mocks.speech,
   requestShortsVideo: mocks.video,
@@ -83,6 +74,20 @@ const script = {
   })),
 };
 beforeEach(() => {
+  window.history.pushState({}, "", "/");
+  mocks.config.mockReset().mockResolvedValue({
+    defaultProvider: "anthropic",
+    providers: [
+      { id: "anthropic", configured: true },
+      { id: "openai", configured: true },
+    ],
+  });
+  mocks.shortsConfig.mockReset().mockResolvedValue({
+    image: true,
+    speech: true,
+    video: true,
+    videoResolution: "480p",
+  });
   mocks.member.mockReset().mockReturnValue(null);
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     if (String(input).includes("/api/points")) {
@@ -133,6 +138,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  window.history.pushState({}, "", "/");
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -448,4 +454,26 @@ it("carries current registered store details into both modes and invalidates old
   expect(mocks.script).toHaveBeenCalledTimes(3);
   expect(mocks.script.mock.calls[2]![0]).toContain(input.storeInfo);
   expect(mocks.script.mock.calls[2]![0]).not.toContain("5,500원");
+});
+
+it("does not call server AI when example mode generates a short", async () => {
+  window.history.pushState({}, "", "/?mode=example");
+  const studio = await import("../majungmul/shorts-studio");
+  const render = () => {
+    document.body.innerHTML = studio.shortsStudioHtml(brief);
+    studio.mountShortsStudio(render);
+  };
+  render();
+  expect(document.querySelector<HTMLButtonElement>('[data-act="shortsGenerate"]')?.disabled).toBe(false);
+  expect(document.body.textContent).toContain("서버 AI를 부르지 않아요");
+  await studio.handleShortsAction("shortsGenerate", "", render, vi.fn());
+  expect(mocks.config).not.toHaveBeenCalled();
+  expect(mocks.shortsConfig).not.toHaveBeenCalled();
+  expect(mocks.provider).not.toHaveBeenCalled();
+  expect(mocks.script).not.toHaveBeenCalled();
+  expect(mocks.image).not.toHaveBeenCalled();
+  expect(mocks.speech).not.toHaveBeenCalled();
+  expect(mocks.video).not.toHaveBeenCalled();
+  expect(mocks.poll).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("/media/demo/shorts-narration.mp4");
 });
