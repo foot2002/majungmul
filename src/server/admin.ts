@@ -11,7 +11,7 @@ import {
   type PostGrant,
   updateMemberGrant,
 } from "./post-quota";
-import { ensurePointSchema, parsePointAmount, readPointBalance } from "./points";
+import { parsePointAmount, readPointBalance } from "./points";
 
 type Sql = ReturnType<typeof getDb> | TransactionSql;
 
@@ -121,7 +121,6 @@ export async function memberDetail(db: Sql, userId: string) {
     grant.period,
     now,
   );
-  await ensurePointSchema(db);
   const pointBalance = await readPointBalance(db, userId);
   const pointsById = new Map(pointBalance.grants.map((item) => [item.id, item]));
   const entitlements = await db`
@@ -305,7 +304,6 @@ export async function deleteMemberPost(db: ReturnType<typeof getDb>, userId: str
 export async function readSettings(db: Sql) {
   const defaults = await db`select status, period, create_limit, edit_limit from site_member_defaults where id = 1`;
   const free = await db`select create_limit from free_use_policy where id = 1`;
-  await ensurePointSchema(db);
   const services = await db`
     select id, name, description, status, period, create_limit, edit_limit, point_amount
     from services
@@ -367,7 +365,6 @@ export async function saveService(
   id: string | null,
   service: { name: string; description: string; pointAmount: number } & PostGrant,
 ) {
-  await ensurePointSchema(db);
   if (id) {
     if (!isUuid(id)) return null;
     const rows = await db`
@@ -408,7 +405,6 @@ export async function deleteService(db: Sql, id: string) {
 
 export async function setEntitlement(db: Sql, userId: string, serviceId: string, active: boolean) {
   if (!isUuid(userId) || !isUuid(serviceId)) return null;
-  await ensurePointSchema(db);
   const services = await db`
     select status, period, create_limit, edit_limit, point_amount
     from services

@@ -18,68 +18,8 @@ export type PointGrantView = {
   periodStart: string;
 };
 
-let schemaReady: Promise<void> | null = null;
-
-export function ensurePointSchema(db: Sql) {
-  if (!schemaReady) {
-    schemaReady = (async () => {
-      const serviceColumn = await db`
-        select 1 from information_schema.columns
-        where table_name = 'services' and column_name = 'point_amount'
-      `;
-      const grantColumn = await db`
-        select 1 from information_schema.columns
-        where table_name = 'member_service_grants' and column_name = 'point_amount'
-      `;
-      await db`alter table services add column if not exists point_amount integer not null default 0`;
-      await db`alter table member_service_grants add column if not exists point_amount integer not null default 0`;
-      if (!serviceColumn.length) {
-        await db`
-          update services
-          set point_amount = create_limit * ${SHORTS_POINT_COST}
-          where point_amount = 0 and create_limit > 0
-        `;
-      }
-      if (!grantColumn.length) {
-        await db`
-          update member_service_grants
-          set point_amount = create_limit * ${SHORTS_POINT_COST}
-          where point_amount = 0 and create_limit > 0
-        `;
-      }
-      await db`
-        create table if not exists member_point_cycles (
-          id uuid primary key default gen_random_uuid(),
-          user_id uuid not null references users(id) on delete cascade,
-          service_grant_id uuid not null references member_service_grants(id) on delete cascade,
-          period_start timestamptz not null,
-          charged integer not null default 0 check (charged >= 0),
-          spent integer not null default 0 check (spent >= 0),
-          updated_at timestamptz not null default now(),
-          unique (service_grant_id, period_start)
-        )
-      `;
-      await db`create index if not exists member_point_cycles_user_idx on member_point_cycles (user_id)`;
-      await db`alter table services add column if not exists code text`;
-      await db`alter table services add column if not exists point_period text`;
-      await db`alter table member_service_grants add column if not exists point_period text`;
-      await db`
-        create table if not exists member_point_topups (
-          id uuid primary key default gen_random_uuid(),
-          user_id uuid not null references users(id) on delete cascade,
-          payment_id uuid not null unique references payments(id) on delete cascade,
-          points integer not null check (points > 0),
-          remaining integer not null check (remaining >= 0),
-          created_at timestamptz not null default now()
-        )
-      `;
-    })().catch((error) => {
-      schemaReady = null;
-      throw error;
-    });
-  }
-  return schemaReady;
-}
+// Schema is provisioned separately via deploy/rds/schema.sql and billing.sql.
+// Runtime point operations must work with the application's data-only DB role.
 
 function asPeriod(value: unknown): Period {
   return value === "week" || value === "month" || value === "year" ? value : "day";
@@ -140,7 +80,6 @@ async function openCycle(
 }
 
 export async function readPointBalance(db: Sql, userId: string, now = new Date()) {
-  await ensurePointSchema(db);
   const grants = await db`
     select g.id, g.status, g.period, g.point_period, g.point_amount, s.name
     from member_service_grants g
@@ -205,7 +144,6 @@ export async function spendPoints(
   cost = SHORTS_POINT_COST,
   now = new Date(),
 ) {
-  await ensurePointSchema(db);
   const run = async (tx: Sql) => {
     const current = await readPointBalance(tx, userId, now);
     if (current.balance < cost) {
@@ -276,7 +214,6 @@ export async function refundPoints(
   cost = SHORTS_POINT_COST,
   now = new Date(),
 ) {
-  await ensurePointSchema(db);
   const current = await readPointBalance(db, userId, now);
   let left = cost;
   for (const grant of current.grants) {
@@ -304,7 +241,6 @@ export async function topUpPoints(
   if (!Number.isInteger(amount) || amount < 1 || amount > 1000000) {
     return { error: "추가 충전 포인트는 1부터 1000000까지예요" };
   }
-  await ensurePointSchema(db);
   const rows = await db`
     select id, status, period, point_amount
     from member_service_grants
