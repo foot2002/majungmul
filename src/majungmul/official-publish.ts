@@ -732,7 +732,7 @@ export class OfficialPanel {
         p === "youtube"
           ? `<label class="mj-v2-label">제목<input class="mj-v2-input" data-draft="title" value="${esc(draft.title)}" maxlength="100" ${disabled}></label>
             <label class="mj-v2-label"><span>설명 <span data-count data-max="${LIMITS[p]}">${textLength(p, draft.text)} / ${LIMITS[p].toLocaleString("ko-KR")}자</span></span><textarea class="mj-v2-input" data-draft="body" rows="3" ${disabled}>${esc(draft.text)}</textarea></label>
-            <div id="yt-questions">
+            <div class="mj-v2-card" id="yt-questions">
               <p class="mj-v2-hint">유튜브가 올릴 때마다 꼭 묻는 질문이에요</p>
               <div role="radiogroup" aria-label="아동용 콘텐츠인가요?"><span>아동용 콘텐츠인가요?${this.madeForKids ? "" : ` <b class="is-warn">답해 주세요</b>`}</span><div class="mj-v2-yn">${yesNo("kids", this.madeForKids)}</div></div>
               <div role="radiogroup" aria-label="사실적으로 보이는 AI 생성·변경 콘텐츠인가요?"><span>사실적으로 보이는 AI 생성·변경 콘텐츠인가요?${this.alteredContent ? "" : ` <b class="is-warn">답해 주세요</b>`}</span><div class="mj-v2-yn">${yesNo("altered", this.alteredContent)}</div></div>
