@@ -1,4 +1,5 @@
 import { photoDraftQuality } from "@/lib/ai/photo-promotion";
+import { v2Icon } from "./v2-icons";
 
 const UI_KEY = "mj_ui";
 
@@ -319,14 +320,14 @@ export function createV2Shorts(input: {
   const title = screen === "image" ? "홍보 이미지" : screen === "making" ? "쇼츠를 만들고 있어요" : screen === "done" ? "쇼츠가 준비됐어요" : screen === "failed" ? "쇼츠를 다 만들지 못했어요" : screen === "settings" ? "쇼츠 설정" : "쇼츠도 만들까요?";
   const frame = input.videoUrl
     ? `<video class="mj-v2-frame" controls playsinline src="${esc(input.videoUrl)}" aria-label="완성된 쇼츠"></video>`
-    : `<div class="mj-v2-frame mj-v2-frame-photo">${input.photo ? `<img src="${esc(input.photo)}" alt="쇼츠에 쓸 대표 사진">` : `<span class="mj-v2-frame-empty" aria-hidden="true"></span>`}<span>9:16 · 15초</span></div>`;
+    : `<div class="mj-v2-frame mj-v2-frame-photo">${input.photo ? `<img src="${esc(input.photo)}" alt="쇼츠에 쓸 대표 사진">` : `<span class="mj-v2-frame-empty" aria-hidden="true">${v2Icon("image", 28)}</span>`}<span>9:16 · 15초</span></div>`;
   let body = "";
   let action = bar("다음: 쇼츠 설정", "v2Shorts", "settings", input.note);
   if (screen === "type") {
     const card = (mode: "narration" | "video", name: string, copy: string) => {
       const on = input.mode === mode;
       return `<button type="button" class="mj-v2-choice${on ? " is-on" : ""}" data-act="shortsMode" data-v="${mode}" aria-pressed="${on}">
-        <span class="mj-v2-choice-shot">${input.photo ? `<img src="${esc(input.photo)}" alt="">` : `<span class="mj-v2-frame-empty" aria-hidden="true"></span>`}</span>
+        <span class="mj-v2-choice-shot">${input.photo ? `<img src="${esc(input.photo)}" alt="">` : `<span class="mj-v2-frame-empty" aria-hidden="true">${v2Icon("image", 22)}</span>`}</span>
         <span><b>${name}</b><span>${copy}</span></span>
         <i aria-hidden="true"></i>
       </button>`;

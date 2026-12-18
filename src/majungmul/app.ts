@@ -21,8 +21,9 @@ import { exampleDrafts, examplePhotoPreparation, exampleRewrite } from './exampl
 import { approveChannelList, createV2Done, createV2Idea, createV2Making, createV2Photo, createV2Publish, createV2Review, createV2Shorts, devV2PreviewPlace, devV2State, formatMemberQuota, syncUiVersion, v2ListChannel, v2ResumeSummary } from './create-v2';
 import { v2AppNav, viewV2Home, v2WhenLabel } from './app-v2';
 import { V2_BAN_SUGGEST, v2DefaultHours, v2EmptyHours, v2FirstEmptyStep, v2HoursSentence, v2ParseHours, v2ShopSteps, viewV2Fill, viewV2Store, viewV2StorePanel } from './store-v2';
+import { v2Icon } from './v2-icons';
 import { viewV2LibAdd, viewV2Library } from './library-v2';
-import { viewV2Status } from './status-v2';
+import { viewV2Post, viewV2Status } from './status-v2';
 
 import { setMediaAccount, uploadMemberFile } from '@/lib/member-media-client';
 import { mountMemberMediaLibrary, refreshMemberMediaLibrary } from './member-media-library';
@@ -1015,8 +1016,17 @@ function viewAuthShell(title,sub,body,footer){
       ${dbNote?`<p class="xs muted" style="text-align:center">${esc(dbNote)}</p>`:''}
     </div></div>`;
 }
+function v2PassField(id, label, autocomplete, placeholder){
+  return `<label class="mj-v2-field"><span>${label}</span><span class="mj-v2-pass"><input id="${id}" type="password" autocomplete="${autocomplete}" placeholder="${placeholder}"><button type="button" data-act="authEye" data-v="${id}" aria-label="비밀번호 보기">${v2Icon('eye',22)}</button></span></label>`;
+}
 function viewLogin(){
   const err=UI.authErr?`<div class="banner warn"><span>${esc(UI.authErr)}</span></div>`:'';
+  if(useCreateV2()) return `<div class="mj-v2-auth"><div class="mj-v2-authbody"><h1>다시 오셨네요</h1><p class="mj-v2-helptext">가입한 이메일로 들어와 주세요.</p>${err}
+    <label class="mj-v2-field"><span>이메일</span><input id="authEmail" class="mj-v2-input" type="email" autocomplete="username" placeholder="예) boss@store.com"></label>
+    ${v2PassField('authPass','비밀번호','current-password','비밀번호')}
+    <button type="button" class="mj-v2-flow-go" data-act="doLogin">로그인</button>
+    <a class="mj-v2-textlink" href="/?mode=guest">가입 없이 무료로 써 보기</a>
+    <p class="mj-v2-helptext">아직 계정이 없나요? <button type="button" class="mj-v2-textlink" data-act="nav" data-v="signup">회원가입</button></p></div></div>`;
   return viewAuthShell('로그인','가입한 이메일로 들어와 주세요.',
     `${err}
     <div class="stack" style="gap:6px"><label class="lbl" for="authEmail">이메일</label><input id="authEmail" class="inp" type="email" autocomplete="username" placeholder="예) boss@store.com"></div>
@@ -1026,6 +1036,16 @@ function viewLogin(){
 }
 function viewSignup(){
   const err=UI.authErr?`<div class="banner warn"><span>${esc(UI.authErr)}</span></div>`:'';
+  if(useCreateV2()) return `<div class="mj-v2-auth"><div class="mj-v2-authbody"><h1>가게 계정을 만들어요</h1><p class="mj-v2-helptext">가입하면 글 세트 5회와 쇼츠 2편을 새로 받아요.</p>${err}
+    <label class="mj-v2-field"><span>이름</span><input id="authName" class="mj-v2-input" autocomplete="name" placeholder="예) 온기카페 사장님"></label>
+    <label class="mj-v2-field"><span>이메일</span><input id="authEmail" class="mj-v2-input" type="email" autocomplete="username" placeholder="예) boss@store.com"></label>
+    ${v2PassField('authPass','비밀번호','new-password','8자 이상')}
+    <p class="mj-v2-rule" id="authRuleLen">8자 이상</p>
+    ${v2PassField('authPass2','비밀번호 확인','new-password','한 번 더')}
+    <p class="mj-v2-rule" id="authRuleSame">비밀번호 확인이 같아야 해요</p>
+    <label class="mj-v2-helptext"><input id="authTerms" type="checkbox"> <a href="/terms">이용약관</a>과 <a href="/privacy">개인정보 처리방침</a>에 동의해요</label>
+    <button type="button" class="mj-v2-flow-go" data-act="doSignup" id="authSignupGo" disabled>가입하고 시작하기</button>
+    <p class="mj-v2-helptext">이미 계정이 있나요? <button type="button" class="mj-v2-textlink" data-act="nav" data-v="login">로그인</button></p></div></div>`;
   return viewAuthShell('회원가입','이메일과 비밀번호로 사장님 계정을 만들어요.',
     `${err}
     <div class="stack" style="gap:6px"><label class="lbl" for="authName">이름</label><input id="authName" class="inp" autocomplete="name" required placeholder="예) 온기카페 사장님"></div>
@@ -1037,6 +1057,16 @@ function viewSignup(){
 }
 function viewAccount(){
   if(!AUTH.user) return viewLogin();
+  if(useCreateV2()){
+    const err=UI.authErr?`<div class="banner warn"><span>${esc(UI.authErr)}</span></div>`:'';
+    return `<div class="mj-v2-auth"><div class="mj-v2-authbody"><h1>가입 정보</h1>${err}
+      <label class="mj-v2-field"><span>이름</span><input id="acctName" class="mj-v2-input" autocomplete="name" value="${esc(AUTH.user.name||'')}"></label>
+      <label class="mj-v2-field"><span>이메일</span><input id="acctEmail" class="mj-v2-input" type="email" autocomplete="username" value="${esc(AUTH.user.email||'')}"></label>
+      <button type="button" class="mj-v2-textlink" data-act="v2PassOpen">${UI.v2PassOpen?'비밀번호 바꾸기 접기':'비밀번호 바꾸기'}</button>
+      ${UI.v2PassOpen?`${v2PassField('acctPass','새 비밀번호','new-password','8자 이상')}${v2PassField('acctPass2','새 비밀번호 확인','new-password','한 번 더')}<label class="mj-v2-field"><span>현재 비밀번호</span><input id="acctCur" class="mj-v2-input" type="password" autocomplete="current-password"></label>`:`<input id="acctPass" type="hidden"><input id="acctPass2" type="hidden"><input id="acctCur" type="hidden">`}
+      <button type="button" class="mj-v2-flow-go" data-act="saveAccount">저장</button>
+      <a class="mj-v2-textlink" href="/data-deletion">계정과 데이터 지우기</a></div></div>`;
+  }
   const err=UI.authErr?`<div class="banner warn"><span>${esc(UI.authErr)}</span></div>`:'';
   return `<div class="stack" style="max-width:480px;gap:16px">
     <div class="stack" style="gap:4px"><h1>계정 설정</h1><p class="muted">가입할 때 입력한 이름, 이메일, 비밀번호를 고칠 수 있어요.</p></div>
@@ -1720,6 +1750,14 @@ function flowCreateStep(f){
   return f&&(f.createStep===3||f.createStep===4)?f.createStep:2;
 }
 function useCreateV2(){return syncUiVersion();}
+function paintSignupRules(){
+  const pass=(($('#authPass')||{}).value)||'';
+  const pass2=(($('#authPass2')||{}).value)||'';
+  const len=$('#authRuleLen'); const same=$('#authRuleSame'); const go=$('#authSignupGo'); const terms=$('#authTerms');
+  if(len){len.textContent=pass.length>=8?'8자 이상 · 맞아요':'8자 이상';len.classList.toggle('is-ok',pass.length>=8);}
+  if(same){same.textContent=pass&&pass===pass2?'비밀번호 확인이 같아요':'비밀번호 확인이 같아야 해요';same.classList.toggle('is-ok',!!pass&&pass===pass2);}
+  if(go) go.disabled=!(pass.length>=8&&pass===pass2&&terms&&terms.checked);
+}
 function rewriteCap(){return QUOTA&&QUOTA.editLimit?QUOTA.editLimit:3;}
 function rewriteUsed(f,c){return f&&f.rewriteUsed&&f.rewriteUsed[c]||0;}
 function markRewrite(f,c){f.rewriteUsed=f.rewriteUsed||{};f.rewriteUsed[c]=rewriteUsed(f,c)+1;}
@@ -2604,7 +2642,7 @@ function viewV2LibraryScreen(){
   return viewV2Library({
     tab:made?'made':'mine', query:UI.libQ||'', sortLabel:UI.libSort==='pin'?'자주 쓰는 순':'최근 순',
     filters, empty:q?'찾는 자료가 없어요.':'아직 자료가 없어요.',
-    cards:list.map(m=>({id:m.id,title:matTitle(m),kind:m.kind||'',thumb:m.thumb||'',text:(m.summary||m.text||'').slice(0,40),face:!!(m.faces&&!m.faceApproved),pinned:!!m.pinned,used:m.used?`글에 ${m.used}번 씀`:'아직 안 씀',excluded:!!m.excluded})),
+    cards:list.map(m=>({id:m.id,title:(m.summary||m.text||'자료').slice(0,48),kind:m.kind||'',thumb:m.thumb||'',text:(m.text||m.summary||'정리하는 중이에요').slice(0,120),face:!!(m.faces&&!m.faceApproved),pinned:!!m.pinned,used:m.used?`글에 ${m.used}번 씀`:'아직 안 씀',excluded:!!m.excluded})),
     madeHtml, helpOpen:!!UI.libHelp,
   });
 }
@@ -2709,6 +2747,19 @@ function viewStatus(){
 }
 function postModal(){
   const p=S.posts.find(x=>x.id===UI.postId);if(!p)return '';
+  if(useCreateV2()){
+    const chs=p.channels.filter(c=>DRAFT_CH.includes(c)&&c!=='place'&&p.drafts[c]&&p.drafts[c].body);
+    const t=chs.includes(UI.postTab)?UI.postTab:chs[0];
+    const d=t?p.drafts[t]:null;
+    const m=M[p.photoMat];
+    const blog=p.status&&p.status.blog;
+    const blogPending=!!(p.drafts.blog&&p.drafts.blog.body)&&!(blog&&(blog.hand||blog.text==='직접 올렸어요'));
+    return viewV2Post({
+      id:p.id, title:p.topic||'', when:fmtTime(p.when)+(p.example?' · 예시':''), thumb:(m&&m.thumb)||'',
+      tab:t||'', draftTitle:(d&&d.title)||'', draftBody:(d&&d.body)||'', blogPending,
+      channels:chs.map(c=>{const st=p.status[c]||{};const ch=CHMAP[c];return {id:c,name:ch.name,mark:ch.mark,color:ch.color,status:shownStatusText(c,st),copy:c==='blog'&&blogPending,url:st.url||'',posted:st.state==='done'};}),
+    });
+  }
   const chs=p.channels.filter(c=>DRAFT_CH.includes(c)&&c!=='place'&&p.drafts[c]&&p.drafts[c].body);const t=chs.includes(UI.postTab)?UI.postTab:chs[0];const d=t?p.drafts[t]:null;const m=M[p.photoMat];
   return `<div class="modal-bg" data-act="closeModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="pmh" data-stop="1">
     <div class="row between"><div class="stack" style="gap:2px"><h2 id="pmh">${esc(p.topic)}</h2><span class="small muted">${fmtTime(p.when)}${p.when>Date.now()?' 예정':''}${p.example?' · 예시':''}</span></div><button class="btn sm ghost" data-act="closeModal" aria-label="닫기">${ic('x',18)}</button></div>
@@ -2724,7 +2775,7 @@ function viewLanding(){
   // 로그인 연동 전에는 저장된 가게 정보와 관계없이 같은 진입 문구를 사용한다.
   const startTxt='무료로 사용하기';
   const arr='<span class="arr" aria-hidden="true">→</span>';
-  const CH=[['네이버 블로그','N','#03C75A','로그인 후 서버에서 글과 사진 게시'],['인스타그램','IG','linear-gradient(135deg,#F58529,#DD2A7B,#8134AF)','글과 사진·영상을 서버에서 게시'],['유튜브 쇼츠','▶','#FF0033','사진으로 15초 영상을 자동 편집'],['스레드','@','#111','로그인 후 서버에서 게시'],['플레이스 소식','P','#03C75A','블로그 글이 소식에 자동으로 떠요'],['페이스북 페이지','f','#1877F2','가게 페이지에 글과 사진·영상 게시']/* 당근 임시 숨김: ,['당근','당','#FF6F0F','복사해서 붙여넣기만 하면 끝'] */];
+  const CH=useCreateV2()?[['네이버 블로그','N','#03C75A','글을 복사해서 바로 붙여 넣어요'],['인스타그램','IG','linear-gradient(135deg,#F58529,#DD2A7B,#8134AF)','글과 사진·영상을 서버에서 게시'],['유튜브 쇼츠','▶','#FF0033','사진으로 15초 영상을 자동 편집'],['스레드','@','#111','공식 연결로 바로 올려요'],['플레이스 소식','P','#03C75A','블로그 글이 소식에 자동으로 떠요'],['페이스북 페이지','f','#1877F2','가게 페이지에 글과 사진·영상 게시']]:[['네이버 블로그','N','#03C75A','로그인 후 서버에서 글과 사진 게시'],['인스타그램','IG','linear-gradient(135deg,#F58529,#DD2A7B,#8134AF)','글과 사진·영상을 서버에서 게시'],['유튜브 쇼츠','▶','#FF0033','사진으로 15초 영상을 자동 편집'],['스레드','@','#111','로그인 후 서버에서 게시'],['플레이스 소식','P','#03C75A','블로그 글이 소식에 자동으로 떠요'],['페이스북 페이지','f','#1877F2','가게 페이지에 글과 사진·영상 게시']/* 당근 임시 숨김: ,['당근','당','#FF6F0F','복사해서 붙여넣기만 하면 끝'] */];
   const mk=(c)=>`<span class="mk" style="background:${c[2]}">${c[1]}</span>`;
   const INDS=[['음식점','오늘의 메뉴·재료·단골 이야기'],['카페','신메뉴·디저트·공간 분위기'],['학원·교습소','수업 방식·성적 변화·상담 안내'],['미용·뷰티','시술 전후·스타일 제안'],['동네 가게','입고 소식·추천 상품']];
   const icons={cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/>',ok:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',spark:'<path d="M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3"/>',shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',book:'<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'};
@@ -2818,7 +2869,7 @@ function viewLanding(){
   <section id="ld-faq"><div class="in" style="max-width:860px">
     <div class="stack rv" style="gap:14px"><span class="eb">FAQ</span><h2 class="sec">자주 묻는 질문</h2></div>
     <div class="stack" style="gap:12px">
-      ${[['글이 마음대로 올라가나요?','아니요. 사장님이 ‘올리기’를 누른 글만 올라가요. 그 전엔 언제든 고치거나 지울 수 있어요.'],['네이버 블로그는 어떻게 올라가나요?','글 확인 화면에서 공개 발행을 누르면 서버가 제목·본문·사진을 입력하고 발행해요. 휴대폰에서도 이용할 수 있으며, 로그인·추가 인증은 같은 페이지에서 직접 완료해 주세요.'],['비밀번호를 맡겨야 하나요?','채널 연결에 적은 아이디와 비밀번호는 암호화해서 저장해요. 비밀번호는 저장한 뒤 화면에 다시 보여주지 않고, 나중에 그 채널에 글을 올릴 때만 써요.'],['자료를 많이 올리면 비용이 늘어나나요?','올릴 때 한 번만 짧게 정리해 두고, 글을 쓸 땐 관련 자료 몇 개만 골라 쓰기 때문에 매번 다 읽지 않아요.'],['플레이스 통계도 볼 수 있나요?','네이버가 외부에 통계를 열어주지 않아 자동으로는 못 가져와요. 일주일에 한 번 숫자만 적어두시면 변화를 보여드려요.']].map(q=>`<details class="rv"><summary>${q[0]}</summary><p class="small muted" style="line-height:1.8;margin:14px 0 0">${q[1]}</p></details>`).join('')}
+      ${(useCreateV2()?[['글이 마음대로 올라가나요?','아니요. 사장님이 ‘올리기’를 누른 글만 올라가요. 그 전엔 언제든 고치거나 지울 수 있어요.'],['네이버 블로그는 어떻게 올라가나요?','글을 복사해서 네이버 블로그에 바로 붙여 넣어요. 서버가 블로그에 올리지는 않아요.'],['비밀번호를 맡겨야 하나요?','아니요, 받지 않아요. 블로그와 플레이스 비밀번호는 입력하지 않아요.'],['자료를 많이 올리면 비용이 늘어나나요?','올릴 때 한 번만 짧게 정리해 두고, 글을 쓸 땐 관련 자료 몇 개만 골라 쓰기 때문에 매번 다 읽지 않아요.'],['플레이스 통계도 볼 수 있나요?','네이버가 외부에 통계를 열어주지 않아 자동으로는 못 가져와요. 일주일에 한 번 숫자만 적어두시면 변화를 보여드려요.']]:[['글이 마음대로 올라가나요?','아니요. 사장님이 ‘올리기’를 누른 글만 올라가요. 그 전엔 언제든 고치거나 지울 수 있어요.'],['네이버 블로그는 어떻게 올라가나요?','글 확인 화면에서 공개 발행을 누르면 서버가 제목·본문·사진을 입력하고 발행해요. 휴대폰에서도 이용할 수 있으며, 로그인·추가 인증은 같은 페이지에서 직접 완료해 주세요.'],['비밀번호를 맡겨야 하나요?','채널 연결에 적은 아이디와 비밀번호는 암호화해서 저장해요. 비밀번호는 저장한 뒤 화면에 다시 보여주지 않고, 나중에 그 채널에 글을 올릴 때만 써요.'],['자료를 많이 올리면 비용이 늘어나나요?','올릴 때 한 번만 짧게 정리해 두고, 글을 쓸 땐 관련 자료 몇 개만 골라 쓰기 때문에 매번 다 읽지 않아요.'],['플레이스 통계도 볼 수 있나요?','네이버가 외부에 통계를 열어주지 않아 자동으로는 못 가져와요. 일주일에 한 번 숫자만 적어두시면 변화를 보여드려요.']]).map(q=>`<details class="rv"><summary>${q[0]}</summary><p class="small muted" style="line-height:1.8;margin:14px 0 0">${q[1]}</p></details>`).join('')}
     </div>
   </div></section>
 
@@ -2896,9 +2947,10 @@ function render(){
   document.body.classList.toggle('mj-v2-flow',v2Flow);
   document.body.classList.toggle('mj-v2-channels',v2Flow&&UI.v2Panel==='channels');
   document.body.classList.toggle('mj-v2-guest',useCreateV2()&&guestMode);
+  document.body.classList.toggle('mj-v2-public',useCreateV2()&&isMarketing);
   $('#main').innerHTML=v==='landing'?viewLanding():v==='login'?viewLogin():v==='signup'?viewSignup():v==='account'?viewAccount():v==='setup'?viewSetup():v==='home'?viewHome():v==='library'?viewLibrary():v==='create'?viewCreate():v==='status'?viewStatus():viewStore();
   if(v==='landing') initLanding(); else stopLanding();
-  if(v==='login'||v==='signup'||v==='account') setTimeout(()=>{const el=$('#authEmail')||$('#acctEmail');el&&el.focus();},0);
+  if(v==='login'||v==='signup'||v==='account') setTimeout(()=>{const el=$('#authEmail')||$('#acctEmail');el&&el.focus();if(v==='signup')paintSignupRules();},0);
   $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='photoSrc'?photoSourceModal():UI.modal==='libAdd'?libAddModal():UI.modal==='delMat'?delMatModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():UI.modal==='channelCred'?channelCredModal():UI.modal==='v2Resume'?v2ResumeModal():'';
   if(v==='create'&&UI.flow?.stage==='review'&&flowCreateStep(UI.flow)===3){mountMediaCards(render);mountPromotionImages(promotionContext(UI.flow),render);}
   if(v==='create'&&UI.flow?.stage==='review'&&flowCreateStep(UI.flow)===4)hydratePromotionImages(promotionContext(UI.flow),render);
@@ -2987,6 +3039,7 @@ function updateSetupNext(){
 }
 document.addEventListener('input',e=>{
   const el=e.target;
+  if(el.id==='authPass'||el.id==='authPass2'||el.id==='authTerms'){paintSignupRules();return;}
   if(el.id==='libQ'){UI.libQ=el.value;const pos=el.selectionStart;render();const n=$('#libQ');if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(_){}}return;}
   if(el.id==='qAsk'){UI.qAsk=el.value;return;}
   if(el.id==='qAns'){UI.qDraft=el.value;return;}
@@ -3096,6 +3149,7 @@ document.addEventListener('click',async e=>{
       if(!validEmail(email)){UI.authErr='이메일 형식을 확인해 주세요';render();break;}
       if(pass.length<8){UI.authErr='비밀번호는 8자 이상으로 해주세요';render();break;}
       if(pass!==pass2){UI.authErr='비밀번호 확인이 같지 않아요';render();break;}
+      if(useCreateV2()&&!(($('#authTerms')||{}).checked)){UI.authErr='약관에 동의해 주세요';render();break;}
       b.disabled=true;
       try{
         const {res,data}=await apiFetch('/api/auth/signup',{method:'POST',body:JSON.stringify({email,password:pass,name})});
@@ -3426,7 +3480,10 @@ document.addEventListener('click',async e=>{
     case 'newPost': if(blockNewPost()) break; UI.flow=createFlow(); S.draftFlow=null; persist(); render(); break;
     case 'copy': { const p=S.posts.find(x=>x.id===b.dataset.p); const d=p&&p.drafts[b.dataset.c==='place'?'blog':b.dataset.c]; if(!d)break; try{await navigator.clipboard.writeText((d.title?d.title+'\n\n':'')+d.body);toast('글을 복사했어요. 앱에 붙여넣고 사진을 넣어주세요');}catch(_){toast('복사가 막혀 있어요. 글을 길게 눌러 복사해 주세요');} break; }
     case 'retry': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'서버에서 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'서버로 다시 보냈어요. 내 계정에도 저장돼요':'서버로 다시 보냈어요 (시연)');} break; }
-    case 'markDone': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'사장님이 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'완료로 표시했어요. 내 계정에도 저장돼요':'완료로 표시했어요');} break; }
+    case 'authEye': { const input=document.getElementById(v); if(input) input.type=input.type==='password'?'text':'password'; break; }
+    case 'v2PassOpen': UI.v2PassOpen=!UI.v2PassOpen; render(); break;
+    case 'v2BlogCopyOpen': { const p=S.posts.find(x=>x.id===(b.dataset.p||UI.postId)); const d=p&&p.drafts&&p.drafts.blog; if(!d)break; try{await navigator.clipboard.writeText((d.title?d.title+'\n\n':'')+d.body);toast('블로그 글을 복사했어요. 네이버에 붙여 넣어 주세요');}catch(_){toast('복사가 막혀 있어요. 글을 길게 눌러 복사해 주세요');} window.open('https://blog.naver.com/GoBlogWrite.naver','_blank','noopener'); break; }
+    case 'markDone': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]=useCreateV2()&&b.dataset.c==='blog'?{state:'done',text:'직접 올렸어요',hand:true}:{state:'done',text:'사장님이 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'완료로 표시했어요. 내 계정에도 저장돼요':'완료로 표시했어요');} break; }
     case 'savePs': { const dir=Number(($('#psDir').value||'').replace(/[^\d]/g,'')),call=Number(($('#psCall').value||'').replace(/[^\d]/g,'')); if(!$('#psDir').value&&!$('#psCall').value){toast('숫자를 적어주세요');break;} const d=new Date(); S.placeStats.push({week:(d.getMonth()+1)+'월 '+Math.ceil(d.getDate()/7)+'주',dir,call,posts:weekPosts().length,at:Date.now()}); UI.v2PlaceSheet=false; await persist(true); render(); toast(USE_RDS&&AUTH.user?'플레이스 기록을 저장했어요. 내 계정에도 저장돼요':'기록했어요'); break; }
     case 'pc': { S.pcOn=!S.pcOn; let n=0; if(S.pcOn){S.posts.forEach(p=>{if(p.status.blog&&p.status.blog.state==='wait'){p.status.blog={state:'done',text:'서버에서 올렸어요'};n++;}});} await persist(true); render(); if(n)toast(USE_RDS&&AUTH.user?`기다리던 블로그 글 ${n}개를 올렸어요. 내 계정에도 저장돼요`:`기다리던 블로그 글 ${n}개를 올렸어요 (시연)`); else toast(USE_RDS&&AUTH.user?(S.pcOn?'발행 켜짐 · 내 계정에 저장돼요':'발행 꺼짐 · 내 계정에 저장돼요'):(S.pcOn?'시연: 발행 켜짐':'시연: 발행 꺼짐')); break; }
     case 'openChannelCred': openChannelCred(v); break;

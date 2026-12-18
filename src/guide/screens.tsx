@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { usePublicV2 } from "@/site/ui-v2";
 import "./guide.css";
 import { GUIDE_CHANNELS, KAKAO_CHANNEL_URL, type GuideChannel, type GuideStep } from "./channels";
 import { GuideClip } from "./media";
@@ -26,6 +27,7 @@ function GuideTabs({ current }: { current: "guide" | "accounts" }) {
 }
 
 function pageShell(children: ReactNode, current: "guide" | "accounts") {
+  usePublicV2();
   return (
     <div className="mj-guide" style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#F7F8FA", fontFamily: font, color: "#16181D", letterSpacing: "-0.01em" }}>
       <PublicHeader current={current} />
@@ -246,6 +248,7 @@ export function AccountsPage() {
 }
 
 export function ChannelGuide({ channel }: { channel: GuideChannel }) {
+  usePublicV2();
   return (
     <div className="mj-guide" style={{ minHeight: "100vh", background: "#F7F8FA", fontFamily: font, color: "#16181D", letterSpacing: "-0.01em" }}>
       <PublicHeader current="accounts" />
