@@ -41,7 +41,7 @@ export function v2EmptyHours(): V2HoursDraft {
 
 function padTime(value: string) {
   const match = value.match(/^(\d{1,2}):(\d{2})$/);
-  if (!match) return "";
+  if (!match || !match[1] || !match[2]) return "";
   return `${match[1].padStart(2, "0")}:${match[2]}`;
 }
 
@@ -50,14 +50,20 @@ function expandDayToken(token: string) {
   const days: string[] = [];
   for (const part of token.split("·")) {
     const range = part.split("–");
+    const from = range[0] || "";
+    const to = range[1] || "";
     if (range.length === 1) {
-      if (!V2_DAYS.includes(range[0] as typeof V2_DAYS[number])) return null;
-      days.push(range[0]);
+      if (!V2_DAYS.includes(from as typeof V2_DAYS[number])) return null;
+      days.push(from);
     } else if (range.length === 2) {
-      const start = V2_DAYS.indexOf(range[0] as typeof V2_DAYS[number]);
-      const end = V2_DAYS.indexOf(range[1] as typeof V2_DAYS[number]);
+      const start = V2_DAYS.indexOf(from as typeof V2_DAYS[number]);
+      const end = V2_DAYS.indexOf(to as typeof V2_DAYS[number]);
       if (start < 0 || end < start) return null;
-      for (let index = start; index <= end; index++) days.push(V2_DAYS[index]);
+      for (let index = start; index <= end; index++) {
+        const day = V2_DAYS[index];
+        if (!day) return null;
+        days.push(day);
+      }
     } else return null;
   }
   return days.length ? days : null;
@@ -68,7 +74,7 @@ export function v2ParseHours(sentence: string): V2HoursDraft | null {
   const text = String(sentence || "").trim().replace(/-/g, "–").replace(/\s+/g, " ");
   if (!text) return null;
   const match = text.match(/^(매일|[월화수목금토일](?:–[월화수목금토일])?(?:·[월화수목금토일](?:–[월화수목금토일])?)*) (\d{1,2}:\d{2})–(\d{1,2}:\d{2})(?: · 브레이크 (\d{1,2}:\d{2})–(\d{1,2}:\d{2}))?(?: · (.+) 휴무)?$/);
-  if (!match) return null;
+  if (!match || !match[1] || !match[2] || !match[3]) return null;
   const days = expandDayToken(match[1]);
   const open = padTime(match[2]);
   const close = padTime(match[3]);
