@@ -15,6 +15,7 @@ import { clearMediaStudio, handleMediaAction, mediaStudioHtml, mountMediaCards, 
 import { completedShorts, shortsStudioHtml } from './shorts-studio';
 import { KAKAO_CHANNEL_URL } from '@/guide/channels';
 import { installPublicHeader, publicHeaderMarkup } from '@/site/header';
+import { publicFooterMarkup } from '@/site/footer';
 import { eulReul, eunNeun } from './korean';
 import { exampleDrafts, examplePhotoPreparation, exampleRewrite } from './example-flow';
 import { createV2Making, createV2Review, syncUiVersion } from './create-v2';
@@ -2382,7 +2383,7 @@ function viewLanding(){
     <p class="lead" style="color:#D4EEF4;text-align:center">사진을 올리고 바로 시작하세요. 주제와 설명은 필요할 때만 더하면 돼요.</p>
     <div class="row" style="gap:12px;justify-content:center;flex-wrap:wrap"><a class="bt" href="/?mode=guest">${startTxt} ${arr}</a><a class="bt" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)" href="/?mode=example">예시 가게 보기</a></div>
   </div></section>
-  </div>`;
+  </div>${publicFooterMarkup()}`;
 }
 
 function measureStreet(){
