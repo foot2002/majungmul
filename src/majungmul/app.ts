@@ -18,6 +18,7 @@ import { installPublicHeader, publicHeaderMarkup } from '@/site/header';
 import { publicFooterMarkup } from '@/site/footer';
 import { eulReul, eunNeun } from './korean';
 import { exampleDrafts, examplePhotoPreparation, exampleRewrite } from './example-flow';
+import { createV2Making, createV2Review, syncUiVersion } from './create-v2';
 
 import { setMediaAccount, uploadMemberFile } from '@/lib/member-media-client';
 import { mountMemberMediaLibrary, refreshMemberMediaLibrary } from './member-media-library';
@@ -32,6 +33,7 @@ installPublicHeader();
 
 // 무료사용(?mode=guest), 예시사용(?mode=example), 그 외 로그인 화면·회원사용.
 const entryMode=new URLSearchParams(window.location.search).get('mode');
+syncUiVersion();
 const freeMode=entryMode==='guest';
 const exampleMode=entryMode==='example';
 const guestMode=freeMode;
@@ -1550,13 +1552,55 @@ function prepSteps(current){
 function flowCreateStep(f){
   return f&&(f.createStep===3||f.createStep===4)?f.createStep:2;
 }
+function useCreateV2(){return syncUiVersion();}
+function rewriteCap(){return QUOTA&&QUOTA.editLimit?QUOTA.editLimit:3;}
+function rewriteUsed(f,c){return f&&f.rewriteUsed&&f.rewriteUsed[c]||0;}
+function markRewrite(f,c){f.rewriteUsed=f.rewriteUsed||{};f.rewriteUsed[c]=rewriteUsed(f,c)+1;}
+function v2PostChannels(){return DRAFT_CH.filter(c=>c!=='shorts').map(id=>({id,name:CHMAP[id].name,title:!!CHMAP[id].title}));}
+function v2SaveLabel(){
+  if(exampleMode) return '';
+  if(UI.v2Save==='error') return '저장하지 못했어요 · 다시 시도';
+  if(UI.v2Save==='saving') return '저장 중';
+  return '자동 저장됨';
+}
+function paintV2Save(text){
+  const node=document.getElementById('mj-v2-save');
+  const bar=document.getElementById('mj-v2-save-bar');
+  if(node) node.textContent=text;
+  if(bar) bar.textContent=text;
+}
+function v2QuotaNote(){
+  if(exampleMode) return '예시 가게는 저장하지 않고, AI를 부르지 않아요.';
+  if(freeMode) return FREE_QUOTA?`무료 사용 글 만들기 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회`:'무료 사용';
+  if(USE_RDS&&AUTH.user&&QUOTA){
+    if(QUOTA.lifetime) return `글 세트 ${QUOTA.created}/${QUOTA.createLimit}회 · 쇼츠 ${QUOTA.shortsLimit||2}편`;
+    const label=PERIOD_LABEL[QUOTA.period]||'이 기간';
+    return `${label} 새 글 ${QUOTA.created}/${QUOTA.createLimit}건`;
+  }
+  return '';
+}
 function viewCreate(){
   const f=UI.flow||(UI.flow=newFlow(''));
   if(f.stage==='input')return createInput(f);
-  if(f.stage==='gen')return `<div class="create-flow">${prepSteps(2)}${createChrome('2. 글 생성','블로그와 SNS에 올릴 글을 만들고 있어요.')}<div class="mk-card"><div class="mk-body stack" style="align-items:center;text-align:center"><div class="spinner"></div><h2>${esc(f.genMsg||'사진과 기본 정보로 SNS를 만들고 있어요')}</h2><p class="muted small">${exampleMode?'예시 가게용 글을 준비하고 있어요. 잠시만 기다려 주세요.':`${guestMode?'사진과 직접 입력한 설명을 읽고':'사진 속 내용과 가게 정보를 함께 읽고'} 채널에 맞춰 써요. 보통 20~60초 걸려요.`}</p>${usedStrip(f,false)}<button class="btn" data-act="cancelGeneration">취소하고 사진 확인</button></div></div></div>`;
+  if(f.stage==='gen'){
+    if(useCreateV2()) return createV2Making({topic:f.topic||'',channels:v2PostChannels(),menuOpen:!!UI.v2Menu,note:v2QuotaNote()});
+    return `<div class="create-flow">${prepSteps(2)}${createChrome('2. 글 생성','블로그와 SNS에 올릴 글을 만들고 있어요.')}<div class="mk-card"><div class="mk-body stack" style="align-items:center;text-align:center"><div class="spinner"></div><h2>${esc(f.genMsg||'사진과 기본 정보로 SNS를 만들고 있어요')}</h2><p class="muted small">${exampleMode?'예시 가게용 글을 준비하고 있어요. 잠시만 기다려 주세요.':`${guestMode?'사진과 직접 입력한 설명을 읽고':'사진 속 내용과 가게 정보를 함께 읽고'} 채널에 맞춰 써요. 보통 20~60초 걸려요.`}</p>${usedStrip(f,false)}<button class="btn" data-act="cancelGeneration">취소하고 사진 확인</button></div></div></div>`;
+  }
   if(f.stage==='review'){
     const step=flowCreateStep(f);
     if(step===2&&f.tab==='shorts') f.tab='blog';
+    if(step===2&&useCreateV2()){
+      const channels=v2PostChannels();
+      const tab=channels.some(c=>c.id===f.tab)?f.tab:'blog';
+      return createV2Review({
+        channels, tab, drafts:f.drafts||{},
+        photos:selectedPhotoMats(f).map(m=>m.thumb).filter(Boolean),
+        materials:(f.mats||[]).map(id=>M[id]).filter(Boolean).map(m=>m.summary||m.kind||'자료'),
+        rewriteLeft:Math.max(0,rewriteCap()-rewriteUsed(f,tab)),
+        editing:!!UI.v2Edit, menuOpen:!!UI.v2Menu,
+        saveLabel:v2SaveLabel(), saveFailed:UI.v2Save==='error', example:!!exampleMode, note:v2QuotaNote(),
+      });
+    }
     return `<div class="create-flow">${prepSteps(step)}${step===3?createShorts(f):step===4?createPublish(f):createPosts(f)}</div>`;
   }
   if(f.stage==='done'){
@@ -2400,6 +2444,7 @@ function render(){
   if(v!=='create'||UI.flow?.stage!=='review')clearMediaStudio();
   const isMarketing=v==='landing'||v==='login'||v==='signup';
   document.body.classList.toggle('landing',isMarketing);
+  document.body.classList.toggle('mj-v2-screen',v==='create'&&useCreateV2()&&!!UI.flow&&(UI.flow.stage==='gen'||(UI.flow.stage==='review'&&flowCreateStep(UI.flow)===2)));
   $('#main').innerHTML=v==='landing'?viewLanding():v==='login'?viewLogin():v==='signup'?viewSignup():v==='account'?viewAccount():v==='setup'?viewSetup():v==='home'?viewHome():v==='library'?viewLibrary():v==='create'?viewCreate():v==='status'?viewStatus():viewStore();
   if(v==='landing') initLanding(); else stopLanding();
   if(v==='login'||v==='signup'||v==='account') setTimeout(()=>{const el=$('#authEmail')||$('#acctEmail');el&&el.focus();},0);
@@ -2496,7 +2541,7 @@ document.addEventListener('input',e=>{
   if(el.dataset.mrPrice!=null&&UI.menuReview){UI.menuReview[Number(el.dataset.mrPrice)].price=el.value;return;}
   if(el.dataset.extra){S.profile.extra=S.profile.extra||{};S.profile.extra[el.dataset.extra]=el.value;persist();return;}
   if(el.dataset.sns){S.profile.sns=S.profile.sns||emptySns();S.profile.sns[el.dataset.sns]=el.value;S.example=false;persist();return;}
-  if(el.dataset.draft&&UI.flow){const f=UI.flow;f.drafts[f.tab][el.dataset.draft]=el.value;clearTimeout(UI.rvT);UI.rvT=setTimeout(()=>{persistFlow();const pos=el.selectionStart,id=el.id;render();const n=document.getElementById(id);if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(_){}}},700);return;}
+  if(el.dataset.draft&&UI.flow){const f=UI.flow;f.drafts[f.tab][el.dataset.draft]=el.value;clearTimeout(UI.rvT);if(el.closest&&el.closest('.mj-v2')){const preview=document.querySelector(el.dataset.draft==='title'?'.mj-v2-title':'.mj-v2-copy');if(preview)preview.textContent=el.value;if(!exampleMode){UI.v2Save='saving';paintV2Save('저장 중');}UI.rvT=setTimeout(async()=>{const ok=await persistFlow(true);if(!exampleMode){UI.v2Save=ok===false?'error':'saved';paintV2Save(v2SaveLabel());}const retry=document.getElementById('mj-v2-retry');if(retry)retry.hidden=exampleMode||ok!==false;},700);return;}UI.rvT=setTimeout(()=>{persistFlow();const pos=el.selectionStart,id=el.id;render();const n=document.getElementById(id);if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(_){}}},700);return;}
   if(el.id==='fWhyD'&&UI.flow){UI.flow.whyDetail=el.value;persistFlow();return;}
   if(el.dataset.pq!=null&&UI.flow){UI.flow.answers=UI.flow.answers||{};UI.flow.prepQuestions=flowQuestions(UI.flow).slice();UI.flow.answers[el.dataset.pq]=el.value;persistFlow();return;}
   if(el.id==='fTopic'||el.id==='fNote'){if(UI.flow){const key=el.id==='fTopic'?'topic':'note';UI.flow.prepEdits=UI.flow.prepEdits||{};UI.flow.prepEdits[key]=(UI.flow.prepEdits[key]||0)+1;if(key==='topic'){UI.flow.topicAuto=false;UI.flow.topicFrom='';}}syncInputs();persistFlow();updateGenerateButton();const st=$('#stTopic');if(st&&el.id==='fTopic'){const ok=!!el.value.trim();st.textContent=(ok?'✓':'○')+' 주제 입력';st.classList.toggle('ok',ok);}}
@@ -2788,7 +2833,10 @@ document.addEventListener('click',async e=>{
     case 'copyDraft': {const d=UI.flow.drafts[UI.flow.tab];try{await navigator.clipboard.writeText((d.title?d.title+'\n\n':'')+d.body);toast('홍보 글을 복사했어요. SNS에 붙여넣으세요.');}catch(_){toast('복사가 허용되지 않았어요. 본문을 선택해 복사해 주세요.');}break;}
     case 'backInput': UI.flow.stage='input'; UI.flow.createStep=2; persistFlow(); render(); break;
     case 'createStep': { const n=Number(v); if(!UI.flow||UI.flow.stage!=='review'||![2,3,4].includes(n)) break; UI.flow.createStep=n; if(n===2&&UI.flow.tab==='shorts')UI.flow.tab='blog'; if(n===3)UI.flow.tab='shorts'; if(n===4)UI.flow.tab=UI.flow.selected.find(c=>OFFICIAL_PLATFORM[c])||'insta'; persistFlow(); render(); window.scrollTo(0,0); break; }
-    case 'saveDraft': persistFlow(true); toast('이 채널 글을 저장했어요.'); break;
+    case 'saveDraft': { const ok=await persistFlow(true); if(!exampleMode) UI.v2Save=ok===false?'error':'saved'; if(useCreateV2()&&UI.flow&&UI.flow.stage==='review'&&flowCreateStep(UI.flow)===2){if(!exampleMode)paintV2Save(v2SaveLabel());const retry=document.getElementById('mj-v2-retry');if(retry)retry.hidden=exampleMode||ok!==false;if(ok===false&&!exampleMode)toast('저장하지 못했어요. 다시 시도해 주세요.');break;} toast('이 채널 글을 저장했어요.'); break; }
+    case 'v2Menu': UI.v2Menu=!UI.v2Menu; render(); break;
+    case 'v2Edit': UI.v2Edit=true; render(); setTimeout(()=>{const n=document.getElementById('dBody');if(n){n.focus();}},0); break;
+    case 'v2Close': UI.v2Edit=false; render(); break;
     case 'resetCreate': if(!window.confirm('작성 중인 사진, 글, 쇼츠를 모두 지우고 1단계부터 다시 할까요?')) break; resetCreateFlow(); break;
     case 'tab': UI.flow.tab=v; persistFlow(); render(); break;
     case 'toggleSel': toggleSel(v); break;
@@ -3000,10 +3048,11 @@ async function doGenerate(exampleOnly=false){
 async function doRewrite(kind,issues){
   const instruction={short:'핵심만 남겨 절반 길이로 줄여라',friendly:'더 친근하고 말하듯 바꿔라',detail:'이번 글 자료와 가게 이야기의 구체적인 디테일을 하나 더 넣어라'}[kind]||kind;
   const f=UI.flow,c=f.tab;
-  if(exampleMode){f.drafts[c]=exampleRewrite(kind,f.drafts[c]||{title:'',body:''});render();return;}
+  if(useCreateV2()&&rewriteUsed(f,c)>=rewriteCap()){toast(`이 글은 ${rewriteCap()}번까지 고칠 수 있어요.`);return;}
+  if(exampleMode){f.drafts[c]=exampleRewrite(kind,f.drafts[c]||{title:'',body:''});if(useCreateV2())markRewrite(f,c);render();return;}
   if(!cap.sample){toast('AI 연결이 있어야 자동으로 고쳐요. 직접 고쳐주세요');return;}
   f.busy='고치는 중…';render();
-  try{const r=await aiRewrite(c,f.drafts[c],instruction,issues,f.mats);if(r&&r.body){f.drafts[c]={title:r.title!=null?r.title:f.drafts[c].title,body:r.body};contentProblems(f.drafts[c]).forEach(pb=>applyFix(f.drafts[c],pb,'replace'));}}
+  try{const r=await aiRewrite(c,f.drafts[c],instruction,issues,f.mats);if(r&&r.body){f.drafts[c]={title:r.title!=null?r.title:f.drafts[c].title,body:r.body};contentProblems(f.drafts[c]).forEach(pb=>applyFix(f.drafts[c],pb,'replace'));if(useCreateV2())markRewrite(f,c);}}
   catch(_){toast('못 고쳤어요. 잠시 후 다시 눌러주세요');}
   f.busy=null;render();
 }
