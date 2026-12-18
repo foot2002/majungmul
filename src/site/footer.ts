@@ -15,7 +15,6 @@ export function publicFooterMarkup() {
     { href: "/guide/accounts", label: "채널 만들기" },
     { href: "/pricing", label: "요금제" },
     ...LEGAL_LINKS,
-    { href: "/terms#refund", label: "환불정책" },
     ...(KAKAO_CHANNEL_URL ? [{ href: KAKAO_CHANNEL_URL, label: "고객센터 (카카오톡)" }] : []),
   ];
   return `<footer class="mj-public-footer">
