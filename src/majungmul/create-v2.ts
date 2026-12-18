@@ -6,17 +6,20 @@ const UI_KEY = "mj_ui";
 export function syncUiVersion(
   search = typeof location === "undefined" ? "" : location.search,
   storage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
+  host = typeof location === "undefined" ? "" : location.hostname,
 ): boolean {
   const asked = new URLSearchParams(search).get("ui");
   if ((asked === "v1" || asked === "v2") && storage) {
     try { storage.setItem(UI_KEY, asked); } catch { /* ignore quota */ }
   }
-  let stored = "v1";
+  let stored = "";
   if (storage) {
-    try { stored = storage.getItem(UI_KEY) || "v1"; } catch { stored = "v1"; }
+    try { stored = storage.getItem(UI_KEY) || ""; } catch { stored = ""; }
   }
   const mode = asked === "v1" || asked === "v2" ? asked : stored;
-  return mode === "v2";
+  if (mode === "v1" || mode === "v2") return mode === "v2";
+  const name = String(host || "").toLowerCase().split(":")[0];
+  return name === "dev.maonai.co.kr";
 }
 
 function esc(s: unknown) {
@@ -391,7 +394,7 @@ export function createV2Shorts(input: {
       <p class="mj-v2-hint">${esc(shortsSetupLine(input))}</p>
       <button type="button" class="mj-v2-skip" data-act="v2Shorts" data-v="settings">설정 바꿔서 다시 만들기</button>
       <p class="mj-v2-hint">${input.example ? "예시에서는 다시 만들어도 횟수가 빠지지 않아요." : "다시 만들어 영상이 완성되면 1편이 더 빠져요."}</p>`;
-    action = bar("이 쇼츠 쓰기", "v2Shorts", "image", input.note);
+    action = bar("이 쇼츠 쓰기", "v2Shorts", "use", input.note);
   } else if (screen === "failed") {
     const marks = shortsFailMarks(input.stage || input.failedStage || "");
     const stopped = marks.find((step) => step.mark === "fail")?.label || "장면";

@@ -24,7 +24,7 @@ export function viewV2Status(input: {
       <div class="mj-v2-statushead"><h2>할 일</h2><span>${input.todos.length}</span></div>
       ${input.todos.length ? input.todos.map((item) => `<div class="mj-v2-statusrow">
         <span><b>${esc(item.title)}</b><span>${esc(item.detail)}</span></span>
-        ${item.copy ? `<button type="button" class="mj-v2-textlink" data-act="copy" data-p="${esc(item.post || "")}" data-c="${esc(item.channel || "")}">복사하기</button>` : `<button type="button" class="mj-v2-iconbtn" data-act="${esc(item.act)}" data-v="${esc(item.value || "")}" aria-label="${esc(item.title)}">${chev}</button>`}
+        ${item.copy ? `<button type="button" class="mj-v2-textlink" data-act="copy" data-p="${esc(item.post || "")}" data-c="${esc(item.channel || "")}">복사하기</button>` : `<button type="button" class="mj-v2-statusgo" data-act="${esc(item.act)}" data-v="${esc(item.value || "")}" aria-label="${esc(item.title)}">${chev}</button>`}
       </div>`).join("") : `<p class="mj-v2-helptext">지금 처리할 일은 없어요.</p>`}
     </section>
     <section class="mj-v2-home-card">

@@ -1260,6 +1260,7 @@ body.mj-v2-channels .mj-v2-home-card{background:#fff}
 .mj-v2-statushead{display:flex;justify-content:space-between;align-items:center}
 .mj-v2-statusrow,.mj-v2-statuspost{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;text-align:left;padding:12px 0;border-bottom:1px solid #E3E8EA;color:inherit}
 .mj-v2-statusrow span,.mj-v2-statuspost>span:nth-child(2){flex:1;display:flex;flex-direction:column;gap:2px}
+.mj-v2-statusgo{border:0;background:transparent;padding:0;color:#5E6E76;display:flex;align-items:center}
 .mj-v2-week{display:flex}
 .mj-v2-weekday{flex:1;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:6px}
 .mj-v2-weekday b{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center}
