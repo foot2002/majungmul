@@ -31,6 +31,73 @@ export type V2HoursDraft = {
   breakEnd: string;
 };
 
+export function v2DefaultHours(): V2HoursDraft {
+  return { days: ["화", "수", "목", "금", "토", "일"], open: "10:00", close: "21:00", custom: false, breakOn: false, breakStart: "15:00", breakEnd: "17:00" };
+}
+
+export function v2EmptyHours(): V2HoursDraft {
+  return { days: [], open: "", close: "", custom: false, breakOn: false, breakStart: "", breakEnd: "" };
+}
+
+function padTime(value: string) {
+  const match = value.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match || !match[1] || !match[2]) return "";
+  return `${match[1].padStart(2, "0")}:${match[2]}`;
+}
+
+function expandDayToken(token: string) {
+  if (token === "매일") return V2_DAYS.slice();
+  const days: string[] = [];
+  for (const part of token.split("·")) {
+    const range = part.split("–");
+    const from = range[0] || "";
+    const to = range[1] || "";
+    if (range.length === 1) {
+      if (!V2_DAYS.includes(from as typeof V2_DAYS[number])) return null;
+      days.push(from);
+    } else if (range.length === 2) {
+      const start = V2_DAYS.indexOf(from as typeof V2_DAYS[number]);
+      const end = V2_DAYS.indexOf(to as typeof V2_DAYS[number]);
+      if (start < 0 || end < start) return null;
+      for (let index = start; index <= end; index++) {
+        const day = V2_DAYS[index];
+        if (!day) return null;
+        days.push(day);
+      }
+    } else return null;
+  }
+  return days.length ? days : null;
+}
+
+/** Reads a sentence this screen wrote. Extra words, such as brunch hours, stay unreadable. */
+export function v2ParseHours(sentence: string): V2HoursDraft | null {
+  const text = String(sentence || "").trim().replace(/-/g, "–").replace(/\s+/g, " ");
+  if (!text) return null;
+  const match = text.match(/^(매일|[월화수목금토일](?:–[월화수목금토일])?(?:·[월화수목금토일](?:–[월화수목금토일])?)*) (\d{1,2}:\d{2})–(\d{1,2}:\d{2})(?: · 브레이크 (\d{1,2}:\d{2})–(\d{1,2}:\d{2}))?(?: · (.+) 휴무)?$/);
+  if (!match || !match[1] || !match[2] || !match[3]) return null;
+  const days = expandDayToken(match[1]);
+  const open = padTime(match[2]);
+  const close = padTime(match[3]);
+  if (!days || !open || !close) return null;
+  const closed = V2_DAYS.filter((day) => !days.includes(day));
+  if (match[6]) {
+    const named = match[6].split("·").map((part) => part.replace(/요일$/, ""));
+    if (named.length !== closed.length || named.some((day, index) => day !== closed[index])) return null;
+  } else if (closed.length) return null;
+  const breakStart = match[4] ? padTime(match[4]) : "";
+  const breakEnd = match[5] ? padTime(match[5]) : "";
+  const preset = V2_HOUR_PRESETS.some((item) => item.open === open && item.close === close);
+  return {
+    days,
+    open,
+    close,
+    custom: !preset,
+    breakOn: !!(breakStart && breakEnd),
+    breakStart: breakStart || "15:00",
+    breakEnd: breakEnd || "17:00",
+  };
+}
+
 export function v2HoursSentence(draft: V2HoursDraft) {
   const openDays = V2_DAYS.filter((day) => draft.days.includes(day));
   if (!openDays.length || !draft.open || !draft.close) return "";
@@ -133,7 +200,7 @@ export function viewV2Store(input: {
       </div>
       <div class="mj-v2-shopprog"><b>가게 정보 ${input.filled}/7</b><span>${esc(hint)}</span></div>
       <div class="mj-v2-shopbar" aria-hidden="true"><i style="width:${Math.round(input.filled / 7 * 100)}%"></i></div>
-      <button type="button" class="mj-v2-continue" data-act="openSetup">${input.filled >= 7 ? "가게 정보 보기" : "이어서 채우기"}</button>
+      ${input.filled >= 7 ? "" : `<button type="button" class="mj-v2-continue" data-act="openSetup">이어서 채우기</button>`}
     </section>
     ${groups}
     ${input.logout ? `<button type="button" class="mj-v2-logout" data-act="logout">로그아웃</button>` : ""}
@@ -151,6 +218,8 @@ export function viewV2Fill(input: {
   area: string;
   hours: V2HoursDraft;
   hoursSaved: string;
+  hoursFree?: boolean;
+  hoursText?: string;
   traits: { key: string; label: string; options: string[]; selected: string[] }[];
   item: string;
   itemPh: string;
@@ -177,13 +246,15 @@ export function viewV2Fill(input: {
       </button>`).join("")}</div>`;
   } else if (input.step === 2) {
     body = `<div><h1>이름과 동네를 알려 주세요</h1><p>글 제목과 첫 문장에 들어가요.</p></div>
-      <label class="mj-v2-field"><span>${esc(input.nameLabel)}</span><input class="mj-v2-input" data-field="name" value="${esc(input.name)}"></label>
+      <label class="mj-v2-field"><span>${esc(input.nameLabel)}</span><input class="mj-v2-input" data-field="name" value="${esc(input.name)}" placeholder="예) 온기카페"></label>
       <label class="mj-v2-field"><span>동네</span><input class="mj-v2-input" data-field="area" value="${esc(input.area)}" placeholder="예) 성수동"></label>
       ${edit ? `<button type="button" class="mj-v2-textlink" data-act="v2Edit" data-v="3">영업시간 고치기 · ${esc(input.hoursSaved || "아직 없어요")}</button>` : ""}`;
   } else if (input.step === 3) {
-    const sentence = v2HoursSentence(input.hours) || input.hoursSaved;
+    const sentence = input.hoursFree ? (input.hoursText || input.hoursSaved) : (v2HoursSentence(input.hours) || input.hoursSaved);
     const presetOn = (open: string, close: string) => !input.hours.custom && input.hours.open === open && input.hours.close === close;
+    const savedField = input.hoursFree ? `<label class="mj-v2-field"><span>지금 저장된 영업시간</span><input class="mj-v2-input" data-v2hoursfree value="${esc(input.hoursText || input.hoursSaved)}"></label><p class="mj-v2-helptext">이 문장은 칩으로 옮길 수 없어요. 아래를 고르면 새 영업시간으로 바뀌어요.</p>` : "";
     body = `<div><h1>언제 문을 여나요?</h1></div>
+      ${savedField}
       <div><b class="mj-v2-label">여는 날 <span>· 쉬는 날은 눌러서 끄세요</span></b>
         <div class="mj-v2-days">${V2_DAYS.map((day) => chip(day, input.hours.days.includes(day), "v2HourDay", `data-v="${day}"`)).join("")}</div>
       </div>
@@ -204,7 +275,7 @@ export function viewV2Fill(input: {
       <p class="mj-v2-helptext">여러 개 골라도 돼요. 고른 것만 글에 써요.</p>`;
   } else if (input.step === 5) {
     body = `<div><h1>대표 ${esc(input.item)}를 알려 주세요</h1></div>
-      <button type="button" class="mj-v2-continue" data-act="menuPhoto">${v2Icon("camera", 20)}${esc(input.sheet)} 사진 찍기</button>
+      <button type="button" class="mj-v2-menuphoto" data-act="menuPhoto"><span class="mj-v2-row-ico">${v2Icon("camera", 22)}</span><span><b>${esc(input.sheet)} 사진 찍기</b><span>AI가 메뉴 이름과 가격을 채워요</span></span>${chev}</button>
       ${input.menuBusy}
       <div class="mj-v2-menulist">${input.menu.map((item, index) => `<div class="mj-v2-menurow"><span>${esc(item.name)}</span><b>${esc(item.price)}</b><button type="button" data-act="delMenu" data-i="${index}" aria-label="${esc(item.name)} 지우기">${v2Icon("x", 18)}</button></div>`).join("") || `<p class="mj-v2-helptext">아직 없어요. 사진으로 채우거나 직접 추가하세요.</p>`}</div>
       <div class="mj-v2-menuadd">
@@ -227,9 +298,9 @@ export function viewV2Fill(input: {
     body = `<div><h1>어떤 말투로 쓸까요?</h1><p>예시 문장을 보고 골라 주세요.</p></div>
       <div class="mj-v2-picks">${tones.map(([id, label, desc, sample]) => `<button type="button" class="mj-v2-pick${input.tone === id ? " is-on" : ""}" data-act="tone" data-v="${id}" role="radio" aria-checked="${input.tone === id}"><span><b>${label}</b><span>${desc}</span><em>${sample}</em></span><i></i></button>`).join("")}</div>`;
   } else {
-    body = `<div class="mj-v2-done"><span>${v2Icon("check", 36, 2.6)}</span><h1>준비 끝!</h1><p>이제 글이 ${esc(input.shop || "우리 가게")}답게 나와요. 정보는 우리 가게에서 언제든 고칠 수 있어요.</p><div class="mj-v2-chips">${input.doneBits.map((bit) => `<span class="mj-v2-pill">${esc(bit)}</span>`).join("")}</div><button type="button" class="mj-v2-textlink" data-act="v2FillLater">우리 가게 보기</button></div>`;
+    body = `<div class="mj-v2-done"><span>${v2Icon("check", 36, 2.6)}</span><h1>준비 끝!</h1><p>이제 글이 ${esc(input.shop || "우리 가게")}답게 나와요. 정보는 우리 가게에서 언제든 고칠 수 있어요.</p><div class="mj-v2-donebits">${input.doneBits.map((bit) => `<span class="mj-v2-pill">${esc(bit)}</span>`).join("")}</div><button type="button" class="mj-v2-textlink" data-act="v2FillLater">우리 가게 보기</button></div>`;
   }
-  return flowShell({ title: "가게 정보", later: input.step < 8, back, step: input.step, edit, body, action, actionLabel, save: input.save });
+  return flowShell({ title: "가게 정보", later: !edit && input.step < 8, back, step: input.step, edit, body, action, actionLabel, save: input.save });
 }
 
 export function viewV2StorePanel(input: {
@@ -276,18 +347,18 @@ export function viewV2StorePanel(input: {
         <div class="mj-v2-channel"><span class="mj-v2-mark" style="background:#03C75A">N</span><div>
           <b>네이버 블로그</b><span>글을 복사해서 블로그에 붙여 넣어요</span>
           <label class="mj-v2-field"><span class="sr">블로그 주소</span><input class="mj-v2-input" data-sns="blog" value="${esc(input.blogUrl)}" placeholder="예) https://blog.naver.com/store" inputmode="url"></label>
-          <a href="/guide/accounts/blog">블로그 만드는 법 ›</a>
+          <a class="mj-v2-chlink" href="/guide/accounts/blog">블로그 만드는 법 ›</a>
         </div></div>
         <div class="mj-v2-channel"><span class="mj-v2-mark" style="background:#03C75A">P</span><div>
           <b>플레이스 소식</b><span>스마트플레이스에서 블로그를 한 번 연결해 두면, 블로그 글이 소식에 떠요</span>
           <button type="button" class="mj-v2-switchrow" data-act="v2Place" role="switch" aria-checked="${input.placeOn}"><span>연결해 두었어요</span><i class="${input.placeOn ? "is-on" : ""}"></i></button>
-          <a href="/guide/accounts/smartplace">연결 방법 보기 ›</a>
+          <a class="mj-v2-chlink" href="/guide/accounts/smartplace">연결 방법 보기 ›</a>
         </div></div>
       </section>
       <section class="mj-v2-home-card">
         <h2>바로 올리는 곳</h2>
         ${input.channels.map((item) => `<button type="button" class="mj-v2-row" data-act="openChannelCred" data-v="${esc(item.id)}"><span class="mj-v2-mark" style="background:${esc(item.color)}">${esc(item.mark)}</span><span><b>${esc(item.name)}</b><span>${esc(item.detail)}</span></span><em class="mj-v2-chstate">${esc(item.state)}</em></button>`).join("")}
-        <a class="mj-v2-textlink" href="/guide/accounts">계정이 없나요? 만드는 법 보기 ›</a>
+        <a class="mj-v2-chlink" href="/guide/accounts">계정이 없나요? 만드는 법 보기 ›</a>
       </section>`;
   } else {
     const options = [

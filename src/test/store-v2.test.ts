@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { v2FirstEmptyStep, v2HoursSentence, v2ShopSteps, viewV2Fill, viewV2Store, viewV2StorePanel } from "@/majungmul/store-v2";
+import { v2FirstEmptyStep, v2HoursSentence, v2ParseHours, v2ShopSteps, viewV2Fill, viewV2Store, viewV2StorePanel } from "@/majungmul/store-v2";
 
 describe("v2 store", () => {
   it("builds one hours sentence from open days and times", () => {
+    expect(v2ParseHours("화–일 10:00–21:00 · 월요일 휴무")?.days).toEqual(["화", "수", "목", "금", "토", "일"]);
+    expect(v2ParseHours("매일 10:00–21:00 · 브런치 토·일 10:00–14:00")).toBeNull();
     expect(v2HoursSentence({
       days: ["화", "수", "목", "금", "토", "일"],
       open: "10:00",
@@ -58,6 +60,9 @@ describe("v2 store", () => {
     expect(edit).toContain("저장");
     expect(edit).not.toContain("2/7");
     expect(edit).toContain("영업시간 고치기");
+    expect(edit).not.toContain("나중에");
+    expect(edit).toContain("예) 온기카페");
+    expect(edit).toContain("온기카페");
   });
 
   it("shows shop progress and the continue button", () => {
@@ -67,6 +72,12 @@ describe("v2 store", () => {
     });
     expect(html).toContain("가게 정보 5/7");
     expect(html).toContain("이어서 채우기");
+    const done = viewV2Store({
+      photo: "", name: "온기카페", line: "카페 · 성수동", filled: 7, logout: false, note: "",
+      rows: [],
+    });
+    expect(done).not.toContain("가게 정보 보기");
+    expect(done).not.toContain("이어서 채우기");
     expect(html).toContain("채워 주세요");
   });
 });

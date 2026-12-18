@@ -23,7 +23,10 @@ async function readQuota(request: Request) {
   }
   try {
     const quota = await readGuestQuota(createPostgresUsageStore(), key);
-    return json({ ok: true, quota }, setCookie ? { headers: { "set-cookie": setCookie } } : {});
+    const { clientAddress } = await import("@/server/free-quota");
+    const { createPostgresGuestShorts, readGuestShortsQuota } = await import("@/server/guest-shorts");
+    const shorts = await readGuestShortsQuota(createPostgresGuestShorts(), key, clientAddress(request));
+    return json({ ok: true, quota: { ...quota, shortsUsed: shorts.used, shortsLimit: shorts.limit, shortsRemaining: shorts.remaining, shortsDailyFull: shorts.dailyFull } }, setCookie ? { headers: { "set-cookie": setCookie } } : {});
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error("[free.quota]", message);

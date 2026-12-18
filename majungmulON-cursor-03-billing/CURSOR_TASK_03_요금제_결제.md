@@ -45,7 +45,7 @@ design/pricing/
 - 유료 요금제가 없는 회원:
   - `site_member_defaults`의 회원 무료 글 세트 5회는 기간 없음(`period:'none'`, `create_limit:5`)이다. 1년마다 다시 채워지지 않는다. 지금 값은 하루 1000회라, 사실상 무제한이다.
   - 가입할 때 한 번만 쇼츠 2편(200포인트)을 준다. 기존 `services` / `member_service_grants` 구조를 쓰고, 이름은 `trial`, `create_limit:0`, `point_amount:200`, `point_period:'year'`로 한다.
-- 비회원이 쇼츠를 누르면 로그인·가입으로 보낸다.
+- 비회원도 쇼츠 2편(서버에서 쿠키·IP로 셈, 하루 전체 상한), 가입하면 2편 새로.
 
 **기존 데이터**
 - 관리자가 직접 준 서비스 권한(`member_service_grants`의 기존 행)은 건드리지 않는다.

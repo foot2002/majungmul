@@ -36,8 +36,12 @@ export const chargeFinishedShorts = createServerFn({ method: "POST" }).handler(a
   const { getUserFromRequest } = await import("@/server/auth");
   const { getDb } = await import("@/server/db");
   const { readPointBalance, spendPoints, SHORTS_POINT_COST } = await import("@/server/points");
-  const user = await getUserFromRequest(getRequest());
-  if (!user) return { ok: false as const, error: "로그인해 주세요." };
+  const request = getRequest();
+  const user = await getUserFromRequest(request);
+  if (!user) {
+    const { chargeGuestShortsRequest } = await import("@/server/guest-shorts");
+    return chargeGuestShortsRequest(request);
+  }
   const db = getDb();
   const balance = await readPointBalance(db, user.id);
   if (Math.floor(balance.balance / SHORTS_POINT_COST) < 1) {
