@@ -1714,20 +1714,19 @@ function v2PublishChannels(f){
     const limit=limits[c.id];
     const mode=official?savedOfficialMode(f,OFFICIAL_PLATFORM[c.id]):'';
     let summary='공식 계정을 연결하고 게시할 수 있어요';
-    let warn=false;
     if(c.id==='blog') return {id:c.id,name:c.name,on:false,enabled:false,summary:'복사해서 직접 올려요',warn:false,connectLabel:'',guideHref:'',manual:true};
     const hasShorts=c.id==='shorts'&&shortsReady(f);
     if(c.id==='shorts'){if(hasShorts) summary=youtubeAnswered(f)?'완성된 쇼츠 · 답함':'완성된 쇼츠 · 답할 것 2개';}
     else if(mode==='text') summary=`사진 없이 글만${limit?` · ${len}/${limit}자`:''}`;
     else if(mode==='generated') summary=`완성된 쇼츠${limit?` · ${len}/${limit}자`:''}`;
     else if(mode==='file') summary=`다른 MP4${limit?` · ${len}/${limit}자`:''}`;
-    else {summary=`${mediaLabel}${limit?` · ${len}/${limit}자`:''}`;warn=!!(limit&&len>limit);}
+    else summary=`${mediaLabel}${limit?` · ${len}/${limit}자`:''}`;
     const gate=channelGate(c.id);
     const row=v2ListChannel({id:c.id,selected:!!(f.selected&&f.selected.includes(c.id)),gate,needsMedia:c.id==='insta'&&(gate==='ready'||gate==='example'||gate==='local')&&instaNeedsMedia(f),blocked:c.id==='shorts'&&!hasShorts?'올릴 쇼츠가 없어요 · MP4 파일 고르기':'',summary});
     if(row.drop&&f.selected) f.selected=f.selected.filter(id=>id!==c.id);
     const guide=row.connectLabel&&official?GUIDE_FOR[c.id]||'':'';
     const answerWarn=row.summary.indexOf('답할')>=0;
-    return {id:c.id,name:c.name,on:row.on,enabled:row.enabled,summary:row.summary,warn:answerWarn||row.summary==='사진이나 영상이 필요해요'||(c.id!=='shorts'&&warn),connectLabel:row.connectLabel,guideHref:guide,manual:false};
+    return {id:c.id,name:c.name,on:row.on,enabled:row.enabled,summary:row.summary,warn:answerWarn,connectLabel:row.connectLabel,guideHref:guide,manual:false};
   });
 }
 function viewV2Done(f,preview){
