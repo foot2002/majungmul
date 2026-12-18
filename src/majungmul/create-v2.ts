@@ -148,7 +148,7 @@ function topBar(title: string, menuOpen: boolean, backAct: string, backValue = "
     <button type="button" class="mj-v2-icon" data-act="v2Menu" aria-label="더보기: 처음부터 다시하기, 나가기" aria-expanded="${menuOpen}">···</button>
     <div class="mj-v2-menu"${menuOpen ? "" : " hidden"}>
       <button type="button" data-act="resetCreate">처음부터 다시하기</button>
-      <button type="button" data-act="goLanding">나가기</button>
+      <button type="button" data-act="v2Leave">나가기</button>
     </div>
   </header>`;
 }

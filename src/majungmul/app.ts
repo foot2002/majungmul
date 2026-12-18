@@ -19,6 +19,7 @@ import { publicFooterMarkup } from '@/site/footer';
 import { eulReul, eunNeun } from './korean';
 import { exampleDrafts, examplePhotoPreparation, exampleRewrite } from './example-flow';
 import { approveChannelList, createV2Done, createV2Idea, createV2Making, createV2Photo, createV2Publish, createV2Review, createV2Shorts, devV2PreviewPlace, devV2State, formatMemberQuota, syncUiVersion, v2ListChannel, v2ResumeSummary } from './create-v2';
+import { v2AppNav, viewV2Home, v2WhenLabel } from './app-v2';
 
 import { setMediaAccount, uploadMemberFile } from '@/lib/member-media-client';
 import { mountMemberMediaLibrary, refreshMemberMediaLibrary } from './member-media-library';
@@ -921,6 +922,16 @@ const matThumb=(m,cls='')=>m&&m.thumb?`<img src="${m.thumb}" alt="${esc(m.summar
 const NAV=[{id:'home',label:'오늘',icon:'home'},{id:'create',label:'새 글',icon:'plus'},{id:'status',label:'현황',icon:'chart'},{id:'store',label:'우리 가게',icon:'store'},{id:'library',label:'자료함',icon:'box'}];
 const BNAV=['home','status','create','store','library']; // 모바일: 가운데 + 버튼
 function renderNav(){
+  if(useCreateV2()&&!['landing','login','signup'].includes(UI.view)){
+    const waiting=S.posts.filter(p=>Object.values(p.status||{}).some(v=>v.state==='wait'||v.state==='manual')).length||(S.inbox||[]).some(item=>item.type==='face');
+    const quota=freeMode&&FREE_QUOTA?`글 세트 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회`:QUOTA?formatMemberQuota(QUOTA):'';
+    const nav=v2AppNav({view:UI.view,statusDot:!!waiting,shop:(S.profile&&S.profile.name)||(AUTH.user&&AUTH.user.name)||'',email:AUTH.user?AUTH.user.email:'',plan:quota,loggedIn:!!AUTH.user&&!guestMode,accountOpen:!!UI.v2Account});
+    $('#sideNav').innerHTML=nav.side;
+    $('#bottomNav').innerHTML=nav.bottom;
+    const guestAuth=document.querySelector('.app-guest-auth');
+    if(guestAuth) guestAuth.innerHTML=guestMode?'<a href="/?view=login">로그인</a><a href="/?view=signup">회원가입</a>':'';
+    return;
+  }
   const pend=Object.values(M).filter(m=>m.status==='pending').length, inbox=S.inbox.length;
   const waiting=S.posts.filter(p=>Object.values(p.status).some(v=>v.state==='wait'||v.state==='manual')).length;
   const badge=id=>id==='home'&&inbox?inbox:id==='library'&&pend?pend:id==='status'&&waiting?waiting:0;
@@ -1047,7 +1058,30 @@ function inboxCard(it){
   return '';
 }
 function guideTipDismissed(){try{return localStorage.getItem('mj-guide-tip')==='1';}catch(_){return false;}}
+function viewV2Today(){
+  const topics=curTopics().list.slice(0,3).map(item=>({tag:item.tag||item.kind||'주제',title:item.title,why:item.why||''}));
+  const flow=v2DraftInProgress()?UI.flow:null;
+  const photo=flow&&flow.photoMat&&M[flow.photoMat]&&M[flow.photoMat].thumb||'';
+  const req=reqStatus();
+  const faces=(S.inbox||[]).filter(item=>item.type==='face');
+  const guideDone=guideTipDismissed();
+  const todos=[
+    {title:'가게 정보 채우기',detail:req.missing.length?`2분이면 돼요 · ${req.total}개 중 ${req.done}개 채움`:'채웠어요',done:!req.missing.length,act:'openSetup'},
+    {title:faces.length?`얼굴 나온 사진 ${faces.length}장 확인`:'얼굴 나온 사진 확인',detail:faces.length?'동의받은 사진만 글에 써요':'확인할 사진이 없어요',done:!faces.length,act:faces[0]&&faces[0].mat?'editMat':'nav',value:faces[0]&&faces[0].mat?faces[0].mat:'library'},
+    {title:'3분 사용법 보기',detail:guideDone?'다 봤어요':'사용법에서 채널 만드는 법도 볼 수 있어요',done:guideDone,act:'v2OpenGuide'},
+  ];
+  const mats=Object.values(M).filter(m=>m&&m.thumb&&!m.archived);
+  const quota=freeMode&&FREE_QUOTA?`무료 사용 · 글 세트 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회`:QUOTA?formatMemberQuota(QUOTA):'';
+  const greeting=!exampleMode&&!S.setupDone&&!S.posts.length&&!flow;
+  return viewV2Home({
+    greeting,shop:S.profile.name||'',quota,quotaHref:AUTH.user&&!guestMode?'/billing':'/pricing',
+    draft:flow?{title:String(flow.topic||'').trim(),step:v2StepName(flow)+(v2StepName(flow).indexOf('4/4')===0?' · 블로그 직접 올리기 남음':''),photo,when:v2WhenLabel(flow.startedAt||0)}:null,
+    todos,topics,question:activeQuestion(),answer:UI.qDraft||'',showMic:!!cap.dict,
+    weekCount:weekPosts().length,weekGoal:3,photoCount:mats.length,storyCount:(S.stories||[]).length,thumbs:mats.slice(0,3).map(m=>m.thumb),
+  });
+}
 function viewHome(){
+  if(useCreateV2()) return viewV2Today();
   const t=curTopics(),wk=weekPosts().length,goal=3;
   const mats=Object.values(M),photos=mats.filter(m=>m.thumb&&!m.archived&&m.rep).length,ug=unusedGood().length,pend=mats.filter(m=>m.status==='pending').length;
   const lastPost=S.posts[S.posts.length-1];
@@ -2672,7 +2706,10 @@ function render(){
   if(v!=='create'||UI.flow?.stage!=='review')clearMediaStudio();
   const isMarketing=v==='landing'||v==='login'||v==='signup';
   document.body.classList.toggle('landing',isMarketing);
-  document.body.classList.toggle('mj-v2-screen',v==='create'&&useCreateV2()&&!!UI.flow&&(UI.flow.stage==='gen'||UI.flow.stage==='done'||UI.flow.stage==='input'||(UI.flow.stage==='review'&&[2,3,4].includes(flowCreateStep(UI.flow)))));
+  const v2Create=v==='create'&&useCreateV2()&&!!UI.flow&&(UI.flow.stage==='gen'||UI.flow.stage==='done'||UI.flow.stage==='input'||(UI.flow.stage==='review'&&[2,3,4].includes(flowCreateStep(UI.flow))));
+  document.body.classList.toggle('mj-v2-screen',v2Create);
+  document.body.classList.toggle('mj-v2-app',useCreateV2()&&!isMarketing&&!v2Create);
+  document.body.classList.toggle('mj-v2-guest',useCreateV2()&&guestMode);
   $('#main').innerHTML=v==='landing'?viewLanding():v==='login'?viewLogin():v==='signup'?viewSignup():v==='account'?viewAccount():v==='setup'?viewSetup():v==='home'?viewHome():v==='library'?viewLibrary():v==='create'?viewCreate():v==='status'?viewStatus():viewStore();
   if(v==='landing') initLanding(); else stopLanding();
   if(v==='login'||v==='signup'||v==='account') setTimeout(()=>{const el=$('#authEmail')||$('#acctEmail');el&&el.focus();},0);
@@ -2816,7 +2853,8 @@ document.addEventListener('click',async e=>{
   if(['saveMediaCard','makeMediaVideo','makePhotoVideo','cancelMediaVideo'].includes(a)&&UI.flow?.stage==='review')mediaStudioHtml(promotionBrief(UI.flow,M,S.profile));
   if(await handleMediaAction(a,v,render,toast))return;
   if(a!=='libMore') UI.libMore=null;
-  if(a==='nav'||a==='ldStart'||a==='ldDemo'||a==='goFree'||a==='logout'||a==='doLogin'||a==='doSignup'||a==='goLanding'||a==='openSetup') UI.userNav=true;
+  if(a!=='v2Account') UI.v2Account=false;
+  if(a==='nav'||a==='ldStart'||a==='ldDemo'||a==='goFree'||a==='logout'||a==='doLogin'||a==='doSignup'||a==='goLanding'||a==='v2Leave'||a==='openSetup') UI.userNav=true;
   switch(a){
     case 'retryPhotoStore': await storePhotoFile(v); render(); break;
     case 'refreshAi': await refreshAi(); break;
@@ -2830,7 +2868,7 @@ document.addEventListener('click',async e=>{
     }
     case 'hideGuideTip': try{localStorage.setItem('mj-guide-tip','1');}catch(_){} render(); break;
     case 'nav': {
-      if(guestMode&&!['create','library','status','login','signup'].includes(v)){UI.flow=createFlow();UI.view='create';UI.modal=null;render();break;}
+      if(guestMode&&!useCreateV2()&&!['create','library','status','login','signup'].includes(v)){UI.flow=createFlow();UI.view='create';UI.modal=null;render();break;}
       if(v==='create'){
         if(blockNewPost()) break;
         if(useCreateV2()&&v2DraftInProgress()){UI.modal='v2Resume';render();break;}
@@ -2998,6 +3036,15 @@ document.addEventListener('click',async e=>{
       break;
     }
     case 'moreQ': UI.prepOpen=true; UI.moreQ=true; render(); break;
+    case 'v2Leave': UI.v2Menu=false; UI.modal=null; UI.view='home'; render(); window.scrollTo(0,0); break;
+    case 'v2Account': UI.v2Account=!UI.v2Account; render(); break;
+    case 'v2OpenGuide': try{localStorage.setItem('mj-guide-tip','1');}catch(_){} location.assign('/guide'); break;
+    case 'homeIdea': {
+      if(blockNewPost()) break;
+      if(useCreateV2()&&v2DraftInProgress()){UI.modal='v2Resume';render();break;}
+      if(!UI.flow||UI.flow.stage==='done') UI.flow=createFlow();
+      UI.v2Prep='idea'; UI.view='create'; UI.modal=null; render(); window.scrollTo(0,0); break;
+    }
     case 'goLanding': if(guestMode){window.location.assign('/?mode=landing');break;} UI.landingByUser=true; UI.view='landing'; UI.modal=null; render(); window.scrollTo(0,0); break;
     case 'ldScroll': { const el=document.getElementById('ld-'+v); if(el) el.scrollIntoView({behavior:'smooth'}); break; }
     case 'ldStart': {
@@ -3018,7 +3065,7 @@ document.addEventListener('click',async e=>{
     }
     case 'ldDemo': window.location.assign('/?mode=example'); break;
     case 'goFree': window.location.assign('/?mode=guest'); break;
-    case 'openSetup': { if(freeMode) break; if(AUTH.user&&!exampleMode){openMemberCreate(); render(); window.scrollTo(0,0); break;} const r=reqStatus(); const p=S.profile; UI.setupStep=!p.name||!p.area||!p.hours?2:r.missing.some(x=>x.label==='차별점')&&r.missing.length===1?4:3; UI.view='setup'; render(); window.scrollTo(0,0); break; }
+    case 'openSetup': { if(freeMode) break; if(useCreateV2()){UI.view='store'; UI.modal=null; render(); window.scrollTo(0,0); break;} if(AUTH.user&&!exampleMode){openMemberCreate(); render(); window.scrollTo(0,0); break;} const r=reqStatus(); const p=S.profile; UI.setupStep=!p.name||!p.area||!p.hours?2:r.missing.some(x=>x.label==='차별점')&&r.missing.length===1?4:3; UI.view='setup'; render(); window.scrollTo(0,0); break; }
     case 'setInd': clearMenuImport(); UI.indPicked=true; S.profile.industry=v; S.profile.industryPicked=!!IND[v]; S.profile.banned=Array.from(new Set(IND[v].banned.concat((S.profile.banned||[]).filter(b=>!Object.values(IND).some(t=>t.banned.includes(b)))))); S.topics=null; S.example=false; persist(); render(); break;
     case 'setupStep': UI.setupStep=Number(v); render(); window.scrollTo(0,0); break;
     case 'setupDone': S.setupDone=true; S.example=false; persist(true); UI.view='home'; render(); window.scrollTo(0,0); toast(USE_RDS&&AUTH.user?'준비 끝! 가게 정보를 내 계정에 저장했어요':'준비 끝! 오늘 찍은 사진이나 추천 주제로 첫 글을 만들어 보세요'); break;
@@ -3606,7 +3653,8 @@ if(freeMode){
   else if(!UI.flow.photoMat) applyCover(UI.flow);
   openPublishList();
   openHandDone();
-  if(!UI.flow||UI.view!=='create') UI.view='create';
+  if(useCreateV2()){ if(!v2DraftInProgress()) UI.view='home'; }
+  else if(!UI.flow||UI.view!=='create') UI.view='create';
   UI.sampleOff=true;UI.sampleKnown=false;
   resumeOfficialCallback();render();housekeeping();render();
   refreshAi().then(()=>loadFreeQuota().then(()=>render()));
