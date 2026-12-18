@@ -168,7 +168,7 @@ function bar(label: string, act: string, value: string, note: string, quiet = fa
   return `<div class="mj-v2-bar"><div class="mj-v2-bar-meta">${status}${line}</div><button type="button" class="mj-v2-go${tone}" data-act="${esc(act)}"${data}>${esc(label)}</button></div>`;
 }
 
-const DEV_V2_STATES = ["shortsMaking", "shortsDone", "shortsFailed", "promoImage", "publishDone"] as const;
+const DEV_V2_STATES = ["shortsMaking", "shortsDone", "shortsFailed", "promoImage", "publishDone", "publishList"] as const;
 
 /** Failure and finished screens that example mode cannot reach. Dev and local only. */
 export function devV2State(search = "", host = "") {
@@ -245,6 +245,22 @@ const APPROVE_OFFICIAL: Record<string, string> = {
 };
 
 /** Channel list both publish buttons hand to doApprove. Blog stays in the list. */
+/** How one publish-list row should look. `drop` removes it from the counted selection. */
+export function v2ListChannel(input: {
+  id: string;
+  selected: boolean;
+  gate: "ready" | "example" | "local" | "loading" | "preparing" | "connect" | "error";
+  needsMedia: boolean;
+  summary: string;
+}): { on: boolean; enabled: boolean; summary: string; connectLabel: string; drop: boolean } {
+  if (input.gate === "loading") return { on: false, enabled: false, summary: "연결 상태를 확인하고 있어요", connectLabel: "", drop: false };
+  if (input.gate === "error") return { on: false, enabled: false, summary: "연결 상태를 확인하지 못했어요", connectLabel: "", drop: false };
+  if (input.gate === "preparing") return { on: false, enabled: false, summary: "연결 준비 중이에요", connectLabel: "", drop: true };
+  if (input.gate === "connect") return { on: false, enabled: false, summary: "연결이 필요해요", connectLabel: "연결하기", drop: true };
+  if (input.needsMedia) return { on: false, enabled: false, summary: "사진이나 영상이 필요해요", connectLabel: "", drop: true };
+  return { on: input.selected, enabled: true, summary: input.summary, connectLabel: "", drop: false };
+}
+
 export function approveChannelList(selected: string[] = []) {
   const channels = APPROVE_ORDER.filter((id) => selected.includes(id));
   return {
@@ -571,10 +587,10 @@ export function createV2Idea(input: {
       <h2>이렇게 소개해 볼까요?</h2>
       <div class="mj-v2-card mj-v2-proposal">
         <div class="mj-v2-card-head"><span>AI 제안</span></div>
-        <label class="mj-v2-label" for="fTopic">한 줄<input id="fTopic" class="mj-v2-input" value="${esc(input.topic)}" placeholder="소개할 문장을 적어 주세요"></label>
+        <input id="fTopic" class="mj-v2-input" aria-label="AI 제안" value="${esc(input.topic)}" placeholder="소개할 문장을 적어 주세요">
       </div>
-      <div class="mj-v2-card-head"><span>다른 주제</span><button type="button" class="mj-v2-link" data-act="suggestTopic">사진으로 다시 추천</button></div>
-      <div class="mj-v2-row">${topics(input.others) || `<p class="mj-v2-hint">다른 제안이 아직 없어요.</p>`}</div>
+      <div class="mj-v2-card" aria-label="다른 주제"><div class="mj-v2-card-head"><span>다른 주제</span><button type="button" class="mj-v2-link" data-act="suggestTopic">사진으로 다시 추천</button></div>
+      <div class="mj-v2-row">${topics(input.others) || `<p class="mj-v2-hint">다른 제안이 아직 없어요.</p>`}</div></div>
       <div class="mj-v2-card"><div class="mj-v2-card-head"><span>자주 쓰는 주제</span></div><div class="mj-v2-row">${topics(input.frequent) || `<p class="mj-v2-hint">자주 쓰는 주제가 아직 없어요.</p>`}</div></div>
       <label class="mj-v2-label" for="fNote">한 줄 덧붙이기<span class="mj-v2-hint">안 써도 돼요. 가격·행사처럼 아직 모르는 것만</span><input id="fNote" class="mj-v2-input" value="${esc(input.note)}" placeholder="예: 이번 주만 포장하면 500원 할인"></label>
       <button type="button" class="mj-v2-more" data-act="v2Detail"><span><b>자세히 쓰기</b><span>AI 질문 ${input.questions.length}개 · 누구에게 · 왜 지금 · 참고 자료</span></span><span>›</span></button>

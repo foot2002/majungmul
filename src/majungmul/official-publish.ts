@@ -154,6 +154,25 @@ export function savedOfficialMode(
   return flow?.officialMediaCache?.platforms?.[platform]?.mode || "";
 }
 
+const OFFICIAL_NAMES: OfficialPlatform[] = ["instagram", "threads", "facebook", "youtube"];
+let linkCache: { account: string; at: number; links: Record<string, { configured: boolean; connected: boolean; error?: boolean }> } | null = null;
+
+/** Live official-connection snapshot. Example mode does not call this. */
+export async function officialLinkMap(member: boolean, account: string) {
+  if (linkCache && linkCache.account === account && Date.now() - linkCache.at < 15000) return linkCache.links;
+  const links: Record<string, { configured: boolean; connected: boolean; error?: boolean }> = {};
+  await Promise.all(OFFICIAL_NAMES.map(async (platform) => {
+    try {
+      const info = await new OfficialClient(member, platform).status();
+      links[platform] = { configured: !!info.configured, connected: !!info.connected };
+    } catch {
+      links[platform] = { configured: false, connected: false, error: true };
+    }
+  }));
+  linkCache = { account, at: Date.now(), links };
+  return links;
+}
+
 export async function publishOfficialSelected(platforms: OfficialPlatform[]): Promise<void> {
   if (batch) throw new Error("선택한 SNS 게시를 확인하고 있어요.");
   const token = Symbol("official publish");
