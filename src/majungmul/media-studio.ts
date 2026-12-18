@@ -210,12 +210,20 @@ export async function handleMediaAction(
   render: () => void,
   toast: (message: string) => void,
 ): Promise<boolean> {
-  if (
-    (action === "shortsGenerate" || action === "makeMediaVideo" || action === "makePhotoVideo") &&
-    new URLSearchParams(location.search).get("mode") === "guest"
-  ) {
-    toast("쇼츠는 가입한 뒤에 만들 수 있어요.");
-    sessionStorage.setItem("mj_next", "/pricing");
+  if (action === "guestShortsSignup") {
+    sessionStorage.setItem("mj_next", "shorts3");
+    try {
+      const mode = new URLSearchParams(location.search).get("mode");
+      if (mode === "guest") {
+        const key = Object.keys(localStorage).find((item) => item.startsWith("gk2-free:") && item.endsWith(":state"));
+        if (key) {
+          sessionStorage.setItem("mj_guest_resume_state", localStorage.getItem(key) || "");
+          sessionStorage.setItem("mj_guest_resume_mats", localStorage.getItem(key.replace(/:state$/, ":mats")) || "");
+        }
+      }
+    } catch {
+      /* The draft stays in the guest browser store when this copy fails. */
+    }
     location.assign("/?view=signup");
     return true;
   }

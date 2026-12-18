@@ -12,6 +12,7 @@ import {
 import { readPointBalance, refundPoints, spendPoints, SHORTS_POINT_COST } from "./points";
 import { getDb, hasDatabaseUrl } from "./db";
 import { memberCreateBlock } from "./service-access";
+import { assertGuestShortsAvailable, createPostgresGuestShorts } from "./guest-shorts";
 
 const SHORTS_CALLS = new Set(["shortsScript", "shortsImage", "shortsSpeech", "shortsVideo", "shortsVideoStatus"]);
 const SHORTS_STARTS = new Set(["shortsScript", "shortsImage", "shortsSpeech", "shortsVideo"]);
@@ -44,6 +45,7 @@ type Deps = {
   refundPoints?: (userId: string) => Promise<unknown>;
   shortsRemaining?: (userId: string) => Promise<number>;
   canCreate?: (userId: string) => Promise<string | null>;
+  guestShorts?: (key: string, ip: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   env?: Record<string, string | undefined>;
 };
 
@@ -108,7 +110,7 @@ export async function guardAiCall<T extends OkResult>(
   deps: Deps = {},
 ): Promise<T | ReturnType<typeof deny>> {
   const caller = await resolveCaller(request, deps.now?.());
-  if (SHORTS_CALLS.has(options.task) && (!caller || caller.kind !== "member")) rejectSignedOut();
+  if (SHORTS_CALLS.has(options.task) && !caller) rejectSignedOut();
   if (caller?.kind === "member" && SHORTS_STARTS.has(options.task)) {
     const left = await shortsLeft(caller.userId, deps);
     if (left < 1) return deny(options.shape, "남은 쇼츠가 없어요.");
@@ -116,6 +118,13 @@ export async function guardAiCall<T extends OkResult>(
   if (caller?.kind === "member" && CREATE_TASKS.has(options.task)) {
     const blocked = await createBlock(caller.userId, deps);
     if (blocked) return deny(options.shape, blocked);
+  }
+  if (caller?.kind === "guest" && SHORTS_STARTS.has(options.task)) {
+    const ip = clientAddress(request);
+    const gate = deps.guestShorts
+      ? await deps.guestShorts(caller.key, ip)
+      : await assertGuestShortsAvailable(createPostgresGuestShorts(), caller.key, ip, deps.now?.() ?? Date.now(), deps.env);
+    if (!gate.ok) return deny(options.shape, gate.error);
   }
   if (!caller) return deny(options.shape, LOGIN_REQUIRED, "unavailable");
   if (options.charge === false) return run();

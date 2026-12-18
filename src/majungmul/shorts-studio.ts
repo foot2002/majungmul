@@ -44,6 +44,7 @@ const EXAMPLE_SHORTS_SAMPLE = "/media/demo/shorts-narration.mp4";
 const EXAMPLE_SHORTS_NOTICE =
   "예시 화면에서는 쇼츠를 만들지 않아요. 회원가입하면 쇼츠 2편을 무료로 만들어 볼 수 있어요.";
 type ShortsPoints = { balance: number; cost: number; after: number };
+let guestShortsNote = "";
 let shortsPoints: ShortsPoints | null = null;
 let shortsPointsError = "";
 let shortsPointsLoading = false;
@@ -53,9 +54,14 @@ function exampleShop() {
   return new URLSearchParams(location.search).get("mode") === "example";
 }
 
+function guestShop() {
+  if (typeof location === "undefined") return false;
+  return new URLSearchParams(location.search).get("mode") === "guest";
+}
+
 function pointsApply() {
   if (typeof location === "undefined") return false;
-  return Boolean(mediaAccount()) && !exampleShop();
+  return (Boolean(mediaAccount()) || guestShop()) && !exampleShop();
 }
 
 function shortsLeft(balance: number, cost: number) {
@@ -67,10 +73,27 @@ async function refreshShortsPoints(render: () => void) {
   shortsPointsLoading = true;
   shortsPointsError = "";
   try {
-    const res = await fetch("/api/points", { credentials: "include" });
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; points?: ShortsPoints };
-    if (!res.ok || !data.ok || !data.points) throw new Error(data.error || "포인트를 불러오지 못했어요.");
-    shortsPoints = data.points;
+    const res = await fetch(guestShop() ? "/api/free/quota" : "/api/points", { credentials: "include" });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+      points?: ShortsPoints;
+      quota?: { shortsRemaining?: number; shortsUsed?: number; shortsLimit?: number; shortsDailyFull?: boolean };
+    };
+    if (guestShop()) {
+      if (!res.ok || !data.ok || !data.quota) throw new Error(data.error || "무료 쇼츠 횟수를 불러오지 못했어요.");
+      const left = Math.max(0, Number(data.quota.shortsRemaining || 0));
+      shortsPoints = { balance: left * SHORTS_POINT_COST, cost: SHORTS_POINT_COST, after: Math.max(0, left - 1) * SHORTS_POINT_COST };
+      guestShortsNote = data.quota.shortsDailyFull
+        ? "오늘 무료 쇼츠가 모두 나갔어요 · 가입하면 바로 2편을 받아요"
+        : left < 1
+          ? "가입하면 쇼츠 2편을 더 받아요"
+          : `무료 쇼츠 ${data.quota.shortsLimit || 2}편 중 ${left}편 남았어요`;
+    } else {
+      if (!res.ok || !data.ok || !data.points) throw new Error(data.error || "포인트를 불러오지 못했어요.");
+      shortsPoints = data.points;
+      guestShortsNote = "";
+    }
   } catch (reason) {
     shortsPointsError = reason instanceof Error ? reason.message : "포인트를 불러오지 못했어요.";
   } finally {
@@ -288,6 +311,7 @@ export function shortsStudioSnapshot() {
     images: (useAiImages ? "ai" : "photos") as "ai" | "photos",
     provider: (provider === "anthropic" ? "anthropic" : "openai") as "openai" | "anthropic",
     shortsLeft: shortsPoints ? shortsLeft(shortsPoints.balance, pointCost) : null,
+    guestNote: guestShortsNote,
   };
 }
 
@@ -348,7 +372,8 @@ export function shortsStudioHtml(next: MediaBrief) {
       <div class="mk-head"><span class="num">4</span><h2>15초 쇼츠 만들기</h2><small>선택</small></div>
       <div class="mk-body">
         ${demo ? `<div class="guide"><b>예시 가게는 준비된 샘플만 보여요.</b></div>` : `<div class="guide"><b>쇼츠 생성 → 남은 쇼츠에서 1편 사용</b> 만들지 않으려면 아래 ‘쇼츠 건너뛰기’를 누르세요.</div>`}
-        ${pointsApply() ? `<div class="points points-equation" aria-label="남은 쇼츠">
+        ${guestShop() && guestShortsNote ? `<p class="small" role="status">${esc(guestShortsNote)}</p>${shortsPoints && shortsPoints.balance < pointCost ? `<button class="btn sm" data-act="guestShortsSignup">가입하기</button>` : ""}` : ""}
+        ${pointsApply() && !guestShop() ? `<div class="points points-equation" aria-label="남은 쇼츠">
           <div><span>남은 쇼츠</span><b>${shortsPoints ? `${shortsLeft(shortsPoints.balance, pointCost)}편` : "확인 중"}</b></div>
           <span class="points-op">−</span>
           <div><span>쇼츠 생성</span><b>1편</b></div>

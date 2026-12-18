@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { freeQuotaView, type FreeQuota } from "./free-quota";
 import { SHORTS_POINT_COST } from "./points";
+import { isGuestShortsTask } from "./guest-shorts";
 import type { Caller } from "./ai-access";
 import { getDb } from "./db";
 
@@ -85,10 +86,10 @@ export function createMemoryUsageStore(options?: { limit?: number; blocked?: Set
       return Boolean(ip && options?.blocked?.has(ip));
     },
     async countOwner(owner, since) {
-      return rows.filter((row) => row.owner === owner && active(row, since)).length;
+      return rows.filter((row) => row.owner === owner && active(row, since) && !(owner.startsWith("guest:") && isGuestShortsTask(row.task))).length;
     },
     async countGuestIp(ip, since) {
-      return rows.filter((row) => row.ip === ip && row.owner.startsWith("guest:") && active(row, since)).length;
+      return rows.filter((row) => row.ip === ip && row.owner.startsWith("guest:") && active(row, since) && !isGuestShortsTask(row.task)).length;
     },
     async hasRecent(owner, task, since, minUnits) {
       return rows.some(
@@ -168,10 +169,16 @@ export function createPostgresUsageStore(db: Sql = getDb() as unknown as Sql): U
     },
     async countOwner(owner, since) {
       await ready();
-      const rows = await db`
-        select count(*)::int as n from ai_usage
-        where owner = ${owner} and status in ('reserved', 'done') and created_at >= ${new Date(since)}
-      `;
+      const rows = owner.startsWith("guest:")
+        ? await db`
+            select count(*)::int as n from ai_usage
+            where owner = ${owner} and status in ('reserved', 'done') and created_at >= ${new Date(since)}
+              and task not in ('shortsScript', 'shortsImage', 'shortsSpeech', 'shortsVideo', 'shortsVideoStatus', 'guestShortsDone')
+          `
+        : await db`
+            select count(*)::int as n from ai_usage
+            where owner = ${owner} and status in ('reserved', 'done') and created_at >= ${new Date(since)}
+          `;
       return countOf(rows);
     },
     async countGuestIp(ip, since) {
@@ -179,6 +186,7 @@ export function createPostgresUsageStore(db: Sql = getDb() as unknown as Sql): U
       const rows = await db`
         select count(*)::int as n from ai_usage
         where ip = ${ip} and owner like 'guest:%' and status in ('reserved', 'done') and created_at >= ${new Date(since)}
+          and task not in ('shortsScript', 'shortsImage', 'shortsSpeech', 'shortsVideo', 'shortsVideoStatus', 'guestShortsDone')
       `;
       return countOf(rows);
     },

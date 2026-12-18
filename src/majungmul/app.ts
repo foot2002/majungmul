@@ -20,7 +20,9 @@ import { eulReul, eunNeun } from './korean';
 import { exampleDrafts, examplePhotoPreparation, exampleRewrite } from './example-flow';
 import { approveChannelList, createV2Done, createV2Idea, createV2Making, createV2Photo, createV2Publish, createV2Review, createV2Shorts, devV2PreviewPlace, devV2State, formatMemberQuota, syncUiVersion, v2ListChannel, v2ResumeSummary } from './create-v2';
 import { v2AppNav, viewV2Home, v2WhenLabel } from './app-v2';
-import { V2_BAN_SUGGEST, v2FirstEmptyStep, v2HoursSentence, v2ShopSteps, viewV2Fill, viewV2Store, viewV2StorePanel } from './store-v2';
+import { V2_BAN_SUGGEST, v2DefaultHours, v2EmptyHours, v2FirstEmptyStep, v2HoursSentence, v2ParseHours, v2ShopSteps, viewV2Fill, viewV2Store, viewV2StorePanel } from './store-v2';
+import { viewV2LibAdd, viewV2Library } from './library-v2';
+import { viewV2Status } from './status-v2';
 
 import { setMediaAccount, uploadMemberFile } from '@/lib/member-media-client';
 import { mountMemberMediaLibrary, refreshMemberMediaLibrary } from './member-media-library';
@@ -283,6 +285,19 @@ function persistFlow(immediate){
   S.draftFlow=serializeFlow(UI.flow);
   return persist(immediate);
 }
+function restoreGuestShortsDraft(){
+  try{
+    const raw=sessionStorage.getItem('mj_guest_resume_state');
+    const mats=sessionStorage.getItem('mj_guest_resume_mats');
+    sessionStorage.removeItem('mj_next');
+    sessionStorage.removeItem('mj_guest_resume_state');
+    sessionStorage.removeItem('mj_guest_resume_mats');
+    if(raw){const saved=JSON.parse(raw); if(saved&&saved.profile){S=saved;}}
+    if(mats){const saved=JSON.parse(mats); if(saved&&typeof saved==='object') M=saved;}
+    applyDraftFlowFromState();
+    if(UI.flow){UI.flow.stage='review'; UI.flow.createStep=3; UI.view='create';}
+  }catch(_){}
+}
 function applyDraftFlowFromState(){
   if(!S.draftFlow) return;
   const f=restoreFlow(S.draftFlow);
@@ -474,7 +489,7 @@ function blockNewPost(){
   return true;
 }
 function quotaLine(){
-  if(freeMode&&FREE_QUOTA) return `<p class="xs muted">체험 글 세트 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회${FREE_QUOTA.remaining<=0?' · <a href="/pricing">요금제 보기</a>':''}</p>`;
+  if(freeMode&&FREE_QUOTA) return `<p class="xs muted">무료 사용 · 글 세트 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회 · 쇼츠 ${FREE_QUOTA.shortsUsed||0}/${FREE_QUOTA.shortsLimit||2}편${FREE_QUOTA.remaining<=0?' · <a href="/pricing">요금제 보기</a>':''}</p>`;
   if(!(USE_RDS&&AUTH.user)||!QUOTA) return '';
   return `<p class="xs muted">${esc(formatMemberQuota(QUOTA))}</p>`;
 }
@@ -982,6 +997,7 @@ function applyMemberShopName(name, previous){
 async function afterAuth(shopName){
   UI.authErr='';
   if(USE_RDS){ await loadCloudData(); await loadQuota(); await loadChannelCreds(); }
+  if(sessionStorage.getItem('mj_next')==='shorts3') restoreGuestShortsDraft();
   else beginFreshShop();
   if(!shopBelongsToUser()) beginFreshShop();
   if(shopName) applyMemberShopName(shopName,'');
@@ -1074,7 +1090,7 @@ function viewV2Today(){
     {title:'3분 사용법 보기',detail:guideDone?'다 봤어요':'사용법에서 채널 만드는 법도 볼 수 있어요',done:guideDone,act:'v2OpenGuide',icon:'book'},
   ];
   const mats=Object.values(M).filter(m=>m&&m.thumb&&!m.archived);
-  const quota=freeMode&&FREE_QUOTA?`무료 사용 · 글 세트 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회`:QUOTA?formatMemberQuota(QUOTA):'';
+  const quota=freeMode&&FREE_QUOTA?`무료 사용 · 글 세트 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회 · 쇼츠 ${FREE_QUOTA.shortsUsed||0}/${FREE_QUOTA.shortsLimit||2}편`:QUOTA?formatMemberQuota(QUOTA):'';
   const greeting=!exampleMode&&!S.setupDone&&!S.posts.length&&!flow;
   return viewV2Home({
     greeting,shop:S.profile.name||'',quota,quotaHref:AUTH.user&&!guestMode?'/billing':'/pricing',
@@ -1177,6 +1193,7 @@ function matBadge(m,n){
   return m.kind||'분류 전';
 }
 function viewLibrary(){
+  if(useCreateV2()) return viewV2LibraryScreen();
   const all=Object.values(M).filter(m=>m.src!=='video').sort((a,b)=>b.at-a.at);
   const f=UI.filter;
   const shown=all.filter(m=>!m.archived);
@@ -1335,7 +1352,12 @@ function v2ShopProgress(){
 }
 function ensureV2Hours(){
   if(UI.v2Hours) return UI.v2Hours;
-  UI.v2Hours={days:['화','수','목','금','토','일'],open:'10:00',close:'21:00',custom:false,breakOn:false,breakStart:'15:00',breakEnd:'17:00'};
+  const saved=String(S.profile.hours||'').trim();
+  if(!saved){UI.v2Hours=v2DefaultHours();UI.v2HoursFree=false;UI.v2HoursText='';return UI.v2Hours;}
+  const parsed=v2ParseHours(saved);
+  if(parsed){UI.v2Hours=parsed;UI.v2HoursFree=false;UI.v2HoursText='';}
+  else {UI.v2Hours=v2EmptyHours();UI.v2HoursFree=true;UI.v2HoursText=saved;}
+  UI.v2HoursTouched=false;
   return UI.v2Hours;
 }
 function v2OfficialState(id){
@@ -1362,7 +1384,7 @@ function viewV2StoreScreen(){
       industry:p.industryPicked||p.name||S.example?p.industry:'',
       industries:visibleIndustries().map(id=>({id,label:IND[id].label,desc:IND[id].desc,icon:icons[id]||'store'})),
       nameLabel:p.industry==='academy'?'학원 이름':p.industry==='hospital'?'병원 이름':'가게 이름',
-      name:p.name||'',area:p.area||'',hours:UI.v2Hours,hoursSaved:p.hours||'',
+      name:p.name||'',area:p.area||'',hours:UI.v2Hours,hoursSaved:p.hours||'',hoursFree:!!UI.v2HoursFree,hoursText:UI.v2HoursText||'',
       traits:(T.req||[]).map(r=>({key:r.k,label:r.label,options:r.options,selected:Array.isArray((p.fields||{})[r.k])?(p.fields||{})[r.k]:((p.fields||{})[r.k]?[(p.fields||{})[r.k]]:[])})),
       item:T.item,itemPh:T.itemPh,sheet:T.sheet,
       menu:(p.menu||[]).map(m=>({name:m.name,price:won(m.price)})),
@@ -1718,7 +1740,7 @@ function paintV2Save(text){
 }
 function v2QuotaNote(){
   if(exampleMode) return '예시 가게는 저장하지 않고, AI를 부르지 않아요.';
-  if(freeMode) return FREE_QUOTA?`무료 사용 글 만들기 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회`:'무료 사용';
+  if(freeMode) return FREE_QUOTA?`무료 사용 · 글 세트 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회 · 쇼츠 ${FREE_QUOTA.shortsUsed||0}/${FREE_QUOTA.shortsLimit||2}편`:'무료 사용';
   if(USE_RDS&&AUTH.user&&QUOTA) return formatMemberQuota(QUOTA);
   return '';
 }
@@ -1743,7 +1765,7 @@ function viewV2Shorts(f){
   else if(!exampleMode&&snap.error&&(UI.v2Shorts==='making'||UI.v2Shorts==='failed')) screen='failed';
   else if(!exampleMode&&snap.resultUrl&&(screen==='making'||screen==='done')) screen='done';
   const left=snap.shortsLeft;
-  const allowance=exampleMode?'쇼츠 1편을 써요 · 남은 2편 → 1편':left==null?'쇼츠 1편은 영상이 다 만들어진 뒤에 빠져요':`쇼츠 1편을 써요 · 남은 ${left}편 → ${Math.max(0,left-1)}편`;
+  const allowance=exampleMode?'쇼츠 1편을 써요 · 남은 2편 → 1편':freeMode?(snap.guestNote||(left==null?'무료 쇼츠 횟수를 확인하고 있어요':`무료 쇼츠 2편 중 ${left}편 남았어요`)):left==null?'쇼츠 1편은 영상이 다 만들어진 뒤에 빠져요':`쇼츠 1편을 써요 · 남은 ${left}편 → ${Math.max(0,left-1)}편`;
   if(exampleMode&&screen==='making') armExampleShortsSteps(!!UI.v2ShortsUser);
   return createV2Shorts({
     screen, mode:snap.mode==='video'?'video':'narration', topic:f.topic||'', caption:(photos[0]&&photos[0].summary)||'',
@@ -1751,7 +1773,7 @@ function viewV2Shorts(f){
     allowance, style:snap.style||'menu', voice:snap.voice||'marin', music:snap.music||'bright', images:snap.images||'ai', provider:snap.provider||'openai',
     failedStage:exampleMode&&screen==='failed'?'샘플로 연 실패 화면이에요. 예시 가게에서는 이 상태가 생기지 않아요.':(snap.stage||snap.error||'쇼츠를 만들지 못했어요'),
     videoUrl:exampleMode?'':(snap.resultUrl||''), promoMode:promo&&promo.mode==='ai'?'ai':'original',
-    originals:sourcePhotos.length?sourcePhotos:photos.map(m=>m.thumb).filter(Boolean), aiPhoto:(sampleCard&&sampleCard.src)||'',
+    originals:sourcePhotos.length?sourcePhotos:photos.map(m=>m.thumb).filter(Boolean), aiPhoto:(sampleCard&&sampleCard.src)||'', guestSignup:!!freeMode&&(FREE_QUOTA&&(FREE_QUOTA.shortsRemaining<=0||FREE_QUOTA.shortsDailyFull)),
     stage:exampleMode&&screen==='making'?(UI.v2ExampleStage||'대본을 쓰고 있어요'):exampleMode&&screen==='failed'?'장면':exampleMode?'':(snap.stage||''),
   });
 }
@@ -2564,11 +2586,58 @@ function pendingActions(){
   S.posts.slice().reverse().forEach(p=>p.channels.filter(c=>CHMAP[c]).forEach(c=>{const st=p.status[c];if(!st)return;
     if(st.state==='wait')out.push({p,c,text:`‘${p.topic}’ 블로그 글이 서버 발행을 기다리고 있어요`,acts:[['retry','지금 보내기','dark'],['copy','복사해서 직접 올리기','']]});
     else if(st.state==='manual'&&c==='daangn')out.push({p,c,text:`‘${p.topic}’ 당근 글을 붙여넣어 주세요`,acts:[['copy','글 복사','dark'],['markDone','붙여넣었어요','']]});
+    else if(st.state==='manual'&&c==='blog')out.push({p,c,text:`‘${p.topic}’ 블로그 글을 직접 올려 주세요`,acts:[['copy','복사하기','dark'],['markDone','네이버에 올렸어요','']]});
     else if(st.state==='manual'&&c==='place')out.push({p,c,text:`플레이스 소식에 뜨려면 블로그 새소식 연결을 한 번 해주세요`,acts:[['nav:store','방법 보기','dark'],['markDone','했어요','']]});
   }));
   return out;
 }
+function viewV2LibraryScreen(){
+  const all=Object.values(M).filter(m=>m.src!=='video').sort((a,b)=>b.at-a.at);
+  const shown=all.filter(m=>!m.archived);
+  const counts={}; shown.forEach(m=>{counts[m.kind]=(counts[m.kind]||0)+1;});
+  const f=UI.filter||'전체';
+  let list=all.filter(m=>f==='보관함'?m.archived:!m.archived&&(f==='전체'||m.kind===f||(f==='쓰지 않음'&&m.excluded)));
+  const q=(UI.libQ||'').trim().toLowerCase();
+  if(q) list=list.filter(m=>[m.summary,m.kind,m.text,(m.tags||[]).join(' '),(m.menu||[]).join(' ')].join(' ').toLowerCase().includes(q));
+  if(UI.libSort==='pin') list.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.at-a.at);
+  const filters=[['전체',shown.length],...KINDS.map(k=>[k,counts[k]||0]),['쓰지 않음',shown.filter(m=>m.excluded).length],['보관함',all.filter(m=>m.archived).length]].map(([id,n])=>({id,label:n?`${id} ${n}`:id,on:f===id}));
+  const made=UI.libTab==='made';
+  const madeHtml=!guestMode&&!exampleMode&&AUTH.user?'<section id="member-media-library" class="mj-v2-home-card"></section>':'<p class="mj-v2-helptext">만든 영상과 사진은 로그인한 가게에 모여요.</p>';
+  return viewV2Library({
+    tab:made?'made':'mine', query:UI.libQ||'', sortLabel:UI.libSort==='pin'?'자주 쓰는 순':'최근 순',
+    filters, empty:q?'찾는 자료가 없어요.':'아직 자료가 없어요.',
+    cards:list.map(m=>({id:m.id,title:matTitle(m),kind:m.kind||'',thumb:m.thumb||'',text:(m.summary||m.text||'').slice(0,40),face:!!(m.faces&&!m.faceApproved),pinned:!!m.pinned,used:m.used?`글에 ${m.used}번 씀`:'아직 안 씀',excluded:!!m.excluded})),
+    madeHtml, helpOpen:!!UI.libHelp,
+  });
+}
+function viewV2StatusScreen(){
+  const ps=S.posts.slice().sort((a,b)=>b.when-a.when),wk=weekPosts();
+  const avgSec=ps.length?Math.round(ps.reduce((a,p)=>a+(p.approveSec||0),0)/ps.length):null;
+  const noEdit=ps.length?Math.round(ps.filter(p=>!p.edited).length/ps.length*100):null;
+  const caught=ps.reduce((a,p)=>a+(p.caught||0),0);
+  const mats=Object.values(M).filter(m=>m.rep&&!m.archived),usedN=mats.filter(m=>m.used).length;
+  const now=new Date();const mon=new Date(now);mon.setHours(0,0,0,0);mon.setDate(now.getDate()-((now.getDay()+6)%7));
+  const days=[...Array(7)].map((_,i)=>{const d=new Date(mon);d.setDate(mon.getDate()+i);const k=dayKey(d.getTime());return {key:k,label:WD[d.getDay()],date:d.getDate(),on:UI.statusDay===k,today:k===today(),posted:ps.some(p=>dayKey(p.when)===k)};});
+  const end=new Date(mon);end.setDate(mon.getDate()+6);
+  const sel=UI.statusDay;
+  const list=sel?ps.filter(p=>dayKey(p.when)===sel):ps;
+  const faces=Object.values(M).filter(m=>m&&m.faces&&!m.faceApproved&&!m.archived);
+  const todos=pendingActions().filter(x=>x.c==='blog'||x.acts.some(a=>a[0]==='copy')).map(x=>({title:x.c==='blog'?'블로그에 직접 올리기':x.text,detail:x.p.topic||'',act:'openPost',value:x.p.id,post:x.p.id,channel:x.c,copy:true}));
+  if(faces.length) todos.push({title:`얼굴 나온 사진 ${faces.length}장 확인`,detail:'동의받은 사진만 글에 써요',act:'editMat',value:faces[0].id,copy:false});
+  const quota=freeMode&&FREE_QUOTA?`무료 사용 · 글 세트 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회 · 쇼츠 ${FREE_QUOTA.shortsUsed||0}/${FREE_QUOTA.shortsLimit||2}편`:QUOTA?formatMemberQuota(QUOTA):'';
+  const logs=(S.placeStats||[]).slice(-4).reverse().map(s=>`<p class="mj-v2-helptext">${esc(s.week)} · 길찾기 ${s.dir} · 전화 ${s.call}</p>`).join('');
+  return viewV2Status({
+    quota, range:`${mon.getMonth()+1}월 ${mon.getDate()}일 – ${end.getMonth()+1}월 ${end.getDate()}일`,
+    todos, days,
+    stats:[{label:'올린 글',value:`${ps.length}건`},{label:'이번 주',value:`${wk.length}건`},{label:'만들고 올리기까지',value:avgSec===null?'–':avgSec<60?`${avgSec}초`:`${Math.round(avgSec/60)}분`},{label:'글에 쓴 자료',value:`${usedN}/${mats.length}개`}],
+    posts:list.map(p=>{const m=M[p.photoMat]||M[(p.mats||[])[0]];return {id:p.id,title:p.topic||'올린 글',when:fmtTime(p.when),thumb:m&&m.thumb||'',channels:(p.channels||[]).filter(c=>CHMAP[c]).map(c=>{const st=p.status&&p.status[c];const done=!!(st&&(st.state==='done'||st.hand||st.text==='직접 올렸어요'||st.text==='올렸어요'));return {mark:CHMAP[c].mark,color:CHMAP[c].color,done};})};}),
+    scores:[{label:'고치지 않고 바로 올린 글',hint:'AI 글이 가게에 잘 맞을수록 올라가요',value:noEdit===null?'–':`${noEdit}%`},{label:'올리기 전에 잡아 고친 실수',hint:'가격·영업시간이 가게 정보와 다를 때',value:`${caught}건`}],
+    placeNote:'네이버가 숫자를 열어 주지 않아요. 일주일에 한 번 직접 적어 두면 변화를 보여 드려요.',
+    placeOpen:!!UI.v2PlaceSheet, placeLogs:logs,
+  });
+}
 function viewStatus(){
+  if(useCreateV2()) return viewV2StatusScreen();
   const ps=S.posts.slice().sort((a,b)=>b.when-a.when),wk=weekPosts();
   const noEdit=ps.length?Math.round(ps.filter(p=>!p.edited).length/ps.length*100):null;
   const avgSec=ps.length?Math.round(ps.reduce((a,p)=>a+(p.approveSec||0),0)/ps.length):null;
@@ -2827,6 +2896,7 @@ function render(){
   document.body.classList.toggle('mj-v2-screen',v2Create);
   document.body.classList.toggle('mj-v2-app',useCreateV2()&&!isMarketing&&!v2Create);
   document.body.classList.toggle('mj-v2-flow',v2Flow);
+  document.body.classList.toggle('mj-v2-channels',v2Flow&&UI.v2Panel==='channels');
   document.body.classList.toggle('mj-v2-guest',useCreateV2()&&guestMode);
   $('#main').innerHTML=v==='landing'?viewLanding():v==='login'?viewLogin():v==='signup'?viewSignup():v==='account'?viewAccount():v==='setup'?viewSetup():v==='home'?viewHome():v==='library'?viewLibrary():v==='create'?viewCreate():v==='status'?viewStatus():viewStore();
   if(v==='landing') initLanding(); else stopLanding();
@@ -2855,12 +2925,12 @@ function render(){
     onJob:(platform,job)=>{if(UI.flow===officialFlow&&officialAccount===(!guestMode&&AUTH.user?AUTH.user.email:'guest'))recordOfficialPost(officialFlow,platform,job);}
   }:null,officialManage||OFFICIAL_PLATFORM[officialFlow?.tab]||null,officialManage?'official-account-panel':'official-publish-panel');
   if(UI.v2Focus){const id=UI.v2Focus;UI.v2Focus='';const node=document.getElementById(id);if(node)node.scrollIntoView({block:'center'});}
-  mountMemberMediaLibrary(v==='library'&&!guestMode&&!exampleMode&&AUTH.user?document.getElementById('member-media-library'):null);
+  mountMemberMediaLibrary(v==='library'&&(!useCreateV2()||UI.libTab==='made')&&!guestMode&&!exampleMode&&AUTH.user?document.getElementById('member-media-library'):null);
   if(v==='create'&&UI.flow?.stage==='input')mountCover();
   armUploadProgress();
 }
 function textModal(){return `<div class="modal-bg" data-act="closeModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="tmh" data-stop="1"><div class="row between"><h2 id="tmh">글·후기 붙여넣기</h2><button class="btn sm ghost" data-act="closeModal" aria-label="닫기">${ic('x',18)}</button></div><p class="small muted">예전에 쓴 블로그 글, 손님 후기, 공지 문구를 붙여넣으면 사실과 말투를 정리해 자료로 써요. 손님 실명·연락처는 지워주세요.</p><label class="sr" for="tmText">붙여넣을 글</label><textarea id="tmText" class="inp" rows="8"></textarea><div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="saveText">자료함에 넣기</button></div></div></div>`;}
-function libAddModal(){return `<div class="modal-bg" data-act="closeModal"><div class="modal prep-modal" role="dialog" aria-modal="true" aria-labelledby="lah" data-stop="1"><h2 id="lah">자료 추가</h2><p class="small muted">어떤 자료를 추가하시겠어요?</p><button class="prep-source" type="button" data-act="upload">사진·파일 선택</button><button class="prep-source" type="button" data-act="textMat">글 붙여넣기</button><div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" type="button" data-act="closeModal">닫기</button></div></div></div>`;}
+function libAddModal(){if(useCreateV2()) return viewV2LibAdd(); return `<div class="modal-bg" data-act="closeModal"><div class="modal prep-modal" role="dialog" aria-modal="true" aria-labelledby="lah" data-stop="1"><h2 id="lah">자료 추가</h2><p class="small muted">어떤 자료를 추가하시겠어요?</p><button class="prep-source" type="button" data-act="upload">사진·파일 선택</button><button class="prep-source" type="button" data-act="textMat">글 붙여넣기</button><div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" type="button" data-act="closeModal">닫기</button></div></div></div>`;}
 function delMatModal(){
   const m=M[UI.delAsk];
   const name=m?(m.summary||m.kind||'이 자료'):'이 자료';
@@ -2890,6 +2960,7 @@ function editMatModal(){
   const needText=editMatNeedsText(kind);
   return `<div class="modal-bg" data-act="closeModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="emh" data-stop="1">
     <div class="row between"><h2 id="emh">자료 수정</h2><button class="btn sm ghost" data-act="closeModal" aria-label="닫기">${ic('x',18)}</button></div>
+    ${useCreateV2()?`<div class="mj-v2-libacts"><button type="button" class="mj-v2-flow-go" data-act="useMat" data-v="${m.id}">이 자료로 글쓰기</button>${m.faces&&!m.faceApproved?`<button type="button" class="mj-v2-outline" data-act="approveFace" data-v="${m.id}">동의받았어요</button>`:''}<button type="button" class="mj-v2-outline" data-act="pin" data-v="${m.id}">${m.pinned?'고정 해제':'자주 쓰는 자료로 고정'}</button><button type="button" class="mj-v2-outline" data-act="excl" data-v="${m.id}">${m.excluded?'다시 쓰기':'글에 쓰지 않기'}</button><button type="button" class="mj-v2-outline" data-act="delMat" data-v="${m.id}">지우기</button></div>`:''}
     <p class="small muted">종류·설명·연결된 메뉴를 고치면 다음 글부터 반영돼요. 사진 자체는 바꾸지 않아요.</p>
     ${m.thumb?`<div class="row" style="justify-content:center"><img src="${m.thumb}" alt="" style="max-width:100%;max-height:160px;border-radius:12px;object-fit:contain;background:#fff"></div>`:''}
     <div class="stack" style="gap:12px">
@@ -2921,6 +2992,7 @@ document.addEventListener('input',e=>{
   if(el.id==='libQ'){UI.libQ=el.value;const pos=el.selectionStart;render();const n=$('#libQ');if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(_){}}return;}
   if(el.id==='qAsk'){UI.qAsk=el.value;return;}
   if(el.id==='qAns'){UI.qDraft=el.value;return;}
+  if(el.dataset.v2hoursfree!=null){UI.v2HoursText=el.value;UI.v2HoursFree=true;UI.v2HoursTouched=true;return;}
   if(el.dataset.field){const k=el.dataset.field;S.profile[k]=el.value;if(k==='industry'){S.profile.industryPicked=!!IND[el.value];clearMenuImport();S.profile.banned=Array.from(new Set((IND[el.value]?IND[el.value].banned:[]).concat((S.profile.banned||[]).filter(b=>!Object.values(IND).some(t=>t.banned.includes(b))))));S.topics=null;render();}if((k==='name'||k==='area')&&UI.flow&&promotionBasicsReady()&&UI.flow.generateError==='가게 이름과 동네를 먼저 적어주세요.'){UI.flow.generateError='';const alert=document.querySelector('.prep [role="alert"]');if(alert)alert.remove();}S.example=false;persist();if(UI.v2Panel)markV2StoreSave();updateGenerateButton();updateSetupNext();return;}
   if(el.dataset.mrName!=null&&UI.menuReview){UI.menuReview[Number(el.dataset.mrName)].name=el.value;return;}
   if(el.dataset.mrPrice!=null&&UI.menuReview){UI.menuReview[Number(el.dataset.mrPrice)].price=el.value;return;}
@@ -2936,7 +3008,7 @@ document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='prepMore')UI.
 document.addEventListener('change',e=>{
   const el=e.target;
   if(el.id==='aiProvider'||el.id==='menuProvider'){cancelPhotoPreparation();generationGate.cancel();stopMenuImport();UI.menuError='';saveAiPreference(el.value);applyAiProvider(el.value);if(UI.flow)UI.flow.generateError='';S.topics=null;persist();render();runQueue();return;}
-  if(el.dataset.v2hour){const h=ensureV2Hours(); h[el.dataset.v2hour]=el.value; h.custom=true; UI.v2HoursTouched=true; render(); return;}
+  if(el.dataset.v2hour){const h=ensureV2Hours(); h[el.dataset.v2hour]=el.value; h.custom=true; UI.v2HoursFree=false; UI.v2HoursTouched=true; render(); return;}
   if(el.dataset.sel){toggleSel(el.dataset.sel);}
   if(el.dataset.mr&&UI.menuReview){UI.menuReview[Number(el.dataset.mr)].ok=el.checked;}
   if(el.dataset.kind&&M[el.dataset.kind]){const m=M[el.dataset.kind];m.kind=el.value;m.status='ready';m.summary=m.summary==='정리 전 자료 · 종류를 골라주세요'?el.value+' 자료':m.summary;saveMat(m);render();}
@@ -3083,6 +3155,10 @@ document.addEventListener('click',async e=>{
     case 'saveQ': { const q=((($('#qAsk')||{}).value)||activeQuestion()).trim(); const t=((UI.qDraft||($('#qAns')||{}).value)||'').trim(); if(!q){toast('질문을 적어주세요'); const qe=$('#qAsk'); qe&&qe.focus(); break;} if(!t){toast('답을 먼저 적어주세요'); const ae=$('#qAns'); ae&&ae.focus(); break;} S.stories.push({q,a:t,at:Date.now()}); S.qIndex=(S.qIndex||0)+1; UI.qAsk=null; UI.qDraft=''; S.example=false; await persist(true); render(); toast(USE_RDS&&AUTH.user?'가게 이야기에 저장했어요. 내 계정에도 저장돼요':'가게 이야기에 저장했어요. 다음 글부터 들어가요'); break; }
     case 'dict': toggleDict(b.dataset.t); break;
     case 'libAdd': UI.modal='libAdd'; render(); break;
+    case 'libTab': UI.libTab=v==='made'?'made':'mine'; render(); if(UI.libTab==='made') refreshMemberMediaLibrary(); break;
+    case 'camLib': UI.modal=null; render(); openPicker($('#fileCam')); break;
+    case 'v2PlaceSheet': UI.v2PlaceSheet=true; render(); break;
+    case 'v2PlaceClose': UI.v2PlaceSheet=false; render(); break;
     case 'libHelp': UI.libHelp=!UI.libHelp; render(); break;
     case 'libSort': UI.libSort=UI.libSort==='pin'?'recent':'pin'; render(); break;
     case 'libMore': UI.libMore=UI.libMore===v?null:v; render(); break;
@@ -3194,7 +3270,13 @@ document.addEventListener('click',async e=>{
       const step=UI.v2Step||1;
       if(step===1&&!(S.profile.industryPicked||S.profile.name||S.example)){toast('업종을 골라 주세요');break;}
       if(step===2&&!(S.profile.name.trim()&&S.profile.area.trim())){toast('이름과 동네를 적어 주세요');break;}
-      if(step===3){if(UI.v2HoursTouched||!String(S.profile.hours||'').trim()){const sentence=v2HoursSentence(ensureV2Hours()); if(!sentence){toast('여는 날과 시간을 골라 주세요');break;} S.profile.hours=sentence;}}
+      if(step===3){
+        const saved=String(S.profile.hours||'').trim();
+        if(UI.v2HoursTouched){
+          if(UI.v2HoursFree){const text=String(UI.v2HoursText||'').trim(); if(!text){toast('영업시간을 적어 주세요');break;} S.profile.hours=text;}
+          else {const sentence=v2HoursSentence(ensureV2Hours()); if(!sentence){toast('여는 날과 시간을 골라 주세요');break;} S.profile.hours=sentence;}
+        }else if(!saved){const sentence=v2HoursSentence(ensureV2Hours()); if(!sentence){toast('여는 날과 시간을 골라 주세요');break;} S.profile.hours=sentence;}
+      }
       if(step===4&&!v2TraitsOk(S.profile)){toast('가게 특징을 골라 주세요');break;}
       if(step===5&&!v2MenuOk(S.profile)){toast('대표 메뉴를 하나 이상 넣어 주세요');break;}
       if(step===6&&!(S.profile.strengths||[]).length){toast('자랑을 하나 이상 적어 주세요');break;}
@@ -3205,10 +3287,10 @@ document.addEventListener('click',async e=>{
       if(UI.v2FillEdit){UI.v2FillEdit=false; UI.v2Step=0; render(); window.scrollTo(0,0); break;}
       UI.v2Step=step>=7?8:step+1; render(); window.scrollTo(0,0); break;
     }
-    case 'v2HourDay': { const h=ensureV2Hours(); h.days=h.days.includes(v)?h.days.filter(d=>d!==v):h.days.concat([v]); UI.v2HoursTouched=true; render(); break; }
-    case 'v2HourPreset': { const h=ensureV2Hours(); const [open,close]=String(v).split('|'); h.open=open; h.close=close; h.custom=false; UI.v2HoursTouched=true; render(); break; }
-    case 'v2HourCustom': { const h=ensureV2Hours(); h.custom=true; UI.v2HoursTouched=true; render(); break; }
-    case 'v2Break': { const h=ensureV2Hours(); h.breakOn=!h.breakOn; UI.v2HoursTouched=true; render(); break; }
+    case 'v2HourDay': { const h=ensureV2Hours(); if(UI.v2HoursFree){h.open=h.open||'10:00';h.close=h.close||'21:00';} h.days=h.days.includes(v)?h.days.filter(d=>d!==v):h.days.concat([v]); UI.v2HoursFree=false; UI.v2HoursTouched=true; render(); break; }
+    case 'v2HourPreset': { const h=ensureV2Hours(); const [open,close]=String(v).split('|'); h.open=open; h.close=close; h.custom=false; if(!h.days.length) h.days=['화','수','목','금','토','일']; UI.v2HoursFree=false; UI.v2HoursTouched=true; render(); break; }
+    case 'v2HourCustom': { const h=ensureV2Hours(); h.custom=true; h.open=h.open||'10:00'; h.close=h.close||'21:00'; UI.v2HoursFree=false; UI.v2HoursTouched=true; render(); break; }
+    case 'v2Break': { const h=ensureV2Hours(); h.breakOn=!h.breakOn; UI.v2HoursFree=false; UI.v2HoursTouched=true; render(); break; }
     case 'v2Place': S.conn.place=!S.conn.place; S.example=false; markV2StoreSave(); render(); break;
     case 'v2BanSuggest': { const t=String(v||'').trim(); if(!t||(S.profile.banned||[]).includes(t)) break; S.profile.banned=(S.profile.banned||[]).concat([t]); S.example=false; markV2StoreSave(); render(); break; }
     case 'v2Ai': { saveAiPreference(v); applyAiProvider(v); if(UI.flow) UI.flow.generateError=''; S.topics=null; persist(); render(); break; }
@@ -3347,7 +3429,7 @@ document.addEventListener('click',async e=>{
     case 'copy': { const p=S.posts.find(x=>x.id===b.dataset.p); const d=p&&p.drafts[b.dataset.c==='place'?'blog':b.dataset.c]; if(!d)break; try{await navigator.clipboard.writeText((d.title?d.title+'\n\n':'')+d.body);toast('글을 복사했어요. 앱에 붙여넣고 사진을 넣어주세요');}catch(_){toast('복사가 막혀 있어요. 글을 길게 눌러 복사해 주세요');} break; }
     case 'retry': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'서버에서 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'서버로 다시 보냈어요. 내 계정에도 저장돼요':'서버로 다시 보냈어요 (시연)');} break; }
     case 'markDone': { const p=S.posts.find(x=>x.id===b.dataset.p); if(p){p.status[b.dataset.c]={state:'done',text:'사장님이 올렸어요'};await persist(true);render();toast(USE_RDS&&AUTH.user?'완료로 표시했어요. 내 계정에도 저장돼요':'완료로 표시했어요');} break; }
-    case 'savePs': { const dir=Number(($('#psDir').value||'').replace(/[^\d]/g,'')),call=Number(($('#psCall').value||'').replace(/[^\d]/g,'')); if(!$('#psDir').value&&!$('#psCall').value){toast('숫자를 적어주세요');break;} const d=new Date(); S.placeStats.push({week:(d.getMonth()+1)+'월 '+Math.ceil(d.getDate()/7)+'주',dir,call,posts:weekPosts().length,at:Date.now()}); await persist(true); render(); toast(USE_RDS&&AUTH.user?'플레이스 기록을 저장했어요. 내 계정에도 저장돼요':'기록했어요'); break; }
+    case 'savePs': { const dir=Number(($('#psDir').value||'').replace(/[^\d]/g,'')),call=Number(($('#psCall').value||'').replace(/[^\d]/g,'')); if(!$('#psDir').value&&!$('#psCall').value){toast('숫자를 적어주세요');break;} const d=new Date(); S.placeStats.push({week:(d.getMonth()+1)+'월 '+Math.ceil(d.getDate()/7)+'주',dir,call,posts:weekPosts().length,at:Date.now()}); UI.v2PlaceSheet=false; await persist(true); render(); toast(USE_RDS&&AUTH.user?'플레이스 기록을 저장했어요. 내 계정에도 저장돼요':'기록했어요'); break; }
     case 'pc': { S.pcOn=!S.pcOn; let n=0; if(S.pcOn){S.posts.forEach(p=>{if(p.status.blog&&p.status.blog.state==='wait'){p.status.blog={state:'done',text:'서버에서 올렸어요'};n++;}});} await persist(true); render(); if(n)toast(USE_RDS&&AUTH.user?`기다리던 블로그 글 ${n}개를 올렸어요. 내 계정에도 저장돼요`:`기다리던 블로그 글 ${n}개를 올렸어요 (시연)`); else toast(USE_RDS&&AUTH.user?(S.pcOn?'발행 켜짐 · 내 계정에 저장돼요':'발행 꺼짐 · 내 계정에 저장돼요'):(S.pcOn?'시연: 발행 켜짐':'시연: 발행 꺼짐')); break; }
     case 'openChannelCred': openChannelCred(v); break;
     case 'saveChannelCred': {

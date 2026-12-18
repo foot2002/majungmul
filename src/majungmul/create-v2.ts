@@ -315,6 +315,7 @@ export function createV2Shorts(input: {
   failedStage: string;
   videoUrl: string;
   promoMode: "original" | "ai";
+  guestSignup?: boolean;
   originals?: string[];
   aiPhoto?: string;
   stage?: string;
@@ -325,14 +326,14 @@ export function createV2Shorts(input: {
   const title = screen === "image" ? "홍보 이미지" : screen === "making" ? "쇼츠를 만들고 있어요" : screen === "done" ? "쇼츠가 준비됐어요" : screen === "failed" ? "쇼츠를 다 만들지 못했어요" : screen === "settings" ? "쇼츠 설정" : "쇼츠도 만들까요?";
   const frame = input.videoUrl
     ? `<video class="mj-v2-frame" controls playsinline src="${esc(input.videoUrl)}" aria-label="완성된 쇼츠"></video>`
-    : `<div class="mj-v2-frame mj-v2-frame-photo">${input.photo ? `<img src="${esc(input.photo)}" alt="쇼츠에 쓸 대표 사진">` : ""}<span>9:16 · 15초</span></div>`;
+    : `<div class="mj-v2-frame mj-v2-frame-photo">${input.photo ? `<img src="${esc(input.photo)}" alt="쇼츠에 쓸 대표 사진">` : `<span class="mj-v2-frame-empty" aria-hidden="true"></span>`}<span>9:16 · 15초</span></div>`;
   let body = "";
   let action = bar("다음: 쇼츠 설정", "v2Shorts", "settings", input.note);
   if (screen === "type") {
     const card = (mode: "narration" | "video", name: string, copy: string) => {
       const on = input.mode === mode;
       return `<button type="button" class="mj-v2-choice${on ? " is-on" : ""}" data-act="shortsMode" data-v="${mode}" aria-pressed="${on}">
-        <span class="mj-v2-choice-shot">${input.photo ? `<img src="${esc(input.photo)}" alt="">` : ""}</span>
+        <span class="mj-v2-choice-shot">${input.photo ? `<img src="${esc(input.photo)}" alt="">` : `<span class="mj-v2-frame-empty" aria-hidden="true"></span>`}</span>
         <span><b>${name}</b><span>${copy}</span></span>
         <i aria-hidden="true"></i>
       </button>`;
@@ -344,6 +345,7 @@ export function createV2Shorts(input: {
         ${card("video", "영상 쇼츠", "사진이 움직이는 영상 + 음성 + 자막. 공간 소개에 잘 맞아요.")}
       </div>
       <p class="mj-v2-allow"><b>${esc(input.allowance)}</b><span>${input.example ? "예시 가게는 샘플만 보여요. 횟수는 빠지지 않아요." : "다 만들어졌을 때만 빠져요. 실패하면 빠지지 않아요."}</span></p>
+      ${input.guestSignup ? `<button type="button" class="mj-v2-skip" data-act="guestShortsSignup">가입하기</button>` : ""}
       <button type="button" class="mj-v2-skip" data-act="v2Shorts" data-v="image">이번엔 쇼츠 없이 넘어가기</button>`;
   } else if (screen === "settings") {
     const pick = (act: string, value: string, on: boolean, label: string, hint = "") =>
@@ -413,9 +415,9 @@ export function createV2Shorts(input: {
       <p class="mj-v2-lead">만들지 못하면 원본 사진을 그대로 써요.</p>
       <div class="mj-v2-choices">
         <button type="button" class="mj-v2-choice is-stack${originalOn ? " is-on" : ""}" data-act="promoMode" data-v="original" aria-pressed="${originalOn}"><span class="mj-v2-choice-line"><span><b>원본 사진 그대로</b><span>고른 사진 ${input.photoCount}장</span></span><i aria-hidden="true"></i></span>${thumbs(originals)}</button>
-        <button type="button" class="mj-v2-choice${originalOn ? "" : " is-on"}" data-act="promoMode" data-v="ai" aria-pressed="${!originalOn}"><span><b>AI 홍보 이미지 1장</b><span>${input.example ? "예시에서는 준비된 샘플만 보여요." : "사진을 바탕으로 1장만 만들어요."}</span></span>${input.aiPhoto ? thumbs([input.aiPhoto]) : ""}<i aria-hidden="true"></i></button>
+        <button type="button" class="mj-v2-choice${originalOn ? "" : " is-on"}" data-act="promoMode" data-v="ai" aria-pressed="${!originalOn}" ${input.photoCount ? "" : "disabled"}><span><b>AI 홍보 이미지</b><span>${input.photoCount ? (input.example ? "예시에서는 준비된 샘플만 보여요." : "사진을 바탕으로 1장만 만들어요.") : "사진을 고르면 만들 수 있어요"}</span></span>${input.aiPhoto ? thumbs([input.aiPhoto]) : ""}<i aria-hidden="true"></i></button>
       </div>
-      ${input.example ? `<button type="button" class="mj-v2-chip" data-act="promoGenerate">샘플 홍보 이미지 보기</button>` : `<button type="button" class="mj-v2-chip" data-act="promoGenerate">AI 홍보 이미지 1장 만들기</button>`}`;
+      ${input.photoCount ? (input.example ? `<button type="button" class="mj-v2-chip" data-act="promoGenerate">샘플 홍보 이미지 보기</button>` : `<button type="button" class="mj-v2-chip" data-act="promoGenerate">AI 홍보 이미지 만들기</button>`) : `<p class="mj-v2-hint">사진을 고르면 만들 수 있어요</p>`}`;
     action = bar("다음: 올리기", "createStep", "4", input.note);
   }
   return `<section class="mj-v2" aria-label="${esc(title)}">
