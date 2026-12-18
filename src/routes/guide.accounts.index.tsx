@@ -5,7 +5,7 @@ export const Route = createFileRoute("/guide/accounts/")({
   head: () => ({
     meta: [
       { title: "계정 만들기 가이드 · 마중물ON" },
-      { name: "description", content: "마중물ON은 사장님 계정에 대신 올려 드려요. 아래 순서대로 만들고, 다 만들면 우리 가게 → 채널 연결에서 연결하세요." },
+      { name: "description", content: "인스타·스레드·페이스북·유튜브는 공식 연결로 올리고, 블로그는 복사해서 붙여 넣어요." },
     ],
   }),
   component: AccountsPage,

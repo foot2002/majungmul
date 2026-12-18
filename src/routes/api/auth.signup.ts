@@ -44,8 +44,8 @@ export const Route = createFileRoute("/api/auth/signup")({
           }
           const passwordHash = hashPassword(password);
           const rows = await db`
-            insert into users (email, password_hash, name)
-            values (${email}, ${passwordHash}, ${name})
+            insert into users (email, password_hash, name, terms_agreed_at)
+            values (${email}, ${passwordHash}, ${name}, now())
             returning id, email, name
           `;
           const user = rows[0];

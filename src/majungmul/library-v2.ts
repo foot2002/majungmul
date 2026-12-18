@@ -37,7 +37,7 @@ export function viewV2Library(input: {
     </div>
     <div class="mj-v2-chips mj-v2-libfilters">${input.filters.map((item) => `<button type="button" class="mj-v2-chip${item.on ? " is-on" : ""}" data-act="filter" data-v="${esc(item.id)}" aria-pressed="${item.on}">${esc(item.label)}</button>`).join("")}</div>
     ${input.cards.length ? `<div class="mj-v2-libgrid">${input.cards.map((card) => `<button type="button" class="mj-v2-libcard${card.excluded ? " is-off" : ""}" data-act="editMat" data-v="${esc(card.id)}">
-      <span class="mj-v2-libthumb">${card.thumb ? `<img src="${esc(card.thumb)}" alt="">` : `<span>${esc(card.text || card.title)}</span>`}
+      <span class="mj-v2-libthumb${card.thumb ? "" : " is-text"}">${card.thumb ? `<img src="${esc(card.thumb)}" alt="">` : `<span>${esc(card.text || card.title)}</span>`}
         <i>${esc(card.kind || "분류 전")}</i>
         ${card.face ? `<em>얼굴</em>` : ""}
         <b aria-hidden="true">${card.pinned ? "★" : "☆"}</b>
