@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { PLANS, TOPUP, kstParts, won } from "@/billing/plans";
+import { FREE_GUEST_LIMIT, FREE_MEMBER_POSTS, FREE_SHORTS, PLANS, TOPUP, kstParts, won } from "@/billing/plans";
 import { PublicFooter, PublicHeader } from "@/site/chrome";
 
 const font = "'Noto Sans KR', sans-serif";
@@ -36,9 +36,14 @@ function frame(node: ReactNode, tall = 844) {
   );
 }
 
+function freeAgainLine() {
+  return `가입 없이 바로 써요 · 무료로 가입하면 글 세트 ${FREE_MEMBER_POSTS}회·쇼츠 ${FREE_SHORTS}편을 한 번 더 받아요`;
+}
+
 export function PricingPage() {
   const basic = PLANS.basic;
   const pro = PLANS.pro;
+  const again = freeAgainLine();
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#F7F8FA", fontFamily: font, color: "#16181D", letterSpacing: "-0.01em" }}>
       <PublicHeader current="pricing" />
@@ -55,8 +60,9 @@ export function PricingPage() {
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}><span style={{ fontSize: 40, fontWeight: 800, letterSpacing: "-0.03em" }}>0원</span></div>
             <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 12, fontSize: 15, flexGrow: 1 }}>
-              <li style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>{check}<span>글 세트 <b>5회</b> (6개 채널 글을 한 번에)</span></li>
-              <li style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>{check}<span>쇼츠 영상 <b>2편</b></span></li>
+              <li style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>{check}<span>글 세트 <b>{FREE_GUEST_LIMIT}회</b> (6개 채널 글을 한 번에)</span></li>
+              <li style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>{check}<span>쇼츠 영상 <b>{FREE_SHORTS}편</b></span></li>
+              <li style={{ margin: "-4px 0 0 30px", fontSize: 13, lineHeight: 1.6, color: "#5B6270" }}>{again}</li>
               <li style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>{check}<span>SNS·블로그 바로 올리기</span></li>
             </ul>
             <a href="/?mode=guest" style={{ display: "block", textAlign: "center", border: "1.5px solid #0B6E8A", color: "#0B6E8A", textDecoration: "none", fontWeight: 700, fontSize: 16, borderRadius: 14, padding: 14 }}>무료로 시작</a>
@@ -84,18 +90,25 @@ export function PricingPage() {
                 </tr>
               </thead>
               <tbody>
-                <Compare row="글 만들고 발행 (블로그·인스타·쇼츠 대본·스레드·페북·당근)" free="5회" basic={`월 ${basic.monthlyPosts}회 (하루 ${basic.createLimit}번)`} pro={`월 ${pro.monthlyPosts}회 (하루 ${pro.createLimit}번)`} />
-                <Compare row="쇼츠 영상" free="2편" basic={`월 ${basic.shortsPerMonth}편`} pro={`월 ${pro.shortsPerMonth}편`} />
+                <Compare row="글 만들고 발행 (블로그·인스타·쇼츠 대본·스레드·페북·당근)" free={`${FREE_GUEST_LIMIT}회`} basic={`월 ${basic.monthlyPosts}회 (하루 ${basic.createLimit}번)`} pro={`월 ${pro.monthlyPosts}회 (하루 ${pro.createLimit}번)`} />
+                <Compare row="쇼츠 영상" free={`${FREE_SHORTS}편`} basic={`월 ${basic.shortsPerMonth}편`} pro={`월 ${pro.shortsPerMonth}편`} />
                 <Compare row="SNS·블로그 바로 올리기" free="가능" basic="가능" pro="가능" />
                 <Compare row="사진·영상 보관" free="7일" basic="1GB" pro="5GB" />
                 <Compare row="만들기 순서" free="보통" basic="보통" pro="먼저" />
                 <Compare row="상담" free="카카오톡" basic="카카오톡" pro="카카오톡·전화" />
+                <tr>
+                  <th scope="row" style={{ padding: "10px 16px" }} />
+                  <td style={{ fontSize: 12, lineHeight: 1.55, color: "#5B6270", textAlign: "center", padding: "10px 16px" }}>{again}</td>
+                  <td style={{ background: "#EEF8FA" }} />
+                  <td />
+                </tr>
               </tbody>
             </table>
           </div>
         </section>
         <section aria-labelledby="faq-h" style={{ display: "flex", flexDirection: "column" }}>
           <h2 id="faq-h" style={{ margin: "0 0 6px", fontSize: 24, fontWeight: 800 }}>자주 묻는 질문</h2>
+          <Faq q="가입하지 않아도 쓸 수 있나요?" a={`네. "무료로 시작"을 누르면 가입 없이 글 세트 ${FREE_GUEST_LIMIT}회와 쇼츠 ${FREE_SHORTS}편을 써 볼 수 있어요. 무료로 가입하면 글 세트 ${FREE_MEMBER_POSTS}회와 쇼츠 ${FREE_SHORTS}편을 한 번 더 받아요. 카드는 등록하지 않아요.`} />
           <Faq q="무료 체험이 끝나면 자동으로 결제되나요?" a="아니요. 무료 체험은 카드를 등록하지 않아서 결제되지 않아요. 유료 요금제는 사장님이 직접 고르고 카드를 등록했을 때만 시작돼요." />
           <Faq q="언제든 해지할 수 있나요?" a="네. 우리 가게 → 요금제에서 바로 해지돼요. 해지해도 다음 결제일 전날까지는 그대로 쓸 수 있어요." />
           <Faq q="남은 횟수는 다음으로 넘어가나요?" a="발행은 하루 단위예요(베이직 하루 1번, 프로 하루 2번). 쓰지 않은 날의 횟수는 넘어가지 않아요. 쇼츠는 매달 1일에 새로 채워지고, 충전한 쇼츠는 다 쓸 때까지 남아요." />

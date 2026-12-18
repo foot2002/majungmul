@@ -355,6 +355,7 @@ describe("member quota copy", () => {
     expect(line).not.toContain("올해");
     expect(line).not.toContain("체험");
     expect(line).not.toContain("고칠 수 있어요");
+    expect(formatMemberQuota({ period: "none", createLimit: 5, created: 2, shortsLimit: 2, status: "active" })).toBe("글 세트 2/5회 · 쇼츠 2편");
   });
 
   it("keeps a period word for a paid plan", () => {

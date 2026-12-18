@@ -11,7 +11,7 @@ export const Route = createFileRoute("/admin")({
 type Section = "home" | "members" | "permissions" | "posts" | "settings" | "freeUse" | "payments";
 type Grant = {
   status: "active" | "inactive";
-  period: "day" | "week" | "month" | "year";
+  period: "day" | "week" | "month" | "year" | "none";
   createLimit: number;
   editLimit: number;
 };
@@ -61,7 +61,9 @@ const PERIODS: { id: Grant["period"]; label: string }[] = [
   { id: "week", label: "1주일" },
   { id: "month", label: "1달" },
   { id: "year", label: "1년" },
+  { id: "none", label: "기간 없음" },
 ];
+const CYCLE_PERIODS = PERIODS.filter((item) => item.id !== "none");
 
 function freeResultLabel(result: string) {
   if (result === "reserved") return "생성";
@@ -516,7 +518,7 @@ function AdminPage() {
                 <label className="stack" style={{ gap: 6 }}>
                   <span className="lbl">기간</span>
                   <select className="inp" value={draft.period} onChange={(event) => setDraft({ ...draft, period: event.target.value as Grant["period"] })}>
-                    {PERIODS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                    {CYCLE_PERIODS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
                   </select>
                 </label>
                 <label className="stack" style={{ gap: 6 }}>

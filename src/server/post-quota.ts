@@ -1,8 +1,8 @@
 import type { TransactionSql } from "postgres";
-import { FREE_MEMBER_POSTS } from "./billing-plans";
+import { FREE_MEMBER_PERIOD, FREE_MEMBER_POSTS } from "./billing-plans";
 import type { getDb } from "./db";
 
-export const PERIODS = ["day", "week", "month", "year"] as const;
+export const PERIODS = ["day", "week", "month", "year", "none"] as const;
 export const GRANT_STATUSES = ["active", "inactive"] as const;
 
 export type Period = (typeof PERIODS)[number];
@@ -35,11 +35,12 @@ export type GrantBucket = {
   lifetime?: boolean;
 };
 
-/** Old dev defaults used 1000/day. Free members keep 5 post sets in total. */
+/** Old dev defaults used 1000/day or year. Free members keep 5 post sets in total, with no refill. */
 export function freePostGrant(grant: PostGrant, paid: boolean) {
+  const freePeriod = grant.period === FREE_MEMBER_PERIOD || grant.period === "year";
   const freeDefault =
     !paid &&
-    (grant.createLimit >= 1000 || (grant.createLimit === FREE_MEMBER_POSTS && grant.period === "year"));
+    (grant.createLimit >= 1000 || (grant.createLimit === FREE_MEMBER_POSTS && freePeriod));
   if (!freeDefault) return { grant, lifetime: false };
   return { grant: { ...grant, createLimit: FREE_MEMBER_POSTS }, lifetime: true };
 }
@@ -58,6 +59,7 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 type Sql = ReturnType<typeof getDb> | TransactionSql;
 
 export function periodStart(period: Period, now: Date) {
+  if (period === "none") return new Date(0);
   const seoul = new Date(now.getTime() + KST_OFFSET_MS);
   const y = seoul.getUTCFullYear();
   const m = seoul.getUTCMonth();
@@ -85,6 +87,7 @@ function realPosts(posts: PostSnap[]) {
 }
 
 function periodPhrase(period: Period) {
+  if (period === "none") return "전체로는";
   if (period === "week") return "일주일에는";
   if (period === "month") return "한 달에는";
   if (period === "year") return "1년에는";
@@ -441,7 +444,7 @@ export function parseGrantInput(body: {
   if (!GRANT_STATUSES.includes(status as GrantStatus))
     return { error: "상태는 사용 또는 중지예요" };
   if (!PERIODS.includes(period as Period))
-    return { error: "기간은 1일, 1주일, 1달, 1년 중 하나예요" };
+    return { error: "기간은 1일, 1주일, 1달, 1년, 기간 없음 중 하나예요" };
   if (!Number.isInteger(createLimit) || createLimit < 0 || createLimit > 1000) {
     return { error: "생성 횟수는 0부터 1000까지 숫자예요" };
   }

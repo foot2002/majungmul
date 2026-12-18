@@ -63,11 +63,11 @@ CREATE TABLE IF NOT EXISTS channel_credentials (
 );
 
 -- Per-member new-post permission. Defaults: no daily 1-post cap, 3 edits / post.
--- status: active | inactive. period: day | week | month | year.
+-- status: active | inactive. period: day | week | month | year | none.
 CREATE TABLE IF NOT EXISTS member_post_grants (
   user_id      UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
-  period       TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day', 'week', 'month', 'year')),
+  period       TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day', 'week', 'month', 'year', 'none')),
   create_limit INTEGER NOT NULL DEFAULT 1000 CHECK (create_limit >= 0),
   edit_limit   INTEGER NOT NULL DEFAULT 3 CHECK (edit_limit >= 0),
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -91,8 +91,8 @@ ALTER TABLE member_post_ledger ADD COLUMN IF NOT EXISTS service_grant_id UUID;
 CREATE TABLE IF NOT EXISTS site_member_defaults (
   id           INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
-  period       TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day', 'week', 'month', 'year')),
-  create_limit INTEGER NOT NULL DEFAULT 1000 CHECK (create_limit >= 0),
+  period       TEXT NOT NULL DEFAULT 'none' CHECK (period IN ('day', 'week', 'month', 'year', 'none')),
+  create_limit INTEGER NOT NULL DEFAULT 5 CHECK (create_limit >= 0),
   edit_limit   INTEGER NOT NULL DEFAULT 3 CHECK (edit_limit >= 0),
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );

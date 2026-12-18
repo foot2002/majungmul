@@ -1,10 +1,11 @@
 import type { TransactionSql } from "postgres";
 import type { getDb } from "./db";
+import { SHORTS_POINT_COST } from "@/billing/plans";
 import { periodStart, type Period } from "./post-quota";
 
 type Sql = ReturnType<typeof getDb> | TransactionSql;
 
-export const SHORTS_POINT_COST = 100;
+export { SHORTS_POINT_COST };
 
 export type PointGrantView = {
   id: string;
