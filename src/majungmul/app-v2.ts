@@ -1,10 +1,12 @@
+import { v2Icon } from "./v2-icons";
+
 function esc(value: unknown) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] || ch));
 }
 
-const chev = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`;
+const chev = v2Icon("chev", 18);
 
-export type V2HomeTodo = { title: string; detail: string; done: boolean; act: string; value?: string };
+export type V2HomeTodo = { title: string; detail: string; done: boolean; act: string; value?: string; icon?: string };
 export type V2HomeTopic = { tag: string; title: string; why: string };
 
 export function v2TodayLabel(now = new Date()) {
@@ -53,7 +55,7 @@ export function viewV2Home(input: {
   const draft = input.draft ? `<section class="mj-v2-home-card mj-v2-draft">
     <div class="mj-v2-draft-top"><span class="mj-v2-pill">쓰던 글</span><span>${esc(input.draft.when)}</span></div>
     <button type="button" class="mj-v2-draft-main" data-act="v2Resume" data-v="continue">
-      ${input.draft.photo ? `<img src="${esc(input.draft.photo)}" alt="">` : `<span class="mj-v2-draft-ph" aria-hidden="true"></span>`}
+      ${input.draft.photo ? `<img src="${esc(input.draft.photo)}" alt="">` : `<span class="mj-v2-draft-ph" aria-hidden="true">${v2Icon("pencil", 22)}</span>`}
       <span><b>${esc(input.draft.title || "제목 없는 글")}</b><span>${esc(input.draft.step)}</span></span>
     </button>
     <button type="button" class="mj-v2-continue" data-act="v2Resume" data-v="continue">이어서 쓰기</button>
@@ -61,7 +63,7 @@ export function viewV2Home(input: {
   const todos = open ? `<section class="mj-v2-home-card mj-v2-todos">
     <div class="mj-v2-sec"><h2>먼저 해 두면 좋은 일</h2><span>${input.todos.length - open}/${input.todos.length}</span></div>
     ${input.todos.map((item) => `<button type="button" class="mj-v2-row${item.done ? " is-done" : ""}" data-act="${esc(item.act)}"${item.value ? ` data-v="${esc(item.value)}"` : ""}>
-      <span class="mj-v2-row-ico" aria-hidden="true"></span>
+      <span class="mj-v2-row-ico" aria-hidden="true">${v2Icon(item.icon || "store", 22)}</span>
       <span><b>${esc(item.title)}</b><span>${esc(item.detail)}</span></span>
       ${item.done ? "" : chev}
     </button>`).join("")}
@@ -76,57 +78,63 @@ export function viewV2Home(input: {
   return `<div class="mj-v2-home">
     <header class="mj-v2-pagehead">
       <div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>
-      <button type="button" class="mj-v2-help" data-act="homeHelp" aria-label="도움말">?</button>
+      <button type="button" class="mj-v2-help" data-act="homeHelp" aria-label="도움말">${v2Icon("help", 22)}</button>
     </header>
     ${quota}
     <div class="mj-v2-home-cols">
-      ${todos}
-      ${draft}
-      <section class="mj-v2-home-card mj-v2-start">
-        <h2>오늘 무엇을 올릴까요?</h2>
-        <p>사진 한 장이면 블로그·인스타·쇼츠 글이 한 번에 나와요.</p>
-        <div>
-          <button type="button" class="is-photo" data-act="homePhoto"><span>사진으로 시작</span></button>
-          <button type="button" data-act="homeIdea"><span>글부터 시작</span></button>
-        </div>
-      </section>
-      <section class="mj-v2-home-card mj-v2-topics">
-        <div class="mj-v2-sec"><h2>이런 글은 어때요</h2><button type="button" class="mj-v2-textlink" data-act="aiTopics">더 보기</button></div>
-        ${topics}
-      </section>
-      <section class="mj-v2-home-card mj-v2-q">
-        <span class="mj-v2-pill is-quiet">오늘의 질문 · 30초</span>
-        <h2>${esc(input.question)}</h2>
-        <label class="sr" for="qAns">오늘의 답</label>
-        <textarea id="qAns" class="mj-v2-input" rows="3" placeholder="말하듯 짧게 적어 주세요">${esc(input.answer)}</textarea>
-        <div class="mj-v2-q-actions">
-          <button type="button" class="mj-v2-textlink" data-act="nextQ">다른 질문</button>
-          <span>${input.showMic ? `<button type="button" class="mj-v2-quiet" data-act="dict" data-t="qAns">말로 답하기</button>` : ""}<button type="button" class="mj-v2-save" data-act="saveQ">저장</button></span>
-        </div>
-        <p>답은 우리 가게 › 가게 이야기에 모여서 다음 글에 쓰여요.</p>
-      </section>
-      <section class="mj-v2-home-card mj-v2-sum">
-        <button type="button" class="mj-v2-row" data-act="nav" data-v="status">
-          <span><b>이번 주 올린 글</b><span>목표 ${input.weekGoal}건 중 ${input.weekCount}건</span></span>
-          <span class="mj-v2-dots" aria-hidden="true">${dots}</span>
-          ${chev}
-        </button>
-        <button type="button" class="mj-v2-row" data-act="nav" data-v="library">
-          <span><b>자료함</b><span>사진 ${input.photoCount} · 이야기 ${input.storyCount}</span></span>
-          <span class="mj-v2-thumbs">${thumbs}</span>
-          ${chev}
-        </button>
-      </section>
+      <div class="mj-v2-home-main">
+        ${draft}
+        ${todos}
+        <section class="mj-v2-home-card mj-v2-start">
+          <h2>오늘 무엇을 올릴까요?</h2>
+          <p>사진 한 장이면 블로그·인스타·쇼츠 글이 한 번에 나와요.</p>
+          <div>
+            <button type="button" class="is-photo" data-act="homePhoto">${v2Icon("camera", 26)}<span>사진으로 시작</span></button>
+            <button type="button" data-act="homeIdea">${v2Icon("pencil", 26)}<span>글부터 시작</span></button>
+          </div>
+        </section>
+        <section class="mj-v2-home-card mj-v2-q">
+          <span class="mj-v2-pill is-quiet">오늘의 질문 · 30초</span>
+          <h2>${esc(input.question)}</h2>
+          <label class="sr" for="qAns">오늘의 답</label>
+          <textarea id="qAns" class="mj-v2-input" rows="3" placeholder="말하듯 짧게 적어 주세요">${esc(input.answer)}</textarea>
+          <div class="mj-v2-q-actions">
+            <button type="button" class="mj-v2-textlink" data-act="nextQ">다른 질문</button>
+            <span>${input.showMic ? `<button type="button" class="mj-v2-quiet" data-act="dict" data-t="qAns">말로 답하기</button>` : ""}<button type="button" class="mj-v2-save" data-act="saveQ">저장</button></span>
+          </div>
+          <p>답은 우리 가게 › 가게 이야기에 모여서 다음 글에 쓰여요.</p>
+        </section>
+      </div>
+      <div class="mj-v2-home-side">
+        <section class="mj-v2-home-card mj-v2-topics">
+          <div class="mj-v2-sec"><h2>이런 글은 어때요</h2><button type="button" class="mj-v2-textlink" data-act="aiTopics">더 보기</button></div>
+          ${topics}
+        </section>
+        <section class="mj-v2-home-card mj-v2-sum">
+          <button type="button" class="mj-v2-row" data-act="nav" data-v="status">
+            <span class="mj-v2-row-ico" aria-hidden="true">${v2Icon("chart", 22)}</span>
+            <span><b>이번 주 올린 글</b><span>목표 ${input.weekGoal}건 중 ${input.weekCount}건</span></span>
+            <span class="mj-v2-dots" aria-hidden="true">${dots}</span>
+            ${chev}
+          </button>
+          <button type="button" class="mj-v2-row" data-act="nav" data-v="library">
+            <span class="mj-v2-row-ico" aria-hidden="true">${v2Icon("box", 22)}</span>
+            <span><b>자료함</b><span>사진 ${input.photoCount} · 이야기 ${input.storyCount}</span></span>
+            <span class="mj-v2-thumbs">${thumbs}</span>
+            ${chev}
+          </button>
+        </section>
+      </div>
     </div>
   </div>`;
 }
 
 const NAV = [
-  { id: "home", label: "오늘" },
-  { id: "status", label: "현황" },
-  { id: "create", label: "새 글" },
-  { id: "store", label: "우리 가게" },
-  { id: "library", label: "자료함" },
+  { id: "home", label: "오늘", icon: "home" },
+  { id: "status", label: "현황", icon: "chart" },
+  { id: "create", label: "새 글", icon: "plus" },
+  { id: "store", label: "우리 가게", icon: "store" },
+  { id: "library", label: "자료함", icon: "box" },
 ];
 
 export function v2AppNav(input: {
@@ -139,7 +147,7 @@ export function v2AppNav(input: {
   accountOpen: boolean;
 }) {
   const current = (id: string) => input.view === id ? ` aria-current="page"` : "";
-  const sideItem = (id: string, label: string) => `<button type="button" class="mj-v2-side-item" data-act="nav" data-v="${id}"${current(id)}>${esc(label)}</button>`;
+  const sideItem = (id: string, label: string, icon: string) => `<button type="button" class="mj-v2-side-item" data-act="nav" data-v="${id}"${current(id)}>${v2Icon(icon, 22)}<span>${esc(label)}</span></button>`;
   const account = input.loggedIn
     ? `<button type="button" class="mj-v2-side-account" data-act="v2Account" aria-expanded="${input.accountOpen}"><span><b>${esc(input.shop || "사장님")}</b><span>${esc(input.email)}</span></span>${chev}</button>
       <div class="mj-v2-account-menu"${input.accountOpen ? "" : " hidden"}>
@@ -148,20 +156,20 @@ export function v2AppNav(input: {
       </div>`
     : `<button type="button" class="mj-v2-side-account" data-act="nav" data-v="login"><span><b>로그인</b><span>가입하고 이어서 써요</span></span>${chev}</button>`;
   const side = `<button type="button" class="mj-v2-side-logo" data-act="goLanding"><img src="/brand/logo-horizontal.svg" alt="마중물ON"></button>
-    <button type="button" class="mj-v2-side-new" data-act="nav" data-v="create"${current("create")}>새 글 만들기</button>
-    ${sideItem("home", "오늘")}
-    ${sideItem("status", "현황")}
-    ${sideItem("store", "우리 가게")}
-    ${sideItem("library", "자료함")}
+    <button type="button" class="mj-v2-side-new" data-act="nav" data-v="create"${current("create")}>${v2Icon("plus", 20, 2.4)}새 글 만들기</button>
+    ${sideItem("home", "오늘", "home")}
+    ${sideItem("status", "현황", "chart")}
+    ${sideItem("store", "우리 가게", "store")}
+    ${sideItem("library", "자료함", "box")}
     <div class="mj-v2-side-foot">
-      <a href="${input.loggedIn ? "/billing" : "/pricing"}"><span><b>요금제</b>${input.plan ? `<span>${esc(input.plan)}</span>` : ""}</span>${chev}</a>
-      <a href="/guide"><span><b>사용법</b></span>${chev}</a>
+      <a href="${input.loggedIn ? "/billing" : "/pricing"}">${v2Icon("card", 22)}<span><b>요금제</b>${input.plan ? `<span>${esc(input.plan)}</span>` : ""}</span>${chev}</a>
+      <a href="/guide">${v2Icon("book", 22)}<span><b>사용법</b></span>${chev}</a>
       ${account}
     </div>`;
   const bottom = NAV.map((item) => {
     const dot = item.id === "status" && input.statusDot ? `<i class="mj-v2-dot"></i>` : "";
-    if (item.id === "create") return `<button type="button" class="mj-v2-tab is-new" data-act="nav" data-v="create"${current("create")}><span aria-hidden="true">+</span>새 글</button>`;
-    return `<button type="button" class="mj-v2-tab" data-act="nav" data-v="${item.id}"${current(item.id)}><span>${dot}</span>${esc(item.label)}</button>`;
+    if (item.id === "create") return `<button type="button" class="mj-v2-tab is-new" data-act="nav" data-v="create"${current("create")}><span aria-hidden="true">${v2Icon("plus", 20, 2.4)}</span>새 글</button>`;
+    return `<button type="button" class="mj-v2-tab" data-act="nav" data-v="${item.id}"${current(item.id)}><span>${v2Icon(item.icon, 23)}${dot}</span>${esc(item.label)}</button>`;
   }).join("");
   return { side, bottom };
 }
