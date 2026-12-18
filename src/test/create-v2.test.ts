@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createV2Making, createV2Review, issuesForChannel, syncUiVersion } from "@/majungmul/create-v2";
+import { createV2Done, createV2Making, createV2Publish, createV2Review, createV2Shorts, devV2PreviewPlace, devV2State, formatMemberQuota, issuesForChannel, shortsMakingSteps, shortsSetupLine, syncUiVersion } from "@/majungmul/create-v2";
+import { youtubeAnswered } from "@/majungmul/official-publish";
 
 function memory() {
   const data = new Map<string, string>();
@@ -102,5 +103,163 @@ describe("create v2 step 2", () => {
     expect(html).not.toContain("예시 가게는 저장하지 않아요");
     expect(html).toContain("0번 남음");
     expect(html).toContain("disabled");
+  });
+});
+
+const shortsBase = {
+  mode: "narration" as const,
+  topic: "유자 라떼",
+  caption: "유자 라떼 한 잔",
+  photo: "/media/demo/yuja-latte.png",
+  photoCount: 2,
+  menuOpen: false,
+  example: true,
+  note: "예시 가게는 저장하지 않고, AI를 부르지 않아요.",
+  allowance: "쇼츠 1편을 써요 · 남은 2편 → 1편",
+  style: "menu" as const,
+  voice: "marin" as const,
+  music: "bright" as const,
+  images: "ai" as const,
+  provider: "openai" as const,
+  failedStage: "",
+  videoUrl: "",
+  promoMode: "original" as const,
+};
+
+describe("create v2 steps 3 and 4", () => {
+  it("opens the shorts choice without starting a generator", () => {
+    const html = createV2Shorts({ ...shortsBase, screen: "type" });
+    expect(html).toContain("내레이션 쇼츠");
+    expect(html).toContain("영상 쇼츠");
+    expect(html).toContain("이번엔 쇼츠 없이 넘어가기");
+    expect(html).toContain('data-act="shortsMode"');
+    expect(html).not.toContain('data-act="shortsGenerate"');
+    expect(html).toContain("3/4 쇼츠");
+  });
+
+  it("keeps the current shorts settings and renames the script engines", () => {
+    const html = createV2Shorts({ ...shortsBase, screen: "settings" });
+    expect(html).toContain("메뉴·상품 강조");
+    expect(html).toContain("가게 소개");
+    expect(html).toContain("방문 유도");
+    expect(html).toContain("AI 연출 3장");
+    expect(html).toContain("원본 사진만");
+    expect(html).toContain("부드러운");
+    expect(html).toContain("차분한");
+    expect(html).toContain("음성 없이");
+    expect(html).toContain("밝은 리듬");
+    expect(html).toContain("재치 있게");
+    expect(html).toContain("ChatGPT");
+    expect(html).toContain("깔끔하게");
+    expect(html).toContain("Claude");
+    expect(html).toContain("샘플 쇼츠 보기");
+    expect(html).toContain("유자 라떼");
+    expect(html).toContain('data-act="v2Shorts" data-v="making"');
+  });
+
+  it("uses the cover photo when a sample video is missing", () => {
+    const html = createV2Shorts({ ...shortsBase, screen: "done" });
+    expect(html).toContain("예시 가게는 쇼츠 대신 대표 사진을 보여 드려요");
+    expect(html).toContain(shortsSetupLine({ mode: "narration", voice: "marin", music: "bright", images: "ai" }));
+    expect(html).toContain("/media/demo/yuja-latte.png");
+    expect(html).not.toContain("<video");
+    expect(html).toContain("이 쇼츠 쓰기");
+    expect(html).toContain("설정 바꿔서 다시 만들기");
+  });
+
+  it("shows the failed shorts actions", () => {
+    const html = createV2Shorts({ ...shortsBase, screen: "failed", failedStage: "장면 이미지에서 멈췄어요" });
+    expect(html).toContain("장면 이미지에서 멈췄어요");
+    expect(html).toContain("쇼츠 횟수는 빠지지 않았어요");
+    expect(html).toContain("이어서 만들기");
+    expect(html).toContain("쇼츠 없이 넘어가기");
+  });
+
+  it("dims the page behind a channel sheet and closes from that dim", () => {
+    const html = createV2Publish({
+      channels: [{ id: "insta", name: "인스타그램", on: true, enabled: true, summary: "사진 2장 · 74/2,200자", warn: false, connectLabel: "", guideHref: "" }],
+      menuOpen: false,
+      example: true,
+      guest: false,
+      note: "",
+      sheet: { id: "insta", name: "인스타그램", official: true, title: "", text: "본문", photos: [], notice: "" },
+    });
+    expect(html).toContain("mj-v2-dim");
+    expect(html).toContain('data-act="v2SheetClose"');
+    expect(html).toContain("official-publish-panel");
+    expect(html).toContain("지금 바로 공개로 올려요");
+    expect(html).toContain("1곳에 지금 올리기");
+    expect(html).not.toContain("계정 연결은 이 브라우저에서 2시간");
+  });
+
+  it("uses the right particle and does not say an example post was sent", () => {
+    const html = createV2Done({
+      topic: "이번 주 시즌 음료 소개",
+      channels: [{ name: "인스타그램", url: "" }],
+      ideas: [],
+      menuOpen: false,
+      example: true,
+    });
+    expect(html).toContain("이번 주 시즌 음료 소개를 고른 곳에 보내는 화면이에요.");
+    expect(html).not.toContain("보냈어요");
+  });
+
+  it("keeps a dev-only preview address off the production host", () => {
+    expect(devV2State("?ui=v2&v2state=shortsFailed", "dev.maonai.co.kr")).toBe("shortsFailed");
+    expect(devV2State("?v2state=shortsFailed", "localhost")).toBe("shortsFailed");
+    expect(devV2State("?v2state=shortsFailed", "maonai.co.kr")).toBe("");
+    expect(devV2State("?v2state=nope", "dev.maonai.co.kr")).toBe("");
+    expect(devV2PreviewPlace("shortsFailed")).toEqual({ step: 3, screen: "failed" });
+    expect(devV2PreviewPlace("publishDone")).toEqual({ step: 4, screen: "publish" });
+  });
+
+  it("counts the blog switch and names the separate publish path", () => {
+    const html = createV2Publish({
+      channels: [
+        { id: "blog", name: "네이버 블로그", on: true, enabled: true, summary: "별도 발행 경로", warn: false, connectLabel: "", guideHref: "" },
+        { id: "insta", name: "인스타그램", on: true, enabled: true, summary: "AI 홍보 이미지 1장 · 74/2200자", warn: false, connectLabel: "", guideHref: "" },
+      ],
+      menuOpen: false,
+      example: true,
+      guest: false,
+      note: "",
+      sheet: { id: "blog", name: "네이버 블로그", official: false, title: "제목", text: "본문", photos: ["/media/demo/yuja-latte.png"], notice: "네이버 블로그는 별도 발행 경로를 사용해요. 올리면 현황에 네이버 예약발행 등록으로 보여요." },
+    });
+    expect(html).toContain("2곳에 지금 올리기");
+    expect(html).toContain("별도 발행 경로");
+    expect(html).toContain("네이버 예약발행 등록");
+    expect(html).not.toContain("API");
+    expect(html).toContain('data-act="v2PublishOne"');
+    expect(html).not.toContain("disabled");
+  });
+
+  it("names the shorts stages the generator already reports", () => {
+    expect(shortsMakingSteps("ChatGPT로 대본과 세 장면을 구성하고 있어요…").find((step) => step.state === "now")?.label).toBe("대본");
+    expect(shortsMakingSteps("2/3 장면 · 한국어 내레이션을 만들고 있어요…").find((step) => step.state === "now")?.label).toBe("목소리");
+    expect(shortsMakingSteps("영상 합성 중 · 0 / 15초").find((step) => step.state === "now")?.label).toBe("합치기");
+    expect(youtubeAnswered({ officialMediaCache: { platforms: { youtube: { madeForKids: "false", alteredContent: "true" } } } })).toBe(true);
+    expect(youtubeAnswered({})).toBe(false);
+  });
+});
+
+describe("member quota copy", () => {
+  it("says a free total without a year label and without the duplicate trial count", () => {
+    const line = formatMemberQuota({
+      lifetime: false,
+      period: "year",
+      createLimit: 5,
+      created: 1,
+      shortsLimit: 2,
+      status: "active",
+      serviceGrants: [{ serviceName: "체험", status: "active", createLimit: 5, created: 0 }],
+    });
+    expect(line).toBe("글 세트 1/5회 · 쇼츠 2편");
+    expect(line).not.toContain("올해");
+    expect(line).not.toContain("체험");
+    expect(line).not.toContain("고칠 수 있어요");
+  });
+
+  it("keeps a period word for a paid plan", () => {
+    expect(formatMemberQuota({ period: "month", createLimit: 30, created: 2, shortsLimit: 10, status: "active" })).toBe("이번 달 글 세트 2/30회 · 쇼츠 10편");
   });
 });

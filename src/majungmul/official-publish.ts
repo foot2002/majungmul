@@ -27,6 +27,7 @@ export type OfficialContext = {
   getVideo?: () => Blob | null;
   videoSourceKey?: () => string;
   persist: () => Promise<unknown> | void;
+  mediaLabel?: () => string;
   onJob?: (platform: OfficialPlatform, job: OfficialJob) => void;
   onSelect?: (platform: OfficialPlatform) => void;
   manageOnly?: boolean;
@@ -39,7 +40,7 @@ type Receipt = {
   draft?: { title: string; text: string };
 };
 type MediaChoice = {
-  mode: "photos" | "generated" | "file";
+  mode: "photos" | "generated" | "file" | "text";
   madeForKids: string;
   alteredContent: string;
   file?: OfficialMediaEntry;
@@ -136,6 +137,23 @@ export function mountOfficialPublish(
     if (host) getPanel(platform).mount(host);
   }
 }
+const answered = (value?: string) => value === "true" || value === "false";
+
+/** YouTube cannot publish until both required answers are stored on the flow. */
+export function youtubeAnswered(flow: {
+  officialMediaCache?: { platforms?: { youtube?: { madeForKids?: string; alteredContent?: string } } };
+} | null | undefined) {
+  const choice = flow?.officialMediaCache?.platforms?.youtube;
+  return answered(choice?.madeForKids) && answered(choice?.alteredContent);
+}
+
+export function savedOfficialMode(
+  flow: { officialMediaCache?: { platforms?: Partial<Record<OfficialPlatform, { mode?: string }>> } } | null | undefined,
+  platform: OfficialPlatform,
+) {
+  return flow?.officialMediaCache?.platforms?.[platform]?.mode || "";
+}
+
 export async function publishOfficialSelected(platforms: OfficialPlatform[]): Promise<void> {
   if (batch) throw new Error("선택한 SNS 게시를 확인하고 있어요.");
   const token = Symbol("official publish");
@@ -217,7 +235,7 @@ export class OfficialPanel {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private polling = false;
   private error = "";
-  private mediaMode: "photos" | "generated" | "file";
+  private mediaMode: "photos" | "generated" | "file" | "text";
   private file: File | null = null;
   private fileSourceKey = "";
   private fileExpiresAt = Infinity;
@@ -240,8 +258,9 @@ export class OfficialPanel {
     const choice = (context.flow as Flow).officialMediaCache?.platforms[platform];
     if (
       choice &&
-      ["photos", "generated", "file"].includes(choice.mode) &&
-      !(platform === "youtube" && choice.mode === "photos")
+      ["photos", "generated", "file", "text"].includes(choice.mode) &&
+      !(platform === "youtube" && (choice.mode === "photos" || choice.mode === "text")) &&
+      !(platform === "instagram" && choice.mode === "text")
     )
       this.mediaMode = choice.mode;
     this.madeForKids = ["true", "false"].includes(choice?.madeForKids || "")
@@ -504,7 +523,11 @@ export class OfficialPanel {
       )
         throw new Error("유튜브 제목을 1~100자로 조정해 주세요.");
       let blobs: Blob[];
-      if (this.mediaMode === "photos") {
+      if (this.mediaMode === "text") {
+        if (this.platform === "instagram" || this.platform === "youtube")
+          throw new Error("이 채널은 사진이나 영상이 필요해요.");
+        blobs = [];
+      } else if (this.mediaMode === "photos") {
         if (draft.mediaError) throw new Error(draft.mediaError);
         if (draft.photos.length > 5) throw new Error("게시할 사진을 5장 이하로 선택해 주세요.");
         if (this.platform === "instagram" && !draft.photos.length)
@@ -657,9 +680,132 @@ export class OfficialPanel {
       this.draw();
     }
   }
+  private drawSheet(host: HTMLElement) {
+    const p = this.platform;
+    const draft = this.context.getDraft(p);
+    const locked = this.sending || this.loading || !!this.receipt;
+    const disabled = locked ? "disabled" : "";
+    const info = this.info;
+    const account = info?.accounts.find((item) => item.id === info.selectedAccountId);
+    const mediaLabel = this.context.mediaLabel?.() || `사진 ${draft.photos.length}장`;
+    const radio = (mode: "photos" | "generated" | "file" | "text", label: string, extra = "") => {
+      const on = this.mediaMode === mode;
+      return `<button type="button" role="radio" aria-checked="${on}" class="${on ? "is-on" : ""}" data-official="mode" data-v="${mode}" ${disabled}><i aria-hidden="true"></i><span>${label}</span>${extra}</button>`;
+    };
+    const thumbs =
+      this.mediaMode === "photos" && draft.photos.length
+        ? `<span class="mj-v2-choice-thumbs">${draft.photos
+            .slice(0, 5)
+            .map((src, index) => `<img src="${esc(src)}" alt="게시 사진 ${index + 1}">`)
+            .join("")}</span>`
+        : "";
+    const photos = radio("photos", mediaLabel, thumbs);
+    const generated = radio("generated", p === "youtube" ? "완성된 쇼츠" : "완성된 쇼츠 영상", p === "youtube" ? `<span class="mj-v2-hint">15초</span>` : "");
+    const file = radio("file", "다른 MP4 영상 파일");
+    const textOnly = p === "threads" || p === "facebook" ? radio("text", "사진 없이 글만") : "";
+    const choices = p === "youtube" ? `${generated}${file}` : `${photos}${generated}${file}${textOnly}`;
+    const yesNo = (name: "kids" | "altered", current: string) =>
+      ["false", "true"]
+        .map((value) => {
+          const label = name === "kids" ? (value === "false" ? "아니요" : "예") : value === "true" ? "예" : "아니요";
+          const on = current === value;
+          return `<button type="button" role="radio" aria-checked="${on}" class="${on ? "is-on" : ""}" data-official="${name}" data-v="${value}" ${disabled}>${label}</button>`;
+        })
+        .join("");
+    const link = this.job?.status === "done" ? safeUrl(this.job.url) : "";
+    host.innerHTML = `<div class="mj-v2-sheet-body">
+      ${
+        this.previewOnly()
+          ? `<p class="mj-v2-account"><b>예시 가게</b> <span>연결됨</span></p><p class="mj-v2-hint">예시 가게에서는 실제로 올라가지 않아요.</p>`
+          : info?.connected
+            ? `<label class="mj-v2-account">@${esc(account?.name || "연결됨")} · 바꾸기<select name="official-account" aria-label="계정 바꾸기" ${disabled}><option value="">선택해 주세요</option>${info.accounts.map((item) => `<option value="${esc(item.id)}" ${item.id === info.selectedAccountId ? "selected" : ""}>${esc(item.name)}</option>`).join("")}</select></label>`
+            : `<button type="button" class="mj-v2-connect" data-official="connect" ${!info?.configured || locked ? "disabled" : ""}>계정 연결</button>`
+      }
+      ${info && !info.configured ? `<p class="mj-v2-hint">지금은 이 채널 연결을 준비 중이에요.</p>` : ""}
+      <div class="mj-v2-card"><span class="mj-v2-card-head"><span>${p === "youtube" ? "올릴 영상" : "올릴 것"}</span></span>
+        <div class="mj-v2-radio" role="radiogroup" aria-label="${p === "youtube" ? "올릴 영상" : "올릴 것"}">${choices}</div>
+        ${this.mediaMode === "file" ? `<label class="mj-v2-label">MP4 · 100MB 이하<input class="mj-v2-input" type="file" name="official-video" accept="video/mp4,.mp4" ${disabled}></label><p class="mj-v2-hint">${this.file ? esc(this.file.name) : "영상 파일을 선택해 주세요."}</p>` : ""}
+        ${this.mediaMode === "generated" && !this.video() ? `<p class="mj-v2-hint">완성된 쇼츠가 있으면 그 영상을 올려요.</p>` : ""}
+        ${this.mediaMode === "photos" && draft.mediaError ? `<p class="mj-v2-hint">${esc(draft.mediaError)}</p>` : ""}
+      </div>
+      ${
+        p === "youtube"
+          ? `<label class="mj-v2-label">제목<input class="mj-v2-input" data-draft="title" value="${esc(draft.title)}" maxlength="100" ${disabled}></label>
+            <label class="mj-v2-label"><span>설명 <span data-count data-max="${LIMITS[p]}">${textLength(p, draft.text)} / ${LIMITS[p].toLocaleString("ko-KR")}자</span></span><textarea class="mj-v2-input" data-draft="body" rows="3" ${disabled}>${esc(draft.text)}</textarea></label>
+            <div id="yt-questions">
+              <p class="mj-v2-hint">유튜브가 올릴 때마다 꼭 묻는 질문이에요</p>
+              <div role="radiogroup" aria-label="아동용 콘텐츠인가요?"><span>아동용 콘텐츠인가요?${this.madeForKids ? "" : ` <b class="is-warn">답해 주세요</b>`}</span><div class="mj-v2-yn">${yesNo("kids", this.madeForKids)}</div></div>
+              <div role="radiogroup" aria-label="사실적으로 보이는 AI 생성·변경 콘텐츠인가요?"><span>사실적으로 보이는 AI 생성·변경 콘텐츠인가요?${this.alteredContent ? "" : ` <b class="is-warn">답해 주세요</b>`}</span><div class="mj-v2-yn">${yesNo("altered", this.alteredContent)}</div></div>
+            </div>`
+          : `<div class="mj-v2-card"><div class="mj-v2-card-head"><span>올릴 글</span><span>${textLength(p, draft.text).toLocaleString("ko-KR")} / ${LIMITS[p].toLocaleString("ko-KR")}자</span></div><p class="mj-v2-copy">${esc(draft.text)}</p></div>`
+      }
+      ${this.error ? `<p class="mj-v2-hint" role="alert">${esc(this.error)}</p>` : ""}
+      ${this.job ? `<p role="status"><b>${STATE[this.job.status]}</b> ${esc(this.job.message)}</p>` : ""}
+      ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">게시된 콘텐츠 보기</a>` : ""}
+      ${!this.receipt ? `<button type="button" class="mj-v2-quiet" data-official="publish" ${this.previewOnly() ? "" : locked || !info?.configured ? "disabled" : ""}>이 채널에만 지금 올리기</button>` : ""}
+    </div>`;
+    const accountSelect = host.querySelector<HTMLSelectElement>('[name="official-account"]');
+    if (accountSelect)
+      accountSelect.onchange = () => {
+        if (!accountSelect.value || locked) return;
+        this.loading = true;
+        this.draw();
+        void this.client
+          .select(accountSelect.value)
+          .then((next) => {
+            this.active();
+            this.info = next;
+            this.error = "";
+          })
+          .catch((error: Error) => {
+            if (!this.disposed) this.error = error.message;
+          })
+          .finally(() => {
+            this.loading = false;
+            this.draw();
+          });
+      };
+    const video = host.querySelector<HTMLInputElement>('[name="official-video"]');
+    if (video)
+      video.onchange = () => {
+        this.file = video.files?.[0] || null;
+        this.fileSourceKey = this.sourceKey();
+        this.fileExpiresAt = Infinity;
+        this.savePreferences();
+        if (!this.file) delete this.mediaCache().platforms[this.platform]!.file;
+        this.draw();
+      };
+    host.onclick = (event) => {
+      const button = (event.target as Element).closest<HTMLButtonElement>("[data-official]");
+      if (!button || button.disabled) return;
+      const kind = button.dataset.official || "";
+      if (kind === "mode" && button.dataset.v) {
+        const next = button.dataset.v;
+        if (next === "photos" || next === "generated" || next === "file" || next === "text") {
+          this.mediaMode = next;
+          this.savePreferences();
+          this.draw();
+        }
+        return;
+      }
+      if ((kind === "kids" || kind === "altered") && button.dataset.v) {
+        if (kind === "kids") this.madeForKids = button.dataset.v;
+        else this.alteredContent = button.dataset.v;
+        this.savePreferences();
+        this.draw();
+        return;
+      }
+      event.preventDefault();
+      void this.action(kind);
+    };
+  }
   private draw() {
     const host = this.host;
     if (!host?.isConnected || this.disposed) return;
+    if (host.dataset.sheet === "v2") {
+      this.drawSheet(host);
+      return;
+    }
     const p = this.platform,
       draft = this.context.getDraft(p),
       locked = this.sending || this.loading || !!this.receipt;

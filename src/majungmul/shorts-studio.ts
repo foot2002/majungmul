@@ -191,7 +191,7 @@ function selectMode(next: ShortsMode) {
     error = "";
     editorOpen = false;
     previewIndex = 0;
-    provider = next === "video" ? "openai" : resolveAiProvider(status!);
+    provider = next === "video" ? "openai" : status ? resolveAiProvider(status) : "openai";
     useAiImages = next === "narration" && !!config?.image;
     narrated = next === "video" || !!config?.speech;
   }
@@ -271,6 +271,23 @@ function project() {
       ...assets[i],
       image: assets[i]?.image || original(i).src,
     })),
+  };
+}
+
+export function shortsStudioSnapshot() {
+  const pointCost = shortsPoints?.cost ?? SHORTS_POINT_COST;
+  return {
+    mode,
+    busy: !!job,
+    stage,
+    error,
+    resultUrl: result?.url || "",
+    style: scriptStyle,
+    voice: (narrated ? voice : "none") as "marin" | "cedar" | "none",
+    music,
+    images: (useAiImages ? "ai" : "photos") as "ai" | "photos",
+    provider: (provider === "anthropic" ? "anthropic" : "openai") as "openai" | "anthropic",
+    shortsLeft: shortsPoints ? shortsLeft(shortsPoints.balance, pointCost) : null,
   };
 }
 
@@ -543,7 +560,7 @@ export async function handleShortsAction(
   }
   if (!brief || job) return true;
   if (action === "shortsMode") {
-    if ((value === "narration" || value === "video") && value !== mode && status) selectMode(value);
+    if ((value === "narration" || value === "video") && value !== mode && (status || exampleShop())) selectMode(value);
     render();
     return true;
   }
@@ -565,7 +582,7 @@ export async function handleShortsAction(
   }
   if (action === "shortsProvider") {
     if (mode === "video") return true;
-    if (provider !== value && status?.providers.some((p) => p.id === value && p.configured)) {
+    if (provider !== value && (exampleShop() || status?.providers.some((p) => p.id === value && p.configured))) {
       provider = value as AiProvider;
       script = null;
       releaseShortsVideos(assets);
