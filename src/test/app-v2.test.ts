@@ -36,6 +36,21 @@ describe("v2 today", () => {
     expect(html).toContain("가게 이야기");
     expect(html).toContain("목표 3건 중 1건");
     expect(html).toContain("사진 3 · 이야기 1");
+    expect(html.indexOf("쓰던 글")).toBeLessThan(html.indexOf("오늘 무엇을 올릴까요?"));
+    expect(html).toContain("mj-v2-home-main");
+    expect(html).toContain("mj-v2-home-side");
+    expect(html).toContain('d="M4 8h3l2-3h6l2 3h3v11H4z"');
+  });
+
+  it("keeps a draft without a photo in a square pencil slot", () => {
+    const bare = viewV2Home({
+      greeting: false, shop: "온기카페", quota: "", quotaHref: "/pricing",
+      draft: { title: "", step: "1/4 기본 입력", photo: "", when: "오늘 오전 9:00" },
+      todos: [], topics: [], question: "질문", answer: "", showMic: false,
+      weekCount: 0, weekGoal: 3, photoCount: 0, storyCount: 0, thumbs: [],
+    });
+    expect(bare).toContain("mj-v2-draft-ph");
+    expect(bare).toContain('d="M5 19l1-4L16 5l3 3L9 18zM14 7l3 3"');
   });
 
   it("replaces the three notices with one list and strikes finished rows", () => {
@@ -46,8 +61,8 @@ describe("v2 today", () => {
       quotaHref: "/pricing",
       draft: null,
       todos: [
-        { title: "가게 정보 채우기", detail: "2분이면 돼요 · 7개 중 2개 채움", done: false, act: "openSetup" },
-        { title: "3분 사용법 보기", detail: "다 봤어요", done: true, act: "v2OpenGuide" },
+        { title: "가게 정보 채우기", detail: "2분이면 돼요 · 7개 중 2개 채움", done: false, act: "openSetup", icon: "store" },
+        { title: "3분 사용법 보기", detail: "다 봤어요", done: true, act: "v2OpenGuide", icon: "book" },
       ],
       topics: [],
       question: "질문",
@@ -86,5 +101,8 @@ describe("v2 app chrome", () => {
     expect(nav.side).toContain("가입 정보 수정");
     expect(nav.side).toContain("로그아웃");
     expect(nav.side).toContain('data-act="goLanding"');
+    expect(nav.bottom).toContain('d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"');
+    expect(nav.bottom).toContain('d="M5 20V10M12 20V4M19 20v-7"');
+    expect(nav.side).toContain('d="M4 9l1.5-5h13L20 9M4 9h16v2a3 3 0 0 1-5.3 2 3 3 0 0 1-5.4 0A3 3 0 0 1 4 11zM5 13v7h14v-7M10 20v-4h4v4"');
   });
 });
