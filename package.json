@@ -75,6 +75,7 @@
     "input-otp": "^1.4.2",
     "lucide-react": "^0.575.0",
     "mammoth": "^1.13.0",
+    "nodemailer": "^10.6.7",
     "pdfjs-dist": "^6.5.438",
     "postgres": "^4.1.1",
     "react": "^19.2.0",

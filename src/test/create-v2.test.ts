@@ -360,4 +360,17 @@ describe("member quota copy", () => {
   it("keeps a period word for a paid plan", () => {
     expect(formatMemberQuota({ period: "month", createLimit: 30, created: 2, shortsLimit: 10, status: "active" })).toBe("이번 달 글 세트 2/30회 · 쇼츠 10편");
   });
+
+  it("shows remaining shorts, storage, and a stopped service", () => {
+    expect(formatMemberQuota({
+      lifetime: true,
+      createLimit: 5,
+      created: 1,
+      shortsLimit: 2,
+      shortsRemaining: 2,
+      storageLabel: "7일",
+      status: "active",
+    })).toBe("글 세트 1/5회 · 쇼츠 2편 남음 · 보관 7일");
+    expect(formatMemberQuota({ serviceStopped: true, createLimit: 5, created: 1 })).toBe("이용 중인 서비스가 중지되어 글을 만들 수 없어요.");
+  });
 });

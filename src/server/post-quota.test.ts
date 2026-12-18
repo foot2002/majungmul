@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FREE_MEMBER_POSTS } from "./billing-plans";
-import { assignCreates, freePostGrant, periodStart, planPostWrites, type LedgerRow, type PostGrant, type PostSnap } from "./post-quota";
+import { assignCreates, freePostGrant, periodStart, planPostWrites, postingBuckets, type LedgerRow, type PostGrant, type PostSnap } from "./post-quota";
 
 const grant: PostGrant = { status: "active", period: "day", createLimit: 1, editLimit: 3 };
 const now = new Date("2026-12-02T06:30:00.000Z"); // 2026-12-02 15:30 KST, Wednesday
@@ -174,5 +174,37 @@ describe("assignCreates", () => {
       });
       expect(next.ok).toBe(false);
     }
+  });
+});
+
+describe("postingBuckets", () => {
+  const base = { id: "base", grant: { status: "active" as const, period: "year" as const, createLimit: 5, editLimit: 3 }, lifetime: true };
+  const trial = { id: "trial", code: "trial", grant: { status: "active" as const, period: "year" as const, createLimit: 5, editLimit: 3 } };
+  const basic = { id: "basic", code: "basic", grant: { status: "active" as const, period: "day" as const, createLimit: 1, editLimit: 3 }, monthlyLimit: 30 };
+
+  it("uses the trial service for an unpaid member and does not add the base grant", () => {
+    const buckets = postingBuckets(base, [trial]);
+    const result = assignCreates({
+      buckets,
+      now,
+      creates: [{ postId: "p1", createdAt: now }],
+      usage: Array.from({ length: 5 }, (_, index) => ({ bucketId: "trial", createdAt: new Date(now.getTime() - (index + 1) * 86400000) })),
+    });
+    expect(buckets.map((bucket) => [bucket.id, bucket.grant.status, bucket.lifetime])).toEqual([["base", "inactive", true], ["trial", "active", true]]);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain("5회");
+  });
+
+  it("keeps a paid plan on its own period and leaves the trial unused", () => {
+    const buckets = postingBuckets(base, [trial, basic]);
+    const result = assignCreates({
+      buckets,
+      now,
+      creates: [{ postId: "p2", createdAt: now }],
+      usage: [{ bucketId: "basic", createdAt: now }],
+    });
+    expect(buckets.some((bucket) => bucket.code === "trial")).toBe(false);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain("하루에는");
   });
 });

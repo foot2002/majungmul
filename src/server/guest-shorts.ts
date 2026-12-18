@@ -84,7 +84,7 @@ export function createPostgresGuestShorts(db: Sql = getDb()): GuestShortsLedger 
     async insert(owner, ip, at) {
       await db`
         insert into ai_usage (id, owner, ip, task, units, status, created_at, settled_at)
-        values (${randomUUID()}::uuid, ${owner}, ${ip}, ${GUEST_SHORTS_TASK}, 100, 'done', ${new Date(at)}, ${new Date(at)})
+        values (${randomUUID()}::uuid, ${owner}, ${ip}, ${GUEST_SHORTS_TASK}, 1, 'done', ${new Date(at)}, ${new Date(at)})
       `;
     },
   };

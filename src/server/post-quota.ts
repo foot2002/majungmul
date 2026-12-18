@@ -1,6 +1,8 @@
 import type { TransactionSql } from "postgres";
-import { FREE_MEMBER_PERIOD, FREE_MEMBER_POSTS } from "./billing-plans";
+import { FREE_MEMBER_PERIOD, FREE_MEMBER_POSTS, planByCode } from "./billing-plans";
 import type { getDb } from "./db";
+import { grantCovers } from "./grant-dates";
+import { bestPolicy, SERVICE_STOPPED, type MakePriority, type ServicePolicy, type StorageLabel } from "./service-access";
 
 export const PERIODS = ["day", "week", "month", "year", "none"] as const;
 export const GRANT_STATUSES = ["active", "inactive"] as const;
@@ -33,7 +35,27 @@ export type GrantBucket = {
   id: string;
   grant: PostGrant;
   lifetime?: boolean;
+  monthlyLimit?: number;
+  code?: string;
+  stopped?: boolean;
+  storageLabel?: StorageLabel;
+  makePriority?: MakePriority;
 };
+
+export function postingBuckets(base: GrantBucket, services: GrantBucket[]): GrantBucket[] {
+  const paid = services.some(
+    (item) => item.grant.status === "active" && (item.code === "basic" || item.code === "pro") && item.grant.createLimit > 0,
+  );
+  if (paid) {
+    return [
+      { ...base, grant: { ...base.grant, status: "inactive" as const } },
+      ...services.filter((item) => item.code !== "trial"),
+    ];
+  }
+  const trial = services.find((item) => item.code === "trial" && item.grant.status === "active" && item.grant.createLimit > 0);
+  if (!trial) return [base, ...services];
+  return [{ ...base, grant: { ...base.grant, status: "inactive" as const } }, { ...trial, lifetime: true }];
+}
 
 /** Old dev defaults used 1000/day or year. Free members keep 5 post sets in total, with no refill. */
 export function freePostGrant(grant: PostGrant, paid: boolean) {
@@ -170,27 +192,37 @@ export function assignCreates(input: {
     return { ok: false, error: "새 글 권한이 꺼져 있어요. 관리자에게 문의해 주세요." };
   }
   const extra = new Map<string, number>();
+  const monthExtra = new Map<string, number>();
+  const monthStart = periodStart("month", input.now).getTime();
+  const usedSince = (bucketId: string, start: number) =>
+    input.usage.filter((row) => row.bucketId === bucketId && row.createdAt.getTime() >= start).length;
+  const blockReason = (item: GrantBucket) => {
+    const start = item.lifetime ? 0 : periodStart(item.grant.period, input.now).getTime();
+    if (usedSince(item.id, start) + (extra.get(item.id) || 0) >= item.grant.createLimit) return "period" as const;
+    if (item.monthlyLimit && usedSince(item.id, monthStart) + (monthExtra.get(item.id) || 0) >= item.monthlyLimit) {
+      return "month" as const;
+    }
+    return null;
+  };
   const assignments: { postId: string; createdAt: Date; bucketId: string }[] = [];
   for (const create of input.creates) {
-    const bucket = active.find((item) => {
-      const start = item.lifetime ? 0 : periodStart(item.grant.period, input.now).getTime();
-      const used = input.usage.filter(
-        (row) => row.bucketId === item.id && row.createdAt.getTime() >= start,
-      ).length;
-      return used + (extra.get(item.id) || 0) < item.grant.createLimit;
-    });
+    const bucket = active.find((item) => !blockReason(item));
     if (!bucket) {
-      const only = active.length === 1 ? active[0] : null;
+      const monthBucket = active.find((item) => blockReason(item) === "month");
+      const only = active.length === 1 ? active[0] : active.find((item) => blockReason(item) === "period") || active[0];
       return {
         ok: false,
-        error: only
-          ? only.lifetime
-            ? `글 세트는 ${only.grant.createLimit}회까지 만들 수 있어요.`
-            : `${periodPhrase(only.grant.period)} 새 글을 ${only.grant.createLimit}건까지 만들 수 있어요.`
-          : "사용할 수 있는 글 생성 권한이 없어요. 관리자에게 문의해 주세요.",
+        error: monthBucket
+          ? `이번 달에는 새 글을 ${monthBucket.monthlyLimit}건까지 만들 수 있어요.`
+          : only
+            ? only.lifetime
+              ? `글 세트는 ${only.grant.createLimit}회까지 만들 수 있어요.`
+              : `${periodPhrase(only.grant.period)} 새 글을 ${only.grant.createLimit}건까지 만들 수 있어요.`
+            : "사용할 수 있는 글 생성 권한이 없어요. 관리자에게 문의해 주세요.",
       };
     }
     extra.set(bucket.id, (extra.get(bucket.id) || 0) + 1);
+    monthExtra.set(bucket.id, (monthExtra.get(bucket.id) || 0) + 1);
     assignments.push({ postId: create.postId, createdAt: create.createdAt, bucketId: bucket.id });
   }
   return { ok: true, assignments };
@@ -296,15 +328,56 @@ async function readLedger(db: Sql, userId: string): Promise<LedgerRow[]> {
 
 async function loadServiceBuckets(db: Sql, userId: string): Promise<GrantBucket[]> {
   const rows = await db`
-    select id, status, period, create_limit, edit_limit
-    from member_service_grants
-    where user_id = ${userId}::uuid
-    order by granted_at
+    select g.id, g.status, g.period, g.create_limit, g.edit_limit, g.starts_at, g.ends_at,
+           s.code, s.status as service_status, s.monthly_post_limit, s.storage_label, s.make_priority
+    from member_service_grants g
+    left join services s on s.id = g.service_id
+    where g.user_id = ${userId}::uuid
+    order by g.granted_at
   `;
-  return rows.map((row) => ({
-    id: String(row["id"]),
-    grant: asGrant(row as Record<string, unknown>),
-  }));
+  return rows.map((row) => {
+    const code = String(row["code"] || "");
+    const plan = planByCode(code);
+    const grant = asGrant(row as Record<string, unknown>);
+    const startsAt = row["starts_at"] ? new Date(row["starts_at"] as string | Date) : null;
+    const endsAt = row["ends_at"] ? new Date(row["ends_at"] as string | Date) : null;
+    const serviceStatus = row["service_status"] == null ? "active" : String(row["service_status"]);
+    const stopped = serviceStatus !== "active";
+    if (grant.status === "active" && (stopped || !grantCovers(startsAt, endsAt, new Date()))) grant.status = "inactive";
+    const rawMonthly = row["monthly_post_limit"];
+    const monthly = rawMonthly == null ? plan?.monthlyPosts || 0 : Number(rawMonthly);
+    const storage = row["storage_label"];
+    return {
+      id: String(row["id"]),
+      code,
+      grant,
+      lifetime: code === "trial",
+      ...(monthly > 0 ? { monthlyLimit: monthly } : {}),
+      stopped,
+      ...(storage === "7일" || storage === "1GB" || storage === "5GB" ? { storageLabel: storage } : {}),
+      makePriority: row["make_priority"] === "first" ? "first" : "normal",
+    };
+  });
+}
+
+async function bucketsForUser(db: Sql, userId: string, grant: PostGrant): Promise<GrantBucket[]> {
+  let services = await loadServiceBuckets(db, userId);
+  const paid = services.some(
+    (item) => item.grant.status === "active" && (item.code === "basic" || item.code === "pro") && item.grant.createLimit > 0,
+  );
+  const trial = services.find((item) => item.code === "trial" && item.grant.status === "active" && item.grant.createLimit > 0);
+  if (!paid && !trial) {
+    const { grantTrial } = await import("./billing-db");
+    await grantTrial(db as Parameters<typeof grantTrial>[0], userId);
+    services = await loadServiceBuckets(db, userId);
+  }
+  const usable = services.some((item) => item.code !== "topup" && item.grant.status === "active" && item.grant.createLimit > 0);
+  const hasPlan = services.some((item) => item.code && item.code !== "topup");
+  if (hasPlan && !usable) {
+    return [{ id: "base", grant: { ...grant, status: "inactive" as const }, lifetime: false }, ...services];
+  }
+  const base = freePostGrant(grant, paid);
+  return postingBuckets({ id: "base", grant: base.grant, lifetime: base.lifetime }, services);
 }
 
 export async function enforcePostQuota(
@@ -314,7 +387,6 @@ export async function enforcePostQuota(
   newState: unknown,
 ) {
   const grant = await lockGrant(db, userId);
-  const services = await loadServiceBuckets(db, userId);
   const ledger = await readLedger(db, userId);
   const now = new Date();
   const classified = planPostWrites({
@@ -326,12 +398,13 @@ export async function enforcePostQuota(
     hadStoredState: oldState != null,
   });
   if (!classified.ok) throw new PostQuotaError(classified.error || "새 글 한도를 넘었어요");
-  const paid = services.some((bucket) => bucket.grant.status === "active" && bucket.grant.createLimit > 0);
-  const base = freePostGrant(grant, paid);
-  const buckets = [{ id: "base", grant: base.grant, lifetime: base.lifetime }, ...services];
-  const bucketOf = (postId: string) =>
-    buckets.find((bucket) => bucket.id === (ledger.find((row) => row.postId === postId)?.bucketId || "base")) ||
-    buckets[0];
+  const buckets = await bucketsForUser(db, userId, grant);
+  const trialBucket = buckets.find((bucket) => bucket.code === "trial" && bucket.grant.status === "active");
+  const bucketOf = (postId: string) => {
+    const recorded = ledger.find((row) => row.postId === postId)?.bucketId || "base";
+    const id = trialBucket && recorded === "base" ? trialBucket.id : recorded;
+    return buckets.find((bucket) => bucket.id === id) || buckets.find((bucket) => bucket.grant.status === "active") || buckets[0];
+  };
   for (const edit of classified.edits) {
     const reason = editBlockReason(bucketOf(edit.postId)!.grant, edit.nextCount);
     if (reason) throw new PostQuotaError(reason);
@@ -340,9 +413,15 @@ export async function enforcePostQuota(
     buckets,
     now,
     creates: classified.create,
-    usage: ledger.map((row) => ({ bucketId: row.bucketId || "base", createdAt: row.createdAt })),
+    usage: ledger.map((row) => ({
+      bucketId: trialBucket && (row.bucketId || "base") === "base" ? trialBucket.id : row.bucketId || "base",
+      createdAt: row.createdAt,
+    })),
   });
-  if (!assigned.ok) throw new PostQuotaError(assigned.error);
+  if (!assigned.ok) {
+    const stopped = buckets.some((bucket) => bucket.stopped) && !buckets.some((bucket) => bucket.id !== "base" && bucket.grant.status === "active");
+    throw new PostQuotaError(stopped ? SERVICE_STOPPED : assigned.error);
+  }
   for (const row of classified.backfill) {
     await db`
       insert into member_post_ledger (user_id, post_id, created_at, edit_count, grant_source)
@@ -387,24 +466,30 @@ export async function readPostQuota(db: Sql, userId: string, state: unknown) {
   const names = new Map(named.map((row) => [String(row["id"]), String(row["name"])]));
   const ledger = await readLedger(db, userId);
   const now = new Date();
-  const paid = services.some((bucket) => bucket.grant.status === "active" && bucket.grant.createLimit > 0);
-  const base = freePostGrant(grant, paid);
-  const baseStart = base.lifetime ? 0 : periodStart(base.grant.period, now).getTime();
-  const created = ledger.filter(
-    (row) => (row.bucketId || "base") === "base" && row.createdAt.getTime() >= baseStart,
-  ).length;
+  const bucketsForRead = await bucketsForUser(db, userId, grant);
+  const primary = bucketsForRead.find((bucket) => bucket.grant.status === "active") || bucketsForRead[0];
+  const primaryStart = !primary || primary.lifetime ? 0 : periodStart(primary.grant.period, now).getTime();
+  const created = ledger.filter((row) => {
+    const recorded = row.bucketId || "base";
+    const id = primary?.code === "trial" && recorded === "base" ? primary.id : recorded;
+    return id === (primary?.id || "base") && row.createdAt.getTime() >= primaryStart;
+  }).length;
   const edits: Record<string, number> = {};
   const editCaps: Record<string, number> = {};
-  const buckets = [{ id: "base", grant }, ...services];
+  const buckets = bucketsForRead;
   for (const row of ledger) {
     edits[row.postId] = row.editCount;
     const bucket = buckets.find((item) => item.id === (row.bucketId || "base"));
     if (bucket) editCaps[row.postId] = bucket.grant.editLimit;
   }
-  const serviceGrants = services.filter((bucket) => bucket.grant.createLimit > 0).map((bucket) => {
+  const serviceGrants = services.filter((bucket) => bucket.code === "basic" || bucket.code === "pro").map((bucket) => {
     const start = periodStart(bucket.grant.period, now).getTime();
     const used = ledger.filter(
       (row) => row.bucketId === bucket.id && row.createdAt.getTime() >= start,
+    ).length;
+    const monthStart = periodStart("month", now).getTime();
+    const monthUsed = ledger.filter(
+      (row) => row.bucketId === bucket.id && row.createdAt.getTime() >= monthStart,
     ).length;
     return {
       id: bucket.id,
@@ -415,16 +500,35 @@ export async function readPostQuota(db: Sql, userId: string, state: unknown) {
       editLimit: bucket.grant.editLimit,
       created: used,
       remaining: Math.max(0, bucket.grant.createLimit - used),
+      monthlyLimit: bucket.monthlyLimit || 0,
+      monthUsed,
     };
   });
+  const shown = primary?.grant || grant;
+  const policies: ServicePolicy[] = services.map((bucket) => ({
+    grantId: bucket.id,
+    code: bucket.code || "",
+    name: names.get(bucket.id) || "",
+    serviceStatus: "active",
+    grantStatus: bucket.grant.status,
+    startsAt: null,
+    endsAt: null,
+    storageLabel: bucket.storageLabel || "1GB",
+    makePriority: bucket.makePriority || "normal",
+  }));
+  const best = bestPolicy(policies, now);
+  const serviceStopped = services.some((bucket) => bucket.code && bucket.code !== "topup") && !best;
   return {
-    status: base.grant.status,
-    period: base.grant.period,
-    lifetime: base.lifetime,
-    createLimit: base.grant.createLimit,
-    editLimit: base.grant.editLimit,
+    status: serviceStopped ? "inactive" as const : shown.status,
+    period: shown.period,
+    lifetime: Boolean(primary?.lifetime),
+    createLimit: shown.createLimit,
+    editLimit: shown.editLimit,
+    serviceStopped,
+    storageLabel: best?.storageLabel || null,
+    makePriority: best?.makePriority || "normal",
     created,
-    remaining: Math.max(0, base.grant.createLimit - created),
+    remaining: Math.max(0, shown.createLimit - created),
     edits,
     editCaps,
     serviceGrants,

@@ -62,7 +62,7 @@ describe("guest shorts", () => {
     const ledger = createMemoryGuestShorts();
     await chargeGuestShorts(ledger, "cookie-a", "203.0.113.10", noon);
     await chargeGuestShorts(ledger, "cookie-a", "203.0.113.10", noon);
-    expect(TRIAL.pointAmount).toBe(200);
+    expect(TRIAL.pointAmount).toBe(2);
     expect(FREE_SHORTS).toBe(2);
     expect(ledger.rows).toHaveLength(2);
   });

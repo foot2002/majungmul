@@ -103,6 +103,8 @@ async function activatePlan(deps: BillingDeps, user: BillingUser, plan: PaidPlan
     pointPeriod: spec.pointPeriod,
   };
   await deps.store.saveGrant(grant);
+  const trial = await deps.store.grantByCode(user.id, "trial");
+  if (trial?.status === "active") await deps.store.saveGrant({ ...trial, status: "inactive" });
   const other = plan === "basic" ? "pro" : "basic";
   const previous = await deps.store.grantByCode(user.id, other);
   if (previous) await deps.store.saveGrant({ ...previous, status: "inactive" });

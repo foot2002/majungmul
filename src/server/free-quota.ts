@@ -105,7 +105,7 @@ export async function reserveFreeGeneration(db: Sql, key: string) {
         select create_count from free_use_ledger where browser_key = ${key} limit 1
       `;
       const quota = freeQuotaView(limit, current[0] ? Number(current[0]["create_count"]) : limit);
-      throw new FreeQuotaError(`무료 사용은 글 만들기를 ${limit}회까지 할 수 있어요.`, quota);
+      throw new FreeQuotaError(`체험은 글 만들기를 ${limit}회까지 할 수 있어요.`, quota);
     }
     return freeQuotaView(limit, Number(updated[0]["create_count"]));
   });

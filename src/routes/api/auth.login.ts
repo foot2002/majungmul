@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createSession, isAdminGrade, json, memberGrade, sessionCookieValue, verifyPassword } from "@/server/auth";
+import { BLOCKED_ACCOUNT_MESSAGE, accountStatus, createSession, isAdminGrade, json, memberGrade, sessionCookieValue, verifyPassword } from "@/server/auth";
 import { clientAddress } from "@/server/free-quota";
 import { LOGIN_LOCK_MESSAGE, loginDenied, noteLoginFailure, noteLoginSuccess } from "@/server/login-attempts";
 import { getDb, hasDatabaseUrl } from "@/server/db";
@@ -33,7 +33,7 @@ export const Route = createFileRoute("/api/auth/login")({
         try {
           const db = getDb();
           const rows = await db`
-            select id, email, name, password_hash, grade
+            select id, email, name, password_hash, grade, account_status
             from users
             where email = ${email}
             limit 1
@@ -42,6 +42,9 @@ export const Route = createFileRoute("/api/auth/login")({
           if (!user || !verifyPassword(password, String(user["password_hash"]))) {
             noteLoginFailure(ip, email);
             return json({ ok: false, error: "이메일 또는 비밀번호가 맞지 않아요" }, { status: 401 });
+          }
+          if (accountStatus(user["account_status"]) === "blocked") {
+            return json({ ok: false, error: BLOCKED_ACCOUNT_MESSAGE }, { status: 403 });
           }
           noteLoginSuccess(email);
           const grade = memberGrade(user["grade"]);

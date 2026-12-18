@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { cookieSecureFlag, getUserFromRequest, readSessionToken } from "./auth";
+import { cookieSecureFlag, getUserFromRequest, isBlockedSession, readSessionToken } from "./auth";
 
 export const GUEST_COOKIE = "mj_guest";
 const GUEST_DAYS = 30;
@@ -77,6 +77,7 @@ export async function resolveCaller(request: Request, now = Date.now()): Promise
     try {
       const user = await getUserFromRequest(request);
       if (user) return { kind: "member", userId: user.id };
+      if (await isBlockedSession(request)) return null;
     } catch {
       /* A broken session store must not turn into an anonymous allowance. */
     }

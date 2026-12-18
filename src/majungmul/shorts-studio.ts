@@ -39,7 +39,7 @@ const esc = (v: string) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
   );
 const AI_SLOTS = [0, 1, 2];
-const SHORTS_POINT_COST = 100;
+const SHORTS_POINT_COST = 1;
 const EXAMPLE_SHORTS_SAMPLE = "/media/demo/shorts-narration.mp4";
 const EXAMPLE_SHORTS_NOTICE =
   "예시 화면에서는 쇼츠를 만들지 않아요. 회원가입하면 쇼츠 2편을 무료로 만들어 볼 수 있어요.";

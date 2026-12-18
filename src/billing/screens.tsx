@@ -75,7 +75,7 @@ export function PricingPage() {
         <div style={{ background: "#DDF1F5", borderRadius: 20, padding: "22px 28px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <b style={{ fontSize: 17, color: "#0A2A33" }}>쇼츠가 더 필요하면</b>
-            <span style={{ fontSize: 15, color: "#3D434D" }}>쇼츠 영상 5편 추가 {money(TOPUP.amount)} · 요금제와 상관없이 충전해요</span>
+            <span style={{ fontSize: 15, color: "#3D434D" }}>이번 달 쇼츠를 다 쓰면 {TOPUP.points}편을 더 충전해요 · {money(TOPUP.amount)}. 남은 횟수는 다음 달로 넘어가지 않아요</span>
           </div>
           <a href="/billing/checkout?plan=topup" style={{ background: "#FFFFFF", color: "#0B6E8A", border: "1.5px solid #0B6E8A", textDecoration: "none", fontWeight: 700, fontSize: 15, borderRadius: 12, padding: "11px 18px" }}>쇼츠 충전</a>
         </div>
@@ -113,7 +113,7 @@ export function PricingPage() {
           <Faq q="가입하지 않아도 쓸 수 있나요?" a={`네. "무료로 시작"을 누르면 가입 없이 글 세트 ${FREE_GUEST_LIMIT}회와 쇼츠 ${FREE_SHORTS}편을 써 볼 수 있어요. 무료로 가입하면 글 세트 ${FREE_MEMBER_POSTS}회와 쇼츠 ${FREE_SHORTS}편을 한 번 더 받아요. 카드는 등록하지 않아요.`} />
           <Faq q="무료 체험이 끝나면 자동으로 결제되나요?" a="아니요. 무료 체험은 카드를 등록하지 않아서 결제되지 않아요. 유료 요금제는 사장님이 직접 고르고 카드를 등록했을 때만 시작돼요." />
           <Faq q="언제든 해지할 수 있나요?" a="네. 우리 가게 → 요금제에서 바로 해지돼요. 해지해도 다음 결제일 전날까지는 그대로 쓸 수 있어요." />
-          <Faq q="남은 횟수는 다음으로 넘어가나요?" a="발행은 하루 단위예요(베이직 하루 1번, 프로 하루 2번). 쓰지 않은 날의 횟수는 넘어가지 않아요. 쇼츠는 매달 1일에 새로 채워지고, 충전한 쇼츠는 다 쓸 때까지 남아요." />
+          <Faq q="남은 횟수는 다음으로 넘어가나요?" a="아니요. 하루 글 횟수(베이직 1번, 프로 2번)는 그날이 끝나면 사라져요. 이번 달 글 횟수, 요금제 쇼츠, 충전한 쇼츠도 그 달이 지나면 남지 않고 다음 달에 새로 시작해요." />
           <Faq q="세금계산서를 받을 수 있나요?" a="카드로 결제하면 카드 영수증(매출전표)이 증빙이라 세금계산서는 따로 나오지 않아요. 사업자라면 이 영수증으로 부가세 공제를 받을 수 있어요. 영수증은 요금제 관리에서 언제든 볼 수 있어요." />
         </section>
       </main>
@@ -439,7 +439,7 @@ export function ManagePage() {
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}><span>{free ? "쇼츠" : "이번 달 쇼츠 영상"}</span><b>{shortsUsed} / {shortsLimit}편</b></div>
             <div style={{ height: 10, background: "#EEF0F2", borderRadius: 999 }}><div style={{ width: `${shortsLimit ? Math.min(100, (shortsUsed / shortsLimit) * 100) : 0}%`, height: 10, background: "#F2643A", borderRadius: 999 }} /></div>
-            <span style={{ fontSize: 12, color: "#5B6270" }}>충전한 쇼츠 {me?.usage.topupShorts || 0}편 (다 쓸 때까지 남아요)</span>
+            <span style={{ fontSize: 12, color: "#5B6270" }}>충전한 쇼츠 {me?.usage.topupShorts || 0}편 (이번 달이 지나면 사라져요)</span>
           </div>
           <a href="/billing/checkout?plan=topup" style={{ textAlign: "center", border: "1.5px solid #0B6E8A", color: "#0B6E8A", borderRadius: 12, padding: "12px 0", textDecoration: "none", fontSize: 14, fontWeight: 700 }}>쇼츠 5편 충전 · {money(TOPUP.amount)}</a>
         </section>

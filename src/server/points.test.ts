@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { parsePointAmount, SHORTS_POINT_COST } from "./points";
+import { parsePointAmount, shortCount, SHORTS_POINT_COST } from "./points";
 import { periodStart } from "./post-quota";
 
 describe("shorts points", () => {
-  it("charges a fixed shorts cost", () => {
-    expect(SHORTS_POINT_COST).toBe(100);
+  it("charges one short and reads old 100-point rows as one short", () => {
+    expect(SHORTS_POINT_COST).toBe(1);
+    expect(shortCount(400)).toBe(4);
+    expect(shortCount(12)).toBe(12);
+    expect(shortCount(0)).toBe(0);
   });
 
   it("accepts a period point grant", () => {

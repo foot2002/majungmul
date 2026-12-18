@@ -13,6 +13,7 @@ import {
   type BillingUser,
 } from "./billing-flow";
 import { FREE_MEMBER_POSTS, PLANS, TRIAL, won, type PaidPlanCode } from "./billing-plans";
+import { registerManualPayment } from "./admin";
 import { getDb, hasDatabaseUrl } from "./db";
 import { SHORTS_POINT_COST, readPointBalance } from "./points";
 import { periodStart } from "./post-quota";
@@ -220,18 +221,33 @@ export async function adminPayments(request: Request) {
         id: item.id,
         user: names.get(item.userId) || item.userId,
         kind: item.kind,
+        orderName: item.orderName,
         amount: item.amount,
         status: item.status,
-        at: item.createdAt.toISOString(),
+        at: (item.approvedAt || item.createdAt).toISOString(),
+        receiptUrl: item.receiptUrl,
+        refundable: Boolean(item.paymentKey),
         canceledAmount: item.canceledAmount,
       })),
     });
   }
   const body = (await request.json().catch(() => ({}))) as {
     paymentId?: string;
+    userId?: string;
+    serviceId?: string;
+    amount?: number;
     cancelAmount?: number;
     cancelReason?: string;
   };
+  if (body.userId || body.serviceId) {
+    const saved = await registerManualPayment(context.db, {
+      userId: String(body.userId || ""),
+      serviceId: String(body.serviceId || ""),
+      amount: Number(body.amount),
+    });
+    if (!saved.ok) return json({ ok: false, error: saved.error }, { status: 400 });
+    return json({ ok: true });
+  }
   return reply(
     await refundBillingPayment(context.deps, String(body.paymentId || ""), {
       cancelReason: String(body.cancelReason || "관리자 환불"),

@@ -5,7 +5,9 @@ export const SESSION_COOKIE = "mj_session";
 const SESSION_DAYS = 30;
 
 export type MemberGrade = "admin" | "member";
+export type AccountStatus = "active" | "blocked";
 export type AuthUser = { id: string; email: string; name: string; grade: MemberGrade };
+export const BLOCKED_ACCOUNT_MESSAGE = "이용이 제한된 계정이에요. 관리자에게 문의해 주세요";
 
 export function memberGrade(value: unknown): MemberGrade {
   return value === "admin" ? "admin" : "member";
@@ -13,6 +15,10 @@ export function memberGrade(value: unknown): MemberGrade {
 
 export function isAdminGrade(grade: string | null | undefined) {
   return grade === "admin";
+}
+
+export function accountStatus(value: unknown): AccountStatus {
+  return value === "blocked" ? "blocked" : "active";
 }
 
 function hashToken(token: string) {
@@ -97,12 +103,12 @@ export async function destroyOtherSessions(db: SessionDb, userId: string, curren
   await db`delete from sessions where user_id = ${userId}::uuid and token_hash <> ${current}`;
 }
 
-export async function getUserFromRequest(request: Request): Promise<AuthUser | null> {
+async function readSessionAccount(request: Request) {
   const token = readSessionToken(request);
   if (!token) return null;
   const db = getDb();
   const rows = await db`
-    select u.id, u.email, u.name, u.grade
+    select u.id, u.email, u.name, u.grade, u.account_status
     from sessions s
     join users u on u.id = s.user_id
     where s.token_hash = ${hashToken(token)}
@@ -116,7 +122,19 @@ export async function getUserFromRequest(request: Request): Promise<AuthUser | n
     email: String(row["email"]),
     name: String(row["name"] || ""),
     grade: memberGrade(row["grade"]),
+    accountStatus: accountStatus(row["account_status"]),
   };
+}
+
+export async function getUserFromRequest(request: Request): Promise<AuthUser | null> {
+  const account = await readSessionAccount(request);
+  if (!account || account.accountStatus === "blocked") return null;
+  return { id: account.id, email: account.email, name: account.name, grade: account.grade };
+}
+
+export async function isBlockedSession(request: Request) {
+  const account = await readSessionAccount(request);
+  return account?.accountStatus === "blocked";
 }
 
 export function json(data: unknown, init: ResponseInit = {}) {

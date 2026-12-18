@@ -180,15 +180,22 @@ export function formatMemberQuota(quota: {
   createLimit?: number;
   created?: number;
   shortsLimit?: number;
+  shortsRemaining?: number;
   status?: string;
+  serviceStopped?: boolean;
+  storageLabel?: string | null;
+  makePriority?: string;
   serviceGrants?: { serviceName?: string; status?: string; createLimit?: number; created?: number }[];
 }) {
+  if (quota.serviceStopped) return "이용 중인 서비스가 중지되어 글을 만들 수 없어요.";
   const created = quota.created || 0;
   const limit = quota.createLimit || 0;
-  const shorts = quota.shortsLimit || 2;
+  const shorts = typeof quota.shortsRemaining === "number" ? quota.shortsRemaining : (quota.shortsLimit || 2);
   const freeTotal = !!quota.lifetime || ((quota.period === "year" || quota.period === "none") && limit > 0 && limit <= 5);
-  const shortsText = `쇼츠 ${shorts}편`;
-  if (freeTotal) return `글 세트 ${created}/${limit}회 · ${shortsText}`;
+  const shortsText = typeof quota.shortsRemaining === "number" ? `쇼츠 ${shorts}편 남음` : `쇼츠 ${shorts}편`;
+  const keep = quota.storageLabel ? ` · 보관 ${quota.storageLabel}` : "";
+  const turn = quota.makePriority === "first" ? " · 만들기 먼저" : "";
+  if (freeTotal) return `글 세트 ${created}/${limit}회 · ${shortsText}${keep}${turn}`;
   const label = PERIOD_WORD[quota.period || ""] || "이 기간";
   const extras = (quota.serviceGrants || []).filter((grant) => {
     if (grant.status !== "active" || !(grant.createLimit && grant.createLimit > 0)) return false;
@@ -197,7 +204,7 @@ export function formatMemberQuota(quota: {
   });
   const extra = extras.map((grant) => `${grant.serviceName || "서비스"} ${grant.created || 0}/${grant.createLimit}`).join(" · ");
   const off = quota.status && quota.status !== "active" ? " 기본 권한이 꺼져 있어요." : "";
-  return `${label} 글 세트 ${created}/${limit}회 · ${shortsText}${off}${extra ? ` · ${extra}` : ""}`;
+  return `${label} 글 세트 ${created}/${limit}회 · ${shortsText}${off}${extra ? ` · ${extra}` : ""}${keep}${turn}`;
 }
 
 export type V2ShortsScreen = "type" | "settings" | "making" | "done" | "failed" | "image";

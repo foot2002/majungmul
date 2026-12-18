@@ -8,7 +8,10 @@ import {
   memberDetail,
   parseServiceInput,
   readSettings,
+  resetMemberPassword,
   saveDefaults,
+  saveMemberAccountStatus,
+  updateMemberPaymentGrant,
   saveFreeLimit,
   saveMemberGrade,
   saveMemberGrant,
@@ -43,7 +46,13 @@ export const Route = createFileRoute("/api/admin")({
           const db = getDb();
           if (section === "overview") return json({ ok: true, overview: await adminOverview(db) });
           if (section === "members") {
-            return json({ ok: true, members: await listMembers(db, url.searchParams.get("q") || "") });
+            const listed = await listMembers(db, {
+              q: url.searchParams.get("q") || "",
+              grade: url.searchParams.get("grade") || "",
+              status: url.searchParams.get("status") || "",
+              serviceId: url.searchParams.get("service") || "",
+            });
+            return json({ ok: true, members: listed.members, services: listed.services });
           }
           if (section === "member") {
             const detail = await memberDetail(db, url.searchParams.get("userId") || "");
@@ -73,6 +82,22 @@ export const Route = createFileRoute("/api/admin")({
             if (!saved) return json({ ok: false, error: "회원 등급을 저장하지 못했어요" }, { status: 400 });
             if ("error" in saved) return json({ ok: false, error: saved.error }, { status: 400 });
             return json({ ok: true, grade: saved.grade });
+          }
+          if (section === "passwordReset") {
+            const saved = await resetMemberPassword(db, String(body["userId"] || ""));
+            if (!saved.ok) return json({ ok: false, error: saved.error }, { status: 400 });
+            return json({ ok: true, password: saved.password, mailed: saved.mailed });
+          }
+          if (section === "accountStatus") {
+            const saved = await saveMemberAccountStatus(
+              db,
+              String(body["userId"] || ""),
+              String(body["status"] || ""),
+              admin.id,
+            );
+            if (!saved) return json({ ok: false, error: "회원 상태를 저장하지 못했어요" }, { status: 400 });
+            if ("error" in saved) return json({ ok: false, error: saved.error }, { status: 400 });
+            return json({ ok: true, accountStatus: saved.accountStatus });
           }
           if (section === "grant") {
             const parsed = parseGrantInput(body);
@@ -104,6 +129,11 @@ export const Route = createFileRoute("/api/admin")({
               return json({ ok: false, error: saved.error }, { status: 400 });
             }
             return json({ ok: true, points: saved.points });
+          }
+          if (section === "paymentGrant") {
+            const saved = await updateMemberPaymentGrant(db, String(body["userId"] || ""), String(body["paymentId"] || ""), body);
+            if (!saved.ok) return json({ ok: false, error: saved.error }, { status: 400 });
+            return json({ ok: true });
           }
           if (section === "entitlement") {
             const saved = await setEntitlement(
@@ -156,7 +186,7 @@ export const Route = createFileRoute("/api/admin")({
           }
           if (section === "service") {
             const removed = await deleteService(db, url.searchParams.get("id") || "");
-            if (!removed) return json({ ok: false, error: "서비스를 지우지 못했어요" }, { status: 404 });
+            if (!removed.ok) return json({ ok: false, error: removed.error }, { status: 400 });
             return json({ ok: true });
           }
           return json({ ok: false, error: "알 수 없는 삭제예요" }, { status: 400 });

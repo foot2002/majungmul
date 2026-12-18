@@ -1,5 +1,5 @@
 import type { getDb } from "./db";
-import { PLANS, TRIAL, type PaidPlanCode } from "./billing-plans";
+import { catalogByCode, type PaidPlanCode } from "./billing-plans";
 import type {
   BillingStore,
   Customer,
@@ -78,30 +78,12 @@ function subscription(row: Row): Subscription {
 }
 
 export async function ensureBillingServices(db: Sql) {
-  const plans = [PLANS.basic, PLANS.pro];
-  for (const plan of plans) {
-    await db`
-      insert into services (name, description, status, period, create_limit, edit_limit, point_amount, code, point_period)
-      values (${plan.name}, '', 'active', ${plan.period}, ${plan.createLimit}, ${plan.editLimit}, ${plan.pointAmount}, ${plan.code}, ${plan.pointPeriod})
-      on conflict (code) do update set
-        name = excluded.name,
-        period = excluded.period,
-        create_limit = excluded.create_limit,
-        edit_limit = excluded.edit_limit,
-        point_amount = excluded.point_amount,
-        point_period = excluded.point_period,
-        updated_at = now()
-    `;
-  }
+  const plan = catalogByCode("trial");
+  if (!plan) return;
   await db`
-    insert into services (name, description, status, period, create_limit, edit_limit, point_amount, code, point_period)
-    values ('체험', '', 'active', ${TRIAL.period}, ${TRIAL.createLimit}, ${TRIAL.editLimit}, ${TRIAL.pointAmount}, ${TRIAL.code}, ${TRIAL.pointPeriod})
-    on conflict (code) do update set
-      period = excluded.period,
-      create_limit = excluded.create_limit,
-      point_amount = excluded.point_amount,
-      point_period = excluded.point_period,
-      updated_at = now()
+    insert into services (name, description, status, period, create_limit, edit_limit, point_amount, code, point_period, monthly_post_limit, storage_label, make_priority)
+    values (${plan.name}, '', 'active', ${plan.period}, ${plan.createLimit}, ${plan.editLimit}, ${plan.pointAmount}, 'trial', ${plan.pointPeriod}, ${plan.monthlyPosts}, ${plan.storageLabel}, ${plan.makePriority})
+    on conflict (code) do nothing
   `;
 }
 
@@ -109,9 +91,25 @@ export async function grantTrial(db: Sql, userId: string) {
   await ensureBillingServices(db);
   await db`
     insert into member_service_grants (user_id, service_id, status, period, create_limit, edit_limit, point_amount, point_period)
-    select ${userId}::uuid, id, 'active', ${TRIAL.period}, ${TRIAL.createLimit}, ${TRIAL.editLimit}, ${TRIAL.pointAmount}, ${TRIAL.pointPeriod}
+    select ${userId}::uuid, id, 'active', period, create_limit, edit_limit, point_amount, coalesce(point_period, period)
     from services where code = 'trial'
-    on conflict (user_id, service_id) do nothing
+    on conflict (user_id, service_id) do update set
+      status = case
+        when exists (
+          select 1 from member_service_grants paid
+          join services plan on plan.id = paid.service_id
+          where paid.user_id = member_service_grants.user_id
+            and paid.status = 'active'
+            and plan.code in ('basic', 'pro')
+            and paid.create_limit > 0
+        ) then member_service_grants.status
+        else 'active'
+      end,
+      period = excluded.period,
+      create_limit = excluded.create_limit,
+      edit_limit = excluded.edit_limit,
+      point_amount = excluded.point_amount,
+      point_period = excluded.point_period
   `;
 }
 
@@ -254,12 +252,21 @@ export function createPostgresBilling(db: Sql): BillingStore {
       `;
     },
     async saveGrant(grant: Grant) {
-      const services = await db`select id from services where code = ${grant.code} limit 1`;
-      const serviceId = services[0]?.["id"];
+      const services = await db`
+        select id, period, create_limit, edit_limit, point_amount, point_period
+        from services where code = ${grant.code} limit 1
+      `;
+      const service = services[0];
+      const serviceId = service?.["id"];
       if (!serviceId) throw new Error("billing service missing");
+      const period = String(service["period"] || grant.period);
+      const createLimit = Number(service["create_limit"] ?? grant.createLimit);
+      const editLimit = Number(service["edit_limit"] ?? 3);
+      const pointAmount = Number(service["point_amount"] ?? grant.pointAmount);
+      const pointPeriod = String(service["point_period"] || grant.pointPeriod);
       await db`
         insert into member_service_grants (id, user_id, service_id, status, period, create_limit, edit_limit, point_amount, point_period)
-        values (${grant.id}::uuid, ${grant.userId}::uuid, ${serviceId}::uuid, ${grant.status}, ${grant.period}, ${grant.createLimit}, 3, ${grant.pointAmount}, ${grant.pointPeriod})
+        values (${grant.id}::uuid, ${grant.userId}::uuid, ${serviceId}::uuid, ${grant.status}, ${period}, ${createLimit}, ${editLimit}, ${pointAmount}, ${pointPeriod})
         on conflict (user_id, service_id) do update set
           status = excluded.status,
           period = excluded.period,

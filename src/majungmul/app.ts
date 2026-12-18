@@ -432,7 +432,8 @@ async function probeRdsAuth(){
     const {data}=await apiFetch('/api/auth/me');
     if(gen!==authGen) return USE_RDS;
     if(data&&data.db){USE_RDS=true; if(DB_STATUS!=='ok') DB_STATUS='ok';}
-    if(data&&data.ok&&data.user){AUTH.user={id:data.user.id,email:data.user.email,name:data.user.name||''};AUTH.admin=!!data.admin;try{localStorage.setItem(SESSION_KEY,JSON.stringify(AUTH.user));}catch(_){}}
+    if(data&&data.blocked){AUTH.admin=false;saveSession(null);toast(data.error||'이용이 제한된 계정이에요. 관리자에게 문의해 주세요.');}
+    else if(data&&data.ok&&data.user){AUTH.user={id:data.user.id,email:data.user.email,name:data.user.name||''};AUTH.admin=!!data.admin;try{localStorage.setItem(SESSION_KEY,JSON.stringify(AUTH.user));}catch(_){}}
     else if(data&&data.db&&!data.user){AUTH.admin=false;saveSession(null);}
   }catch(_){}
   return USE_RDS;
@@ -458,6 +459,7 @@ function editCountOf(p){
 }
 function createLimitMessage(){
   if(!(USE_RDS&&AUTH.user)||!QUOTA) return null;
+  if(QUOTA.serviceStopped) return '이용 중인 서비스가 중지되어 글을 만들 수 없어요.';
   const serviceRoom=(QUOTA.serviceGrants||[]).some(g=>g.status==='active'&&g.remaining>0);
   if(QUOTA.status!=='active'&&!serviceRoom) return '새 글 권한이 꺼져 있어요. 관리자에게 문의해 주세요.';
   if((QUOTA.remaining??0)<=0&&!serviceRoom){
@@ -479,7 +481,7 @@ function editLimitMessage(p){
   return null;
 }
 function freeCreateLimitMessage(){
-  if(freeMode&&FREE_QUOTA&&FREE_QUOTA.remaining<=0) return `무료 사용은 글 만들기를 ${FREE_QUOTA.limit}회까지 할 수 있어요.`;
+  if(freeMode&&FREE_QUOTA&&FREE_QUOTA.remaining<=0) return `체험은 글 만들기를 ${FREE_QUOTA.limit}회까지 할 수 있어요.`;
   return null;
 }
 function blockNewPost(){

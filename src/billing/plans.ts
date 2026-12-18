@@ -16,6 +16,8 @@ export type BillingPlan = {
   pointPeriod: "month";
   monthlyPosts: number;
   shortsPerMonth: number;
+  storageLabel: "7일" | "1GB" | "5GB";
+  makePriority: "normal" | "first";
 };
 
 export const PLANS: Record<PaidPlanCode, BillingPlan> = {
@@ -26,10 +28,12 @@ export const PLANS: Record<PaidPlanCode, BillingPlan> = {
     period: "day",
     createLimit: 1,
     editLimit: EDIT_LIMIT,
-    pointAmount: 400,
+    pointAmount: 4,
     pointPeriod: "month",
     monthlyPosts: 30,
     shortsPerMonth: 4,
+    storageLabel: "1GB",
+    makePriority: "normal",
   },
   pro: {
     code: "pro",
@@ -38,10 +42,12 @@ export const PLANS: Record<PaidPlanCode, BillingPlan> = {
     period: "day",
     createLimit: 2,
     editLimit: EDIT_LIMIT,
-    pointAmount: 1200,
+    pointAmount: 12,
     pointPeriod: "month",
     monthlyPosts: 60,
     shortsPerMonth: 12,
+    storageLabel: "5GB",
+    makePriority: "first",
   },
 };
 
@@ -49,17 +55,21 @@ export const TOPUP = {
   code: "topup" as const,
   name: "쇼츠 충전",
   amount: 9900,
-  points: 500,
+  points: 5,
+  period: "month" as const,
+  pointPeriod: "month" as const,
 };
 
 export const TRIAL = {
   code: "trial" as const,
-  name: "trial",
+  name: "체험",
   period: "year" as const,
-  createLimit: 0,
+  createLimit: 5,
   editLimit: EDIT_LIMIT,
-  pointAmount: 200,
+  pointAmount: 2,
   pointPeriod: "year" as const,
+  storageLabel: "7일" as const,
+  makePriority: "normal" as const,
 };
 
 export const SHORTS_POINT_COST = 100;
@@ -67,8 +77,52 @@ export const FREE_GUEST_LIMIT = 5;
 /** No refill. Existing rows may still say year; those five posts stay a lifetime total. */
 export const FREE_MEMBER_PERIOD = "none" as const;
 export const FREE_MEMBER_POSTS = 5;
-export const FREE_SHORTS = Math.floor(TRIAL.pointAmount / SHORTS_POINT_COST);
-export const PROTECTED_SERVICE_CODES = ["basic", "pro", "trial"] as const;
+export const FREE_SHORTS = TRIAL.pointAmount;
+export const PROTECTED_SERVICE_CODES = ["basic", "pro", "trial", "topup"] as const;
+
+export function catalogByCode(code: string) {
+  if (isPaidPlan(code)) {
+    const plan = PLANS[code];
+    return {
+      name: plan.name,
+      period: plan.period,
+      createLimit: plan.createLimit,
+      editLimit: plan.editLimit,
+      pointAmount: plan.pointAmount,
+      pointPeriod: plan.pointPeriod,
+      monthlyPosts: plan.monthlyPosts,
+      storageLabel: plan.storageLabel,
+      makePriority: plan.makePriority,
+    };
+  }
+  if (code === TRIAL.code) {
+    return {
+      name: TRIAL.name,
+      period: TRIAL.period,
+      createLimit: TRIAL.createLimit,
+      editLimit: TRIAL.editLimit,
+      pointAmount: TRIAL.pointAmount,
+      pointPeriod: TRIAL.pointPeriod,
+      monthlyPosts: 0,
+      storageLabel: TRIAL.storageLabel,
+      makePriority: TRIAL.makePriority,
+    };
+  }
+  if (code === TOPUP.code) {
+    return {
+      name: TOPUP.name,
+      period: TOPUP.period,
+      createLimit: 0,
+      editLimit: 0,
+      pointAmount: TOPUP.points,
+      pointPeriod: TOPUP.pointPeriod,
+      monthlyPosts: 0,
+      storageLabel: "1GB" as const,
+      makePriority: "normal" as const,
+    };
+  }
+  return null;
+}
 
 export function isPaidPlan(value: string): value is PaidPlanCode {
   return value === "basic" || value === "pro";
