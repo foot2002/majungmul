@@ -3,7 +3,7 @@
    원본 함수·상태(S, M, UI, IND …)·data-act 동작을 그대로 유지한다. */
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { mountNaverPublish } from './naver-publish';
-import { mountOfficialPublish, officialLinkMap, publishOfficialSelected, resetOfficialPublish, savedOfficialMode, youtubeAnswered } from './official-publish';
+import { mountOfficialPublish, officialLinkMap, preferOfficialMedia, publishOfficialSelected, resetOfficialPublish, savedOfficialMode, youtubeAnswered } from './official-publish';
 import { promotionImagesHtml, mountPromotionImages, hydratePromotionImages, handlePromotionImageAction, promotionPublishMedia, serializePromotionImages, promotionImageKey, currentPromotionImages } from './promotion-images';
 import { createAiSample, getAiConfiguration, resolveAiProvider, saveAiPreference } from '@/lib/ai/client';
 import { OWNER_PROMOTION_VOICE } from '@/lib/ai/promotion-voice';
@@ -1726,7 +1726,7 @@ function v2PublishChannels(f){
     if(row.drop&&f.selected) f.selected=f.selected.filter(id=>id!==c.id);
     const guide=row.connectLabel&&official?GUIDE_FOR[c.id]||'':'';
     const answerWarn=row.summary.indexOf('답할')>=0;
-    return {id:c.id,name:c.name,on:row.on,enabled:row.enabled,summary:row.summary,warn:answerWarn,connectLabel:row.connectLabel,guideHref:guide,manual:false};
+    return {id:c.id,name:c.name,on:row.on,enabled:row.enabled,summary:row.summary,warn:answerWarn,connectLabel:row.connectLabel,guideHref:guide,manual:false,filePick:row.summary.indexOf('MP4 파일 고르기')>=0};
   });
 }
 function viewV2Done(f,preview){
@@ -3077,6 +3077,14 @@ document.addEventListener('click',async e=>{
     case 'v2Close': UI.v2Edit=false; render(); break;
     case 'v2SheetClose': UI.v2Sheet=null; render(); break;
     case 'v2Channel': UI.v2Sheet=v; UI.v2ShortsUser=true; if(UI.flow)UI.flow.tab=v; render(); break;
+    case 'v2PickFile': {
+      const f=UI.flow; if(!f) break;
+      if(!f.officialMediaCache) f.officialMediaCache={flowId:(window.crypto&&crypto.randomUUID?crypto.randomUUID():'flow-'+Date.now()),platforms:{}};
+      f.officialMediaCache.platforms=f.officialMediaCache.platforms||{};
+      f.officialMediaCache.platforms.youtube=Object.assign({}, f.officialMediaCache.platforms.youtube, {mode:'file'});
+      preferOfficialMedia('youtube','file');
+      UI.v2Sheet='shorts'; UI.v2ShortsUser=true; f.tab='shorts'; render(); break;
+    }
     case 'v2Copy': {
       const d=UI.flow&&UI.flow.drafts&&UI.flow.drafts.blog;
       const text=d?(v==='title'?d.title:d.body):'';

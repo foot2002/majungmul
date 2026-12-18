@@ -256,6 +256,14 @@ describe("create v2 steps 3 and 4", () => {
     expect(html).toContain("사진 저장");
     expect(html).toContain("네이버 블로그 열기");
     expect(html).toContain("네이버에 올렸어요");
+    expect(html).toContain("mj-v2-sheet-head");
+    expect(html).toContain("mj-v2-sheet-foot");
+    const fileRow = createV2Publish({
+      channels: [{ id: "shorts", name: "유튜브 쇼츠", on: false, enabled: false, summary: "올릴 쇼츠가 없어요 · MP4 파일 고르기", warn: false, connectLabel: "", guideHref: "", filePick: true }],
+      menuOpen: false, example: true, guest: false, note: "", sheet: null,
+    });
+    expect(fileRow).toContain('data-act="v2PickFile"');
+    expect(fileRow).toContain("MP4 파일 고르기");
     expect(html).not.toContain("예약발행");
     expect(html).not.toContain('data-act="v2PublishOne"');
     const alone = createV2Publish({

@@ -428,7 +428,17 @@ export type V2PublishChannel = {
   connectLabel: string;
   guideHref: string;
   manual?: boolean;
+  filePick?: boolean;
 };
+
+function v2SheetFrame(input: { label: string; title: string; closeAct: string; body: string; foot?: string }) {
+  return `<button type="button" class="mj-v2-dim" data-act="${esc(input.closeAct)}" aria-label="시트 닫기"></button>
+    <div class="mj-v2-sheet" role="dialog" aria-modal="true" aria-label="${esc(input.label)}" data-stop="1">
+      <div class="mj-v2-sheet-head"><div class="mj-v2-card-head"><span>${esc(input.title)}</span><button type="button" class="mj-v2-close" data-act="${esc(input.closeAct)}">닫기</button></div></div>
+      <div class="mj-v2-sheet-scroll">${input.body}</div>
+      ${input.foot ? `<div class="mj-v2-sheet-foot">${input.foot}</div>` : ""}
+    </div>`;
+}
 
 export function createV2Publish(input: {
   channels: V2PublishChannel[];
@@ -447,21 +457,31 @@ export function createV2Publish(input: {
       : channel.connectLabel
       ? `<button type="button" class="mj-v2-connect" data-act="openChannelCred" data-v="${esc(channel.id)}">${esc(channel.connectLabel)}</button>`
       : `<button type="button" class="mj-v2-switch${channel.on ? " is-on" : ""}" role="switch" aria-checked="${channel.on}" data-act="toggleSel" data-v="${esc(channel.id)}" ${channel.enabled ? "" : "disabled"} aria-label="${esc(channel.name)} 올리기"></button>`;
+    const fileMark = "MP4 파일 고르기";
+    const filePick = !!(channel.filePick && channel.summary.includes(fileMark));
+    const summary = filePick
+      ? `${esc(channel.summary.replace(` · ${fileMark}`, ""))} · <button type="button" class="mj-v2-inline" data-act="v2PickFile" data-v="${esc(channel.id)}">${fileMark}</button>`
+      : esc(channel.summary);
+    const main = filePick
+      ? `<div class="mj-v2-channel-copy"><button type="button" class="mj-v2-channel-main" data-act="v2Channel" data-v="${esc(channel.id)}"><b>${esc(channel.name)}</b></button><span class="${channel.warn ? "is-warn" : ""}">${summary}</span></div>`
+      : `<button type="button" class="mj-v2-channel-main" data-act="v2Channel" data-v="${esc(channel.id)}"><b>${esc(channel.name)}</b><span class="${channel.warn ? "is-warn" : ""}">${summary}</span></button>`;
     return `<div class="mj-v2-channel">
-      <button type="button" class="mj-v2-channel-main" data-act="v2Channel" data-v="${esc(channel.id)}"><b>${esc(channel.name)}</b><span class="${channel.warn ? "is-warn" : ""}">${esc(channel.summary)}</span></button>
+      ${main}
       ${guide}${trailing}
     </div>`;
   }).join("");
-  const sheet = input.sheet ? (input.sheet.copy ? blogCopySheet(input.sheet) : `<button type="button" class="mj-v2-dim" data-act="v2SheetClose" aria-label="시트 닫기"></button>
-    <div class="mj-v2-sheet" role="dialog" aria-modal="true" aria-label="${esc(input.sheet.name)} 세부" data-stop="1">
-      <div class="mj-v2-card-head"><span>${esc(input.sheet.name)}</span><button type="button" class="mj-v2-close" data-act="v2SheetClose">닫기</button></div>
-      ${input.sheet.official ? `<section id="official-publish-panel" data-sheet="v2" class="mj-v2-official" aria-label="채널 게시 설정"></section>` : `
-      ${input.sheet.notice ? `<p class="mj-v2-hint">${esc(input.sheet.notice)}</p>` : ""}
+  const sheet = input.sheet ? (input.sheet.copy ? blogCopySheet(input.sheet) : v2SheetFrame({
+    label: `${input.sheet.name} 세부`,
+    title: input.sheet.name,
+    closeAct: "v2SheetClose",
+    body: input.sheet.official
+      ? `<section id="official-publish-panel" data-sheet="v2" class="mj-v2-official" aria-label="채널 게시 설정"></section>`
+      : `${input.sheet.notice ? `<p class="mj-v2-hint">${esc(input.sheet.notice)}</p>` : ""}
       ${input.sheet.photos.length ? `<div class="mj-v2-photos">${input.sheet.photos.map((src) => `<img src="${esc(src)}" alt="">`).join("")}</div>` : ""}
       ${input.sheet.title ? `<p class="mj-v2-title">${esc(input.sheet.title)}</p>` : ""}
       ${input.sheet.text ? `<p class="mj-v2-copy">${esc(input.sheet.text)}</p>` : ""}
-      <button type="button" class="mj-v2-quiet" data-act="v2PublishOne" data-v="${esc(input.sheet.id)}">이 채널에만 지금 올리기</button>`}
-    </div>`) : "";
+      <button type="button" class="mj-v2-quiet" data-act="v2PublishOne" data-v="${esc(input.sheet.id)}">이 채널에만 지금 올리기</button>`,
+  })) : "";
   return `<section class="mj-v2${input.sheet ? " has-sheet" : ""}" aria-label="올리기">
     ${head("어디에 올릴까요?", input.menuOpen, "createStep", 4, "3")}
     <div class="mj-v2-body">
@@ -478,18 +498,19 @@ export function createV2Publish(input: {
 
 function blogCopySheet(sheet: { title: string; text: string; photos: string[]; posted?: boolean }) {
   const photos = sheet.photos.map((src, index) => `<figure class="mj-v2-save"><img src="${esc(src)}" alt=""><button type="button" data-act="v2SavePhoto" data-v="${index}">사진 저장</button></figure>`).join("");
-  return `<button type="button" class="mj-v2-dim" data-act="v2SheetClose" aria-label="시트 닫기"></button>
-    <div class="mj-v2-sheet" role="dialog" aria-modal="true" aria-label="네이버 블로그 복사" data-stop="1">
-      <div class="mj-v2-card-head"><span>네이버 블로그</span><button type="button" class="mj-v2-close" data-act="v2SheetClose">닫기</button></div>
-      <p class="mj-v2-hint">복사한 글을 네이버 블로그에 직접 붙여넣어요.</p>
+  return v2SheetFrame({
+    label: "네이버 블로그 복사",
+    title: "네이버 블로그",
+    closeAct: "v2SheetClose",
+    body: `<p class="mj-v2-hint">복사한 글을 네이버 블로그에 직접 붙여넣어요.</p>
       <p class="mj-v2-title">${esc(sheet.title || "제목 없음")}</p>
       <button type="button" class="mj-v2-quiet" data-act="v2Copy" data-v="title">제목 복사</button>
       <p class="mj-v2-copy">${esc(sheet.text || "본문 없음")}</p>
       <button type="button" class="mj-v2-quiet" data-act="v2Copy" data-v="body">본문 복사</button>
       ${photos ? `<div class="mj-v2-saves">${photos}</div>` : ""}
-      <a class="mj-v2-quiet mj-v2-open" href="https://blog.naver.com/GoBlogWrite.naver" target="_blank" rel="noopener noreferrer">네이버 블로그 열기</a>
-      <button type="button" class="mj-v2-go" data-act="v2BlogPosted">${sheet.posted ? "직접 올렸어요" : "네이버에 올렸어요"}</button>
-    </div>`;
+      <a class="mj-v2-quiet mj-v2-open" href="https://blog.naver.com/GoBlogWrite.naver" target="_blank" rel="noopener noreferrer">네이버 블로그 열기</a>`,
+    foot: `<button type="button" class="mj-v2-go" data-act="v2BlogPosted">${sheet.posted ? "직접 올렸어요" : "네이버에 올렸어요"}</button>`,
+  });
 }
 
 function stageMark(kind: "done" | "now" | "fail" | "wait") {
@@ -601,16 +622,17 @@ export function createV2Idea(input: {
   const chips = (items: { label: string; on: boolean }[], act: string) => items.map((item) => `<button type="button" class="mj-v2-chip${item.on ? " is-on" : ""}" data-act="${act}" data-v="${esc(item.label)}" aria-pressed="${item.on}">${esc(item.label)}</button>`).join("");
   const topics = (items: string[]) => items.map((item) => `<button type="button" class="mj-v2-chip${item === input.topic ? " is-on" : ""}" data-act="setTopic" data-v="${esc(item)}">${esc(item)}</button>`).join("");
   const industries = input.industries.map((item) => `<button type="button" class="mj-v2-chip${item.on ? " is-on" : ""}" role="radio" aria-checked="${item.on}" data-act="setFlowInd" data-v="${esc(item.id)}">${esc(item.label)}</button>`).join("");
-  const sheet = input.detailOpen ? `<button type="button" class="mj-v2-dim" data-act="v2Detail" aria-label="시트 닫기"></button>
-    <div class="mj-v2-sheet" role="dialog" aria-modal="true" aria-label="자세히 쓰기" data-stop="1">
-      <div class="mj-v2-card-head"><span>자세히 쓰기</span><button type="button" class="mj-v2-close" data-act="v2Detail">닫기</button></div>
-      <p class="mj-v2-hint">안 채워도 글은 만들 수 있어요.</p>
+  const sheet = input.detailOpen ? v2SheetFrame({
+    label: "자세히 쓰기",
+    title: "자세히 쓰기",
+    closeAct: "v2Detail",
+    body: `<p class="mj-v2-hint">안 채워도 글은 만들 수 있어요.</p>
       ${input.questions.map((item, index) => `<label class="mj-v2-label">${esc(item.q)}<input class="mj-v2-input" id="pq${index}" data-pq="${index}" value="${esc(item.a)}" placeholder="짧게, 말하듯"></label>`).join("")}
       ${input.audiences.length ? `<div class="mj-v2-card"><div class="mj-v2-card-head"><span>누구에게</span></div><div class="mj-v2-row">${chips(input.audiences, "tglAud")}</div></div>` : ""}
       ${input.reasons.length ? `<div class="mj-v2-card"><div class="mj-v2-card-head"><span>왜 지금</span></div><div class="mj-v2-row">${chips(input.reasons, "tglWhy")}</div></div>` : ""}
       <button type="button" class="mj-v2-connect" data-act="openPicker">참고 자료 넣기</button>
-      <button type="button" class="mj-v2-quiet" data-act="generate">이대로 글 만들기</button>
-    </div>` : "";
+      <button type="button" class="mj-v2-quiet" data-act="generate">이대로 글 만들기</button>`,
+  }) : "";
   return `<section class="mj-v2${input.detailOpen ? " has-sheet" : ""}" aria-label="한 줄 확인">
     ${head(title, input.menuOpen, "v2Prep", 1, "photo", input.guest)}
     <div class="mj-v2-body">
