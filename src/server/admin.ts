@@ -182,7 +182,19 @@ export async function memberDetail(db: Sql, userId: string) {
   const services = await db`
     select id, name, status from services where status = 'active' order by name
   `;
-  const entitlementViews = [];
+  const entitlementViews: Array<ReturnType<typeof asGrant> & {
+    id: string;
+    serviceId: string;
+    serviceName: string;
+    created: number;
+    remaining: number;
+    pointAmount: number;
+    code: string;
+    pointsRemaining: number;
+    pointsCharged: number;
+    startsAt: string;
+    endsAt: string;
+  }> = [];
   for (const row of entitlements) {
     const item = asGrant(row as Record<string, unknown>);
     const usedRows = await db`

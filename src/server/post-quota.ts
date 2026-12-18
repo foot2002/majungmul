@@ -42,7 +42,7 @@ export type GrantBucket = {
   makePriority?: MakePriority;
 };
 
-export function postingBuckets(base: GrantBucket, services: GrantBucket[]) {
+export function postingBuckets(base: GrantBucket, services: GrantBucket[]): GrantBucket[] {
   const paid = services.some(
     (item) => item.grant.status === "active" && (item.code === "basic" || item.code === "pro") && item.grant.createLimit > 0,
   );
@@ -352,15 +352,15 @@ async function loadServiceBuckets(db: Sql, userId: string): Promise<GrantBucket[
       code,
       grant,
       lifetime: code === "trial",
-      monthlyLimit: monthly > 0 ? monthly : undefined,
+      ...(monthly > 0 ? { monthlyLimit: monthly } : {}),
       stopped,
-      storageLabel: storage === "7일" || storage === "1GB" || storage === "5GB" ? storage : undefined,
+      ...(storage === "7일" || storage === "1GB" || storage === "5GB" ? { storageLabel: storage } : {}),
       makePriority: row["make_priority"] === "first" ? "first" : "normal",
     };
   });
 }
 
-async function bucketsForUser(db: Sql, userId: string, grant: PostGrant) {
+async function bucketsForUser(db: Sql, userId: string, grant: PostGrant): Promise<GrantBucket[]> {
   let services = await loadServiceBuckets(db, userId);
   const paid = services.some(
     (item) => item.grant.status === "active" && (item.code === "basic" || item.code === "pro") && item.grant.createLimit > 0,
@@ -368,13 +368,13 @@ async function bucketsForUser(db: Sql, userId: string, grant: PostGrant) {
   const trial = services.find((item) => item.code === "trial" && item.grant.status === "active" && item.grant.createLimit > 0);
   if (!paid && !trial) {
     const { grantTrial } = await import("./billing-db");
-    await grantTrial(db, userId);
+    await grantTrial(db as Parameters<typeof grantTrial>[0], userId);
     services = await loadServiceBuckets(db, userId);
   }
   const usable = services.some((item) => item.code !== "topup" && item.grant.status === "active" && item.grant.createLimit > 0);
   const hasPlan = services.some((item) => item.code && item.code !== "topup");
   if (hasPlan && !usable) {
-    return [{ id: "base", grant: { ...grant, status: "inactive" }, lifetime: false }, ...services];
+    return [{ id: "base", grant: { ...grant, status: "inactive" as const }, lifetime: false }, ...services];
   }
   const base = freePostGrant(grant, paid);
   return postingBuckets({ id: "base", grant: base.grant, lifetime: base.lifetime }, services);
