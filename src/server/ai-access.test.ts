@@ -78,20 +78,26 @@ describe("AI caller gate", () => {
     expect(status).not.toHaveBeenCalled();
   });
 
-  it("rejects a guest cookie before a shorts call starts", async () => {
+  it("lets a guest cookie start a shorts call while free shorts remain", async () => {
     const request = guestRequest(issueGuestToken().value);
     const store = createMemoryUsageStore();
     const script = vi.fn(async () => ({ ok: true as const }));
-    await expect(guardAiCall(request, { task: "shortsScript", shape: "json" }, script, { store })).rejects.toMatchObject({
-      status: 401,
-    });
+    await expect(guardAiCall(request, { task: "shortsScript", shape: "json" }, script, {
+      store,
+      guestShorts: async () => ({ ok: true }),
+    })).resolves.toEqual({ ok: true });
+    expect(script).toHaveBeenCalledOnce();
+  });
+
+  it("stops a guest shorts call when the free shorts are used", async () => {
+    const request = guestRequest(issueGuestToken().value);
+    const store = createMemoryUsageStore();
+    const script = vi.fn(async () => ({ ok: true as const }));
+    await expect(guardAiCall(request, { task: "shortsScript", shape: "json" }, script, {
+      store,
+      guestShorts: async () => ({ ok: false, error: "가입하면 쇼츠 2편을 더 받아요" }),
+    })).resolves.toEqual({ ok: false, error: { code: "quota_exceeded", message: "가입하면 쇼츠 2편을 더 받아요" } });
     expect(script).not.toHaveBeenCalled();
-    for (const task of ["shortsImage", "shortsSpeech", "shortsVideo"] as const) {
-      const run = vi.fn(async () => ({ ok: true as const }));
-      await expect(guardAiCall(request, { task, shape: "text" }, run, { store })).rejects.toMatchObject({ status: 401 });
-      expect(run).not.toHaveBeenCalled();
-    }
-    expect(store.rows).toHaveLength(0);
   });
 
   it("rejects a member with no shorts left before generation starts", async () => {

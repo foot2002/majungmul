@@ -72,7 +72,7 @@ it("shows login and signup on the free-use sidebar and phone bar", async () => {
   expect(document.querySelector('.app-guest-auth a[href="/?view=signup"]')?.textContent).toBe("회원가입");
 });
 
-it("sends a free-use shorts attempt to the signup screen", async () => {
+it("lets a free-use shorts attempt stay in the shorts flow", async () => {
   const assign = vi.fn();
   const previous = window.location;
   Object.defineProperty(window, "location", {
@@ -81,10 +81,8 @@ it("sends a free-use shorts attempt to the signup screen", async () => {
   });
   try {
     const { handleMediaAction } = await import("@/majungmul/media-studio");
-    const handled = await handleMediaAction("shortsGenerate", "", () => {}, () => {});
-    expect(handled).toBe(true);
-    expect(assign).toHaveBeenCalledWith("/?view=signup");
-    expect(sessionStorage.getItem("mj_next")).toBe("/pricing");
+    await handleMediaAction("shortsGenerate", "", () => {}, () => {});
+    expect(assign).not.toHaveBeenCalledWith("/?view=signup");
   } finally {
     Object.defineProperty(window, "location", { configurable: true, value: previous });
   }
