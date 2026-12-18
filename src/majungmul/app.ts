@@ -411,7 +411,8 @@ async function probeRdsAuth(){
     const {data}=await apiFetch('/api/auth/me');
     if(gen!==authGen) return USE_RDS;
     if(data&&data.db){USE_RDS=true; if(DB_STATUS!=='ok') DB_STATUS='ok';}
-    if(data&&data.ok&&data.user){AUTH.user={id:data.user.id,email:data.user.email,name:data.user.name||''};AUTH.admin=!!data.admin;try{localStorage.setItem(SESSION_KEY,JSON.stringify(AUTH.user));}catch(_){}}
+    if(data&&data.blocked){AUTH.admin=false;saveSession(null);toast(data.error||'이용이 제한된 계정이에요. 관리자에게 문의해 주세요.');}
+    else if(data&&data.ok&&data.user){AUTH.user={id:data.user.id,email:data.user.email,name:data.user.name||''};AUTH.admin=!!data.admin;try{localStorage.setItem(SESSION_KEY,JSON.stringify(AUTH.user));}catch(_){}}
     else if(data&&data.db&&!data.user){AUTH.admin=false;saveSession(null);}
   }catch(_){}
   return USE_RDS;
@@ -437,6 +438,7 @@ function editCountOf(p){
 }
 function createLimitMessage(){
   if(!(USE_RDS&&AUTH.user)||!QUOTA) return null;
+  if(QUOTA.serviceStopped) return '이용 중인 서비스가 중지되어 글을 만들 수 없어요.';
   const serviceRoom=(QUOTA.serviceGrants||[]).some(g=>g.status==='active'&&g.remaining>0);
   if(QUOTA.status!=='active'&&!serviceRoom) return '새 글 권한이 꺼져 있어요. 관리자에게 문의해 주세요.';
   if((QUOTA.remaining??0)<=0&&!serviceRoom){
@@ -458,7 +460,7 @@ function editLimitMessage(p){
   return null;
 }
 function freeCreateLimitMessage(){
-  if(freeMode&&FREE_QUOTA&&FREE_QUOTA.remaining<=0) return `무료 사용은 글 만들기를 ${FREE_QUOTA.limit}회까지 할 수 있어요.`;
+  if(freeMode&&FREE_QUOTA&&FREE_QUOTA.remaining<=0) return `체험은 글 만들기를 ${FREE_QUOTA.limit}회까지 할 수 있어요.`;
   return null;
 }
 function blockNewPost(){
@@ -468,14 +470,21 @@ function blockNewPost(){
   return true;
 }
 function quotaLine(){
-  if(freeMode&&FREE_QUOTA) return `<p class="xs muted">무료 사용 글 만들기 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회${FREE_QUOTA.remaining<=0?' · <a href="/pricing">요금제 보기</a>':''}</p>`;
+  if(freeMode&&FREE_QUOTA) return `<p class="xs muted">체험 글 세트 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회${FREE_QUOTA.remaining<=0?' · <a href="/pricing">요금제 보기</a>':''}</p>`;
   if(!(USE_RDS&&AUTH.user)||!QUOTA) return '';
-  if(QUOTA.lifetime) return `<p class="xs muted">글 세트 ${QUOTA.created}/${QUOTA.createLimit}회 · 쇼츠 ${QUOTA.shortsLimit||2}편</p>`;
+  const shortsLeft=typeof QUOTA.shortsRemaining==='number'?QUOTA.shortsRemaining:(QUOTA.shortsLimit||2);
+  const shorts=`쇼츠 ${shortsLeft}편 남음`;
+  const keep=QUOTA.storageLabel?` · 보관 ${esc(QUOTA.storageLabel)}`:'';
+  const turn=QUOTA.makePriority==='first'?' · 만들기 먼저':'';
+  if(QUOTA.serviceStopped) return `<p class="xs muted">이용 중인 서비스가 중지되어 글을 만들 수 없어요.</p>`;
+  if(QUOTA.lifetime) return `<p class="xs muted">글 세트 ${QUOTA.created}/${QUOTA.createLimit}회 · ${shorts}${keep}${turn}</p>`;
+  const paid=(QUOTA.serviceGrants||[]).find(g=>g.status==='active'&&g.monthlyLimit>0);
+  if(paid) return `<p class="xs muted">오늘 글 ${paid.created}/${paid.createLimit}건 · 이번 달 ${paid.monthUsed||0}/${paid.monthlyLimit}건 · ${shorts}${keep}${turn}</p>`;
   const label=PERIOD_LABEL[QUOTA.period]||'이 기간';
   const off=QUOTA.status!=='active'?' 기본 권한이 꺼져 있어요.':'';
   const extra=(QUOTA.serviceGrants||[]).filter(g=>g.status==='active'&&g.createLimit>0).map(g=>`${esc(g.serviceName)} ${g.created}/${g.createLimit}`).join(' · ');
-  const createText=QUOTA.createLimit>=1000?'글은 요금제 횟수 안에서 만들 수 있어요. 무료는 글 세트 5회, 유료 발행은 하루 1·2번이에요.':`${label} 새 글 ${QUOTA.created}/${QUOTA.createLimit}건`;
-  return `<p class="xs muted">${createText} · 만든 글은 ${QUOTA.editLimit}번까지 고칠 수 있어요.${off}${extra?` · ${extra}`:''}</p>`;
+  const createText=QUOTA.createLimit>=1000?'글은 요금제 횟수 안에서 만들 수 있어요.':`${label} 새 글 ${QUOTA.created}/${QUOTA.createLimit}건`;
+  return `<p class="xs muted">${createText} · 만든 글은 ${QUOTA.editLimit}번까지 고칠 수 있어요.${off}${extra?` · ${extra}`:''} · ${shorts}${keep}${turn}</p>`;
 }
 function dbStatusLabel(){
   if(DB_STATUS==='ok'||USE_RDS) return '';

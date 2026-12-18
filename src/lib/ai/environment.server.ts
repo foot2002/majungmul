@@ -42,6 +42,11 @@ export function developmentEnvironment(directory: string): Record<string, string
           "AWS_ACCESS_KEY_ID",
           "AWS_SECRET_ACCESS_KEY",
           "AWS_SESSION_TOKEN",
+          "SMTP_HOST",
+          "SMTP_PORT",
+          "SMTP_USER",
+          "SMTP_PASS",
+          "MAIL_FROM",
         ].includes(key),
     ),
   );

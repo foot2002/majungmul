@@ -1,9 +1,18 @@
 -- 요금제와 기존 서비스 연결. 쇼츠 포인트는 글 횟수와 다른 주기로 채운다.
 ALTER TABLE services              ADD COLUMN IF NOT EXISTS code TEXT UNIQUE;
+ALTER TABLE services              ADD COLUMN IF NOT EXISTS monthly_post_limit INTEGER NOT NULL DEFAULT 0 CHECK (monthly_post_limit >= 0);
+ALTER TABLE services              ADD COLUMN IF NOT EXISTS storage_label TEXT NOT NULL DEFAULT '1GB';
+ALTER TABLE services              ADD COLUMN IF NOT EXISTS make_priority TEXT NOT NULL DEFAULT 'normal' CHECK (make_priority IN ('normal','first'));
+UPDATE services SET monthly_post_limit = 30, storage_label = '1GB', make_priority = 'normal' WHERE code = 'basic';
+UPDATE services SET monthly_post_limit = 60, storage_label = '5GB', make_priority = 'first' WHERE code = 'pro';
+UPDATE services SET storage_label = '7일', make_priority = 'normal' WHERE code = 'trial';
 ALTER TABLE services              ADD COLUMN IF NOT EXISTS point_period TEXT
   CHECK (point_period IN ('day','week','month','year'));
 ALTER TABLE member_service_grants ADD COLUMN IF NOT EXISTS point_period TEXT
   CHECK (point_period IN ('day','week','month','year'));
+ALTER TABLE member_service_grants ADD COLUMN IF NOT EXISTS starts_at TIMESTAMPTZ;
+ALTER TABLE member_service_grants ADD COLUMN IF NOT EXISTS ends_at TIMESTAMPTZ;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS period_end TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS billing_customers (
   user_id            UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -76,6 +85,53 @@ CREATE TABLE IF NOT EXISTS member_point_topups (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS member_point_topups_user_idx ON member_point_topups (user_id, created_at);
+
+-- Keep only the pricing-page services. Grants on removed rows go with them.
+DELETE FROM services WHERE coalesce(code, '') NOT IN ('trial', 'basic', 'pro', 'topup');
+INSERT INTO services (name, description, status, period, create_limit, edit_limit, point_amount, code, point_period, monthly_post_limit, storage_label, make_priority)
+VALUES
+  ('체험', '', 'active', 'year', 5, 3, 2, 'trial', 'year', 0, '7일', 'normal'),
+  ('베이직', '', 'active', 'day', 1, 3, 4, 'basic', 'month', 30, '1GB', 'normal'),
+  ('프로', '', 'active', 'day', 2, 3, 12, 'pro', 'month', 60, '5GB', 'first'),
+  ('쇼츠 충전', '', 'active', 'month', 0, 0, 5, 'topup', 'month', 0, '1GB', 'normal')
+ON CONFLICT (code) DO UPDATE SET
+  name = excluded.name,
+  status = 'active',
+  period = excluded.period,
+  create_limit = excluded.create_limit,
+  edit_limit = excluded.edit_limit,
+  point_amount = excluded.point_amount,
+  point_period = excluded.point_period,
+  monthly_post_limit = excluded.monthly_post_limit,
+  storage_label = excluded.storage_label,
+  make_priority = excluded.make_priority,
+  updated_at = now();
+UPDATE member_service_grants g
+SET period = s.period,
+    create_limit = s.create_limit,
+    edit_limit = s.edit_limit,
+    point_amount = s.point_amount,
+    point_period = s.point_period,
+    status = 'active'
+FROM services s
+WHERE g.service_id = s.id
+  AND s.code = 'trial'
+  AND NOT EXISTS (
+    SELECT 1 FROM member_service_grants paid
+    JOIN services plan ON plan.id = paid.service_id
+    WHERE paid.user_id = g.user_id
+      AND paid.status = 'active'
+      AND plan.code IN ('basic', 'pro')
+      AND paid.create_limit > 0
+  );
+UPDATE member_service_grants g
+SET period = s.period,
+    create_limit = s.create_limit,
+    edit_limit = s.edit_limit,
+    point_amount = s.point_amount,
+    point_period = s.point_period
+FROM services s
+WHERE g.service_id = s.id AND s.code IN ('basic', 'pro') AND g.status = 'active';
 
 -- Old defaults were guest 10 and member 1000/day. Leave a later admin edit alone.
 UPDATE free_use_policy SET create_limit = 5 WHERE id = 1 AND create_limit IN (10, 1000);

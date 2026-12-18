@@ -25,6 +25,18 @@ BEGIN
   END IF;
 END $$;
 
+-- 회원 상태. active(이용가능) | blocked(이용불가능).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS account_status TEXT NOT NULL DEFAULT 'active';
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'users_account_status_check'
+  ) THEN
+    ALTER TABLE users
+      ADD CONSTRAINT users_account_status_check CHECK (account_status IN ('active', 'blocked'));
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS sessions (
   id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -124,6 +136,8 @@ CREATE TABLE IF NOT EXISTS member_service_grants (
   edit_limit   INTEGER NOT NULL CHECK (edit_limit >= 0),
   point_amount INTEGER NOT NULL DEFAULT 0 CHECK (point_amount >= 0),
   granted_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  starts_at    TIMESTAMPTZ,
+  ends_at      TIMESTAMPTZ,
   UNIQUE (user_id, service_id)
 );
 

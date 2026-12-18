@@ -9,6 +9,7 @@ export {
   TOPUP,
   TRIAL,
   UPGRADE_MIN_AMOUNT,
+  catalogByCode,
   daysInMonth,
   firstBillingPeriod,
   isPaidPlan,

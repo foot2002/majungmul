@@ -17,7 +17,7 @@ export class AiLimitError extends Error {
 }
 
 export function freeLimitMessage(limit: number) {
-  return `무료 사용은 글 만들기를 ${limit}회까지 할 수 있어요.`;
+  return `체험은 글 만들기를 ${limit}회까지 할 수 있어요.`;
 }
 export const IP_DAILY_LIMIT_MESSAGE = "오늘 이 접속에서는 무료 사용을 더 할 수 없어요. 내일 다시 시도해 주세요.";
 export const IP_BLOCKED_MESSAGE = "이 접속 환경에서는 무료 사용을 이용할 수 없어요.";
@@ -146,8 +146,15 @@ export function createPostgresUsageStore(db: Sql = getDb() as unknown as Sql): U
     async guestLimit() {
       await ready();
       try {
+        const trial = await db`select create_limit from services where code = 'trial' limit 1`;
+        const trialLimit = Number(trial[0]?.["create_limit"]);
+        if (Number.isInteger(trialLimit) && trialLimit > 0) return trialLimit;
+      } catch {
+        /* The trial service is installed with the billing schema. */
+      }
+      try {
         const rows = await db`select create_limit from free_use_policy where id = 1 limit 1`;
-        const limit = rows[0] ? Number(rows[0]["create_limit"]) : 10;
+        const limit = rows[0] ? Number(rows[0]["create_limit"]) : 5;
         return Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 5;
       } catch {
         return 5;

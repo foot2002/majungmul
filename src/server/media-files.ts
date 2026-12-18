@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { TransactionSql } from "postgres";
 import { getDb } from "./db";
 import { mediaUploadSchema, type SavedMediaFile } from "@/lib/media-files";
 import {
@@ -8,6 +9,14 @@ import {
   MediaStorageError,
   type StoredObject,
 } from "./media-storage";
+import {
+  bestPolicy,
+  fileKept,
+  loadMemberPolicies,
+  STORAGE_EXPIRED,
+  STORAGE_STOPPED,
+  storageLimitMessage,
+} from "./service-access";
 
 type FileRow = StoredObject & {
   user_id: string;
@@ -19,6 +28,8 @@ type FileRow = StoredObject & {
   created_at: Date;
   data?: Record<string, unknown>;
 };
+type Sql = ReturnType<typeof getDb> | TransactionSql;
+
 const visible = (file: FileRow): SavedMediaFile => ({
   id: file.id,
   materialId: file.material_id,
@@ -38,6 +49,25 @@ function config() {
       503,
     );
   return value;
+}
+
+async function memberStorage(db: Sql, userId: string) {
+  const policies = await loadMemberPolicies(db, userId);
+  if (!policies.length) return { policy: null as null, stopped: false };
+  const policy = bestPolicy(policies, new Date());
+  return { policy, stopped: !policy };
+}
+
+async function storageBlock(db: Sql, userId: string, environment: string, adding: number) {
+  const access = await memberStorage(db, userId);
+  if (access.stopped) return STORAGE_STOPPED;
+  if (!access.policy || access.policy.storageLabel === "7일") return null;
+  const rows = await db`
+    select coalesce(sum(size_bytes), 0)::bigint as used
+    from media_files
+    where user_id = ${userId}::uuid and storage_env = ${environment} and status in ('pending', 'ready')
+  `;
+  return storageLimitMessage(access.policy.storageLabel, Number(rows[0]?.["used"] || 0), adding);
 }
 
 export function mediaFileService(db = getDb(), storage = objectStorage) {
@@ -77,6 +107,8 @@ export function mediaFileService(db = getDb(), storage = objectStorage) {
             throw new MediaStorageError("삭제 중이거나 종료된 파일이에요.", 409);
           return f;
         }
+        const block = await storageBlock(tx, userId, cfg.environment, input.size);
+        if (block) throw new MediaStorageError(block, 403);
         const count =
           await tx`select count(*)::int as count from media_files where user_id=${userId}::uuid and status='pending' and created_at > now()-interval '1 hour'`;
         if (Number(count[0]?.["count"]) >= 40)
@@ -154,10 +186,13 @@ export function mediaFileService(db = getDb(), storage = objectStorage) {
     },
     async list(userId: string, before?: { at: string; id: string }) {
       const env = config().environment;
+      const access = await memberStorage(db, userId);
+      const keepSince = access.policy?.storageLabel === "7일" ? new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) : null;
       const rows = await db<
         FileRow[]
       >`select f.*,m.data from media_files f join materials m on m.user_id=f.user_id and m.id=f.material_id
         where f.user_id=${userId}::uuid and f.storage_env=${env} and f.status='ready' and f.role <> 'thumbnail'
+        ${keepSince ? db`and f.created_at >= ${keepSince}` : db``}
         ${before ? db`and (f.created_at,f.id) < (${before.at}::timestamptz,${before.id}::uuid)` : db``}
         order by f.created_at desc,f.id desc limit 31`;
       return { files: rows.slice(0, 30).map(visible), hasMore: rows.length > 30 };
@@ -166,6 +201,11 @@ export function mediaFileService(db = getDb(), storage = objectStorage) {
       const file = await owned(userId, id);
       if (file.status !== "ready")
         throw new MediaStorageError("파일 저장이 아직 완료되지 않았어요.", 409);
+      const access = await memberStorage(db, userId);
+      if (access.stopped) throw new MediaStorageError(STORAGE_STOPPED, 403);
+      if (access.policy && !fileKept(access.policy.storageLabel, file.created_at, new Date())) {
+        throw new MediaStorageError(STORAGE_EXPIRED, 403);
+      }
       return { url: await storage.accessUrl(file, download), file: visible(file) };
     },
     async removeMaterial(userId: string, materialId: string) {

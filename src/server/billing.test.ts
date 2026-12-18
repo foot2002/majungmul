@@ -98,13 +98,14 @@ describe("billing plans and dates", () => {
     expect(PLANS.basic.createLimit).toBe(1);
     expect(PLANS.basic.monthlyPosts).toBe(30);
     expect(PLANS.basic.shortsPerMonth).toBe(4);
-    expect(PLANS.basic.pointAmount).toBe(400);
+    expect(PLANS.basic.pointAmount).toBe(PLANS.basic.shortsPerMonth);
     expect(PLANS.pro.amount).toBe(49500);
     expect(PLANS.pro.createLimit).toBe(2);
     expect(PLANS.pro.monthlyPosts).toBe(60);
     expect(PLANS.pro.shortsPerMonth).toBe(12);
     expect(TOPUP.amount).toBe(9900);
-    expect(TOPUP.points).toBe(500);
+    expect(PLANS.pro.pointAmount).toBe(PLANS.pro.shortsPerMonth);
+    expect(TOPUP.points).toBe(5);
     expect(FREE_GUEST_LIMIT).toBe(5);
     const html = renderToStaticMarkup(createElement(PricingPage));
     expect(html).toContain(won(PLANS.basic.amount));
@@ -359,6 +360,24 @@ describe("usage limits", () => {
       usage: [{ bucketId: "basic", createdAt: today }],
     });
     expect(next.ok).toBe(true);
+  });
+
+  it("blocks a basic member after 30 posts in the month even when today is still open", () => {
+    const now = new Date("2026-06-02T03:00:00.000Z");
+    const start = periodStart("month", now);
+    const grant = { status: "active" as const, period: "day" as const, createLimit: 1, editLimit: 3 };
+    const usage = Array.from({ length: PLANS.basic.monthlyPosts }, (_, index) => ({
+      bucketId: "basic",
+      createdAt: new Date(start.getTime() + index * 60 * 1000),
+    }));
+    const blocked = assignCreates({
+      buckets: [{ id: "basic", grant, monthlyLimit: PLANS.basic.monthlyPosts }],
+      now,
+      creates: [{ postId: "post-next", createdAt: now }],
+      usage,
+    });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.error).toContain("이번 달");
   });
 
   it("stops a free member on the sixth post of the year", () => {

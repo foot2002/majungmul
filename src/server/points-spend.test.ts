@@ -7,8 +7,8 @@ type Sql = ReturnType<typeof getDb>;
 function memoryPoints(pointAmount: number) {
   const cycles = new Map<number, { charged: number; spent: number }>();
   const topups = [
-    { id: "old", remaining: 500, created_at: new Date("2026-03-01T00:00:00.000Z") },
-    { id: "new", remaining: 500, created_at: new Date("2026-04-01T00:00:00.000Z") },
+    { id: "old", remaining: 5, created_at: new Date("2026-05-02T00:00:00.000Z") },
+    { id: "expired", remaining: 5, created_at: new Date("2026-03-01T00:00:00.000Z") },
   ];
   const spent: string[] = [];
   const tag = async (strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -72,38 +72,38 @@ function memoryPoints(pointAmount: number) {
 
 describe("spendPoints order and monthly refill", () => {
   it("reads the balance with data permissions and no table ownership", async () => {
-    const { db } = memoryPoints(400);
+    const { db } = memoryPoints(4);
     const result = await readPointBalance(db, "user-1", new Date("2026-05-15T03:00:00.000Z"));
 
-    expect(result.balance).toBe(1400);
-    expect(result.cost).toBe(100);
-    expect(result.after).toBe(1300);
-    expect(result.grants[0]).toMatchObject({ charged: 400, spent: 0, remaining: 400 });
-    expect(result.topupRemaining).toBe(1000);
+    expect(result.balance).toBe(9);
+    expect(result.cost).toBe(1);
+    expect(result.after).toBe(8);
+    expect(result.grants[0]).toMatchObject({ charged: 4, spent: 0, remaining: 4 });
+    expect(result.topupRemaining).toBe(5);
   });
 
-  it("spends this period's points before the oldest top-up", async () => {
-    const { db, topups, spent } = memoryPoints(150);
-    const result = await spendPoints(db, "user-1", 400, new Date("2026-05-15T03:00:00.000Z"));
+  it("spends this period's shorts before the oldest top-up", async () => {
+    const { db, topups, spent } = memoryPoints(4);
+    const result = await spendPoints(db, "user-1", 6, new Date("2026-05-15T03:00:00.000Z"));
     expect(result.ok).toBe(true);
-    expect(spent).toEqual(["cycle:150", "topup:old:250"]);
-    expect(topups.find((item) => item.id === "old")?.remaining).toBe(250);
-    expect(topups.find((item) => item.id === "new")?.remaining).toBe(500);
+    expect(spent).toEqual(["cycle:4", "topup:old:2"]);
+    expect(topups.find((item) => item.id === "old")?.remaining).toBe(3);
+    expect(topups.find((item) => item.id === "expired")?.remaining).toBe(5);
   });
 
-  it("opens a new cycle at 00:00 KST on the first and keeps top-ups", async () => {
-    const { db, cycles, topups } = memoryPoints(400);
+  it("opens a new cycle at 00:00 KST on the first and drops last month's top-ups", async () => {
+    const { db, cycles, topups } = memoryPoints(4);
     const april = new Date("2026-04-30T14:59:00.000Z");
-    const spentApril = await spendPoints(db, "user-1", 100, april);
+    const spentApril = await spendPoints(db, "user-1", 1, april);
     expect(spentApril.ok).toBe(true);
     const may = new Date("2026-04-30T15:00:00.000Z");
     const balance = await readPointBalance(db, "user-1", may);
     const grant = balance.grants[0];
-    expect(grant?.charged).toBe(400);
+    expect(grant?.charged).toBe(4);
     expect(grant?.spent).toBe(0);
-    expect(grant?.remaining).toBe(400);
+    expect(grant?.remaining).toBe(4);
     expect(cycles.size).toBe(2);
-    expect(topups.map((item) => item.remaining)).toEqual([500, 500]);
-    expect(balance.topupRemaining).toBe(1000);
+    expect(topups.map((item) => item.remaining)).toEqual([5, 5]);
+    expect(balance.topupRemaining).toBe(5);
   });
 });

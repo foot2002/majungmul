@@ -1,10 +1,25 @@
 import type { TransactionSql } from "postgres";
 import type { getDb } from "./db";
+import { grantCovers } from "./grant-dates";
 import { periodStart, type Period } from "./post-quota";
 
 type Sql = ReturnType<typeof getDb> | TransactionSql;
 
-export const SHORTS_POINT_COST = 100;
+export const SHORTS_POINT_COST = 1;
+const LEGACY_SHORT_POINTS = 100;
+const SHORTS_EMPTY = "남은 쇼츠가 없어요. 요금제 쇼츠와 충전한 쇼츠는 그 달이 끝나면 사라지고, 다음 달에 새로 시작해요.";
+const TRIAL_CYCLE_AT = new Date("2020-01-01T00:00:00.000Z");
+
+/** Older rows stored 100 points per short. Counts stay as they are. */
+export function shortCount(raw: number) {
+  const value = Math.max(0, Math.floor(Number(raw) || 0));
+  return value >= LEGACY_SHORT_POINTS ? Math.floor(value / LEGACY_SHORT_POINTS) : value;
+}
+
+function shortScale(raw: number) {
+  const value = Math.max(0, Math.floor(Number(raw) || 0));
+  return value >= LEGACY_SHORT_POINTS ? LEGACY_SHORT_POINTS : 1;
+}
 
 export type PointGrantView = {
   id: string;
@@ -17,6 +32,7 @@ export type PointGrantView = {
   spent: number;
   remaining: number;
   periodStart: string;
+  scale: number;
 };
 
 // Schema is provisioned separately via deploy/rds/schema.sql and billing.sql.
@@ -75,14 +91,17 @@ async function openCycle(
     where service_grant_id = ${grantId}::uuid and period_start = ${start}
     limit 1
   `;
-  const charged = Number(rows[0]?.["charged"] || 0);
-  const spent = Number(rows[0]?.["spent"] || 0);
-  return { start, charged, spent, remaining: Math.max(0, charged - spent) };
+  const chargedRaw = Number(rows[0]?.["charged"] || 0);
+  const spentRaw = Number(rows[0]?.["spent"] || 0);
+  const scale = shortScale(Math.max(chargedRaw, spentRaw));
+  const charged = Math.floor(chargedRaw / scale);
+  const spent = Math.floor(spentRaw / scale);
+  return { start, charged, spent, remaining: Math.max(0, charged - spent), scale };
 }
 
 export async function readPointBalance(db: Sql, userId: string, now = new Date()) {
   const grants = await db`
-    select g.id, g.status, g.period, g.point_period, g.point_amount, s.name, s.code
+    select g.id, g.status, g.period, g.point_period, g.point_amount, g.starts_at, g.ends_at, s.name, s.code, s.status as service_status
     from member_service_grants g
     join services s on s.id = g.service_id
     where g.user_id = ${userId}::uuid
@@ -90,26 +109,33 @@ export async function readPointBalance(db: Sql, userId: string, now = new Date()
   `;
   const views: PointGrantView[] = [];
   for (const row of grants) {
+    const code = row["code"] ? String(row["code"]) : "";
+    if (code === "topup") continue;
     const period = asPeriod(row["point_period"] || row["period"]);
-    const pointAmount = Number(row["point_amount"] || 0);
-    const active = String(row["status"]) === "active";
+    const pointAmountRaw = Number(row["point_amount"] || 0);
+    const startsAt = row["starts_at"] ? new Date(row["starts_at"] as string | Date) : null;
+    const endsAt = row["ends_at"] ? new Date(row["ends_at"] as string | Date) : null;
+    const serviceOpen = row["service_status"] == null || String(row["service_status"]) === "active";
+    const active = String(row["status"]) === "active" && serviceOpen && grantCovers(startsAt, endsAt, now);
+    const lifetime = code === "trial";
     const cycle = active
-      ? await openCycle(db, userId, String(row["id"]), period, pointAmount, now)
-      : { start: periodStart(period, now), charged: 0, spent: 0, remaining: 0 };
+      ? await openCycle(db, userId, String(row["id"]), lifetime ? "year" : period, pointAmountRaw, lifetime ? TRIAL_CYCLE_AT : now)
+      : { start: periodStart(lifetime ? "year" : period, lifetime ? TRIAL_CYCLE_AT : now), charged: 0, spent: 0, remaining: 0, scale: 1 };
     views.push({
       id: String(row["id"]),
       serviceName: String(row["name"] || "서비스"),
-      code: row["code"] ? String(row["code"]) : "",
+      code,
       status: String(row["status"]),
       period,
-      pointAmount,
+      pointAmount: shortCount(pointAmountRaw),
       charged: cycle.charged,
       spent: cycle.spent,
       remaining: cycle.remaining,
       periodStart: cycle.start.toISOString(),
+      scale: cycle.scale,
     });
   }
-  let topups: { id: string; remaining: number; createdAt: string }[] = [];
+  let topups: { id: string; remaining: number; createdAt: string; scale: number }[] = [];
   try {
     const rows = await db`
       select id, remaining, created_at
@@ -117,13 +143,25 @@ export async function readPointBalance(db: Sql, userId: string, now = new Date()
       where user_id = ${userId}::uuid and remaining > 0
       order by created_at
     `;
-    topups = rows.map((row) => ({
-      id: String(row["id"]),
-      remaining: Number(row["remaining"] || 0),
-      createdAt: new Date(row["created_at"] as string | Date).toISOString(),
-    }));
+    const monthStart = periodStart("month", now).getTime();
+    topups = rows.map((row) => {
+      const raw = Number(row["remaining"] || 0);
+      const scale = shortScale(raw);
+      return {
+        id: String(row["id"]),
+        remaining: Math.floor(raw / scale),
+        createdAt: new Date(row["created_at"] as string | Date).toISOString(),
+        scale,
+      };
+    }).filter((item) => new Date(item.createdAt).getTime() >= monthStart);
   } catch {
     topups = [];
+  }
+  const paidLive = views.some((item) => item.status === "active" && (item.code === "basic" || item.code === "pro"));
+  if (paidLive) {
+    for (const view of views) {
+      if (view.code === "trial") view.remaining = 0;
+    }
   }
   const topupRemaining = topups.reduce((sum, item) => sum + item.remaining, 0);
   const balance =
@@ -151,7 +189,7 @@ export async function spendPoints(
     if (current.balance < cost) {
       return {
         ok: false as const,
-        error: "포인트가 부족해요. 기간이 끝나기 전에 추가 충전을 받을 수 있어요.",
+        error: SHORTS_EMPTY,
         points: current,
       };
     }
@@ -173,30 +211,34 @@ export async function spendPoints(
     if (!plan) {
       return {
         ok: false as const,
-        error: "포인트가 부족해요. 기간이 끝나기 전에 추가 충전을 받을 수 있어요.",
+        error: SHORTS_EMPTY,
         points: current,
       };
     }
     for (const take of plan.cycleTakes) {
+      const scale = current.grants.find((grant) => grant.id === take.id)?.scale || 1;
+      const units = take.take * scale;
       await tx`
         update member_point_cycles
-        set spent = spent + ${take.take}, updated_at = now()
+        set spent = spent + ${units}, updated_at = now()
         where service_grant_id = ${take.id}::uuid
           and period_start = ${take.periodStart}::timestamptz
-          and charged - spent >= ${take.take}
+          and charged - spent >= ${units}
       `;
     }
     for (const take of plan.topupTakes) {
+      const scale = current.topups?.find((topup) => topup.id === take.id)?.scale || 1;
+      const units = take.take * scale;
       await tx`
         update member_point_topups
-        set remaining = remaining - ${take.take}
-        where id = ${take.id}::uuid and remaining >= ${take.take}
+        set remaining = remaining - ${units}
+        where id = ${take.id}::uuid and remaining >= ${units}
       `;
     }
     if (plan.cycleTakes.length + plan.topupTakes.length === 0 && cost > 0) {
       return {
         ok: false as const,
-        error: "포인트가 부족해요. 기간이 끝나기 전에 추가 충전을 받을 수 있어요.",
+        error: SHORTS_EMPTY,
         points: await readPointBalance(tx, userId, now),
       };
     }
@@ -220,13 +262,14 @@ export async function refundPoints(
   let left = cost;
   for (const grant of current.grants) {
     if (left <= 0 || grant.spent <= 0) continue;
+    const units = Math.min(grant.spent, left) * (grant.scale || 1);
     const give = Math.min(grant.spent, left);
     await db`
       update member_point_cycles
-      set spent = greatest(spent - ${give}, 0), updated_at = now()
+      set spent = greatest(spent - ${units}, 0), updated_at = now()
       where service_grant_id = ${grant.id}::uuid
         and period_start = ${grant.periodStart}::timestamptz
-        and spent >= ${give}
+        and spent >= ${units}
     `;
     left -= give;
   }

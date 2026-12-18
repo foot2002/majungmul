@@ -64,7 +64,7 @@ describe("logged-in billing and points", () => {
     expect(billing.status).toBe(200);
     await expect(points.json()).resolves.toMatchObject({
       ok: true,
-      points: { balance: 200, cost: 100 },
+      points: { balance: 2, cost: 1 },
     });
     await expect(billing.json()).resolves.toMatchObject({
       ok: true,

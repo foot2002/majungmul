@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getUserFromRequest, isAdminGrade, json } from "@/server/auth";
-import { TRIAL } from "@/server/billing-plans";
+import { planByCode, TRIAL } from "@/server/billing-plans";
 import { getDb, hasDatabaseUrl } from "@/server/db";
-import { readPointBalance, SHORTS_POINT_COST } from "@/server/points";
+import { readPointBalance, shortCount } from "@/server/points";
 import {
   parseGrantInput,
   parseStoredState,
@@ -26,9 +26,12 @@ export const Route = createFileRoute("/api/post/quota")({
           `;
           const quota = await readPostQuota(db, user.id, parseStoredState(rows[0]?.["state"] ?? null));
           const points = await readPointBalance(db, user.id);
+          const paid = points.grants.find((grant) => grant.status === "active" && planByCode(grant.code));
           const trial = points.grants.find((grant) => grant.code === "trial" && grant.status === "active");
-          const shortsLimit = Math.floor((trial?.pointAmount || TRIAL.pointAmount) / SHORTS_POINT_COST);
-          return json({ ok: true, quota: { ...quota, shortsLimit } });
+          const shortsLimit = paid ? paid.pointAmount : shortCount(trial?.pointAmount || TRIAL.pointAmount);
+          const planLeft = paid ? paid.remaining : trial?.remaining ?? shortsLimit;
+          const shortsRemaining = planLeft + (points.topupRemaining || 0);
+          return json({ ok: true, quota: { ...quota, shortsLimit, shortsRemaining } });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           console.error("[post.quota GET]", message);
