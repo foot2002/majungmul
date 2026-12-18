@@ -1603,7 +1603,7 @@ function viewV2Shorts(f){
     failedStage:exampleMode&&screen==='failed'?'샘플로 연 실패 화면이에요. 예시 가게에서는 이 상태가 생기지 않아요.':(snap.stage||snap.error||'쇼츠를 만들지 못했어요'),
     videoUrl:exampleMode?'':(snap.resultUrl||''), promoMode:promo&&promo.mode==='ai'?'ai':'original',
     originals:sourcePhotos.length?sourcePhotos:photos.map(m=>m.thumb).filter(Boolean), aiPhoto:(sampleCard&&sampleCard.src)||'',
-    stage:exampleMode&&screen==='making'?(UI.v2ExampleStage||'대본을 쓰고 있어요'):exampleMode?'':(snap.stage||''),
+    stage:exampleMode&&screen==='making'?(UI.v2ExampleStage||'대본을 쓰고 있어요'):exampleMode&&screen==='failed'?'장면':exampleMode?'':(snap.stage||''),
   });
 }
 function armExampleShortsSteps(finish){
@@ -1703,7 +1703,8 @@ function viewV2Input(f){
   if(UI.v2Prep!=='idea') return createV2Photo({selected:photos.map((m,i)=>({id:m.id,src:m.thumb,order:i+1,face:!!(m.faces&&!m.faceApproved)})),recent,menuOpen:!!UI.v2Menu,guest:!!freeMode,note:v2QuotaNote()});
   const prep=currentPreparation(f),ind=flowIndustry(f),info=ind&&IND[ind];
   const suggested=(prep&&prep.topics)||(info?(info.topics||[]).map(t=>t.title):[]);
-  const topic=String(f.topic||'').trim()||suggested[0]||'';
+  let topic=String(f.topic||'').trim();
+  if(!topic&&suggested[0]){topic=suggested[0];f.topic=topic;f.topicAuto=true;f.topicFrom=prep?'photo':'shop';}
   const others=suggested.filter(t=>t&&t!==topic);
   const frequent=curTopics().list.map(t=>t.title).filter(t=>t&&t!==topic&&!others.includes(t)).slice(0,6);
   const qs=flowQuestions(f);
