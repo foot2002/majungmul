@@ -11,13 +11,23 @@ function memory() {
 }
 
 describe("create v2 switch", () => {
-  it("keeps v1 until ui=v2 is asked", () => {
+  it("keeps a stored v1 choice and still opens v1 from the query", () => {
     const storage = memory();
+    expect(syncUiVersion("?ui=v1", storage)).toBe(false);
     expect(syncUiVersion("", storage)).toBe(false);
     expect(syncUiVersion("?ui=v2", storage)).toBe(true);
     expect(syncUiVersion("", storage)).toBe(true);
     expect(syncUiVersion("?ui=v1", storage)).toBe(false);
     expect(syncUiVersion("", storage)).toBe(false);
+  });
+  it("opens v2 on dev when nothing is stored, and leaves production on v1", () => {
+    expect(syncUiVersion("", memory(), "dev.maonai.co.kr")).toBe(true);
+    expect(syncUiVersion("", memory(), "localhost")).toBe(false);
+    expect(syncUiVersion("", memory(), "maonai.co.kr")).toBe(false);
+    expect(syncUiVersion("", memory(), "www.maonai.co.kr")).toBe(false);
+    const stored = memory();
+    stored.setItem("mj_ui", "v1");
+    expect(syncUiVersion("", stored, "dev.maonai.co.kr")).toBe(false);
   });
 });
 
