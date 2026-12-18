@@ -6,6 +6,7 @@ import {
   firstBillingPeriod,
   FREE_GUEST_LIMIT,
   FREE_MEMBER_POSTS,
+  FREE_SHORTS,
   kstMidnight,
   nextBillingDate,
   PLANS,
@@ -24,7 +25,7 @@ import {
 } from "./billing-flow";
 import { createToss, type TossPayment, type TossResult } from "./toss";
 import { planPointSpend } from "./points";
-import { assignCreates, periodStart, planPostWrites } from "./post-quota";
+import { assignCreates, freePostGrant, periodStart, planPostWrites } from "./post-quota";
 import { createMemoryUsageStore, reserveUsage } from "./ai-usage";
 import { issueGuestToken } from "./ai-access";
 import { adminPayments, billingMe } from "./billing-http";
@@ -120,6 +121,9 @@ describe("billing plans and dates", () => {
     expect(html).toContain("5편");
     expect(html).toContain(`${FREE_GUEST_LIMIT}회`);
     expect(html).toContain("2편");
+    expect(html).toContain(`가입 없이 바로 써요 · 무료로 가입하면 글 세트 ${FREE_MEMBER_POSTS}회·쇼츠 ${FREE_SHORTS}편을 한 번 더 받아요`);
+    expect(html).toContain("가입하지 않아도 쓸 수 있나요?");
+    expect(html.indexOf("가입하지 않아도 쓸 수 있나요?")).toBeLessThan(html.indexOf("무료 체험이 끝나면 자동으로 결제되나요?"));
   });
 
   it("moves the anchor across short months, leap day, and the new year", () => {

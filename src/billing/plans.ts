@@ -72,9 +72,12 @@ export const TRIAL = {
   makePriority: "normal" as const,
 };
 
+export const SHORTS_POINT_COST = 100;
 export const FREE_GUEST_LIMIT = 5;
-export const FREE_MEMBER_PERIOD = "year" as const;
+/** No refill. Existing rows may still say year; those five posts stay a lifetime total. */
+export const FREE_MEMBER_PERIOD = "none" as const;
 export const FREE_MEMBER_POSTS = 5;
+export const FREE_SHORTS = TRIAL.pointAmount;
 export const PROTECTED_SERVICE_CODES = ["basic", "pro", "trial", "topup"] as const;
 
 export function catalogByCode(code: string) {

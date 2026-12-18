@@ -534,6 +534,7 @@ export function parseServiceInput(body: {
     editLimit: body.editLimit ?? 3,
   });
   if (!parsed.grant) return { error: parsed.error || "권한 값이 올바르지 않아요" };
+  if (parsed.grant.period === "none") return { error: "서비스 기간은 1일, 1주일, 1달, 1년 중 하나예요" };
   const pointAmount = parsePointAmount(body.pointAmount);
   if (pointAmount === null) return { error: "쇼츠 제한을 확인해 주세요" };
   const monthlyPostLimit = Number(body.monthlyPostLimit);
