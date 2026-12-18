@@ -79,7 +79,7 @@ export async function billingMe(request: Request) {
     select period, create_limit from member_post_grants where user_id = ${context.user.id}::uuid
   `;
   const rawPeriod = String(postGrant[0]?.["period"] || "year");
-  const storedPeriod = rawPeriod === "day" || rawPeriod === "week" || rawPeriod === "month" || rawPeriod === "year" ? rawPeriod : "year";
+  const storedPeriod = rawPeriod === "day" || rawPeriod === "week" || rawPeriod === "month" || rawPeriod === "year" || rawPeriod === "none" ? rawPeriod : "year";
   const storedLimit = Number(postGrant[0]?.["create_limit"] ?? FREE_MEMBER_POSTS);
   const freeTotal = !plan && (storedLimit >= 1000 || storedLimit === FREE_MEMBER_POSTS);
   const postsLimit = freeTotal ? FREE_MEMBER_POSTS : storedLimit;

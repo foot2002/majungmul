@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { assignCreates, periodStart, planPostWrites, type LedgerRow, type PostGrant, type PostSnap } from "./post-quota";
+import { FREE_MEMBER_POSTS } from "./billing-plans";
+import { assignCreates, freePostGrant, periodStart, planPostWrites, type LedgerRow, type PostGrant, type PostSnap } from "./post-quota";
 
 const grant: PostGrant = { status: "active", period: "day", createLimit: 1, editLimit: 3 };
 const now = new Date("2026-12-02T06:30:00.000Z"); // 2026-12-02 15:30 KST, Wednesday
@@ -14,6 +15,7 @@ describe("periodStart", () => {
     expect(periodStart("week", now).toISOString()).toBe("2026-11-29T15:00:00.000Z");
     expect(periodStart("month", now).toISOString()).toBe("2026-11-30T15:00:00.000Z");
     expect(periodStart("year", now).toISOString()).toBe("2025-12-31T15:00:00.000Z");
+    expect(periodStart("none", now).toISOString()).toBe("1970-01-01T00:00:00.000Z");
   });
 });
 
@@ -152,5 +154,25 @@ describe("assignCreates", () => {
       ],
     });
     expect(result.ok).toBe(false);
+  });
+
+  it("does not refill a free member's five post sets next year", () => {
+    const lastYear = new Date("2025-06-02T03:00:00.000Z");
+    const nextYear = new Date("2026-06-02T03:00:00.000Z");
+    for (const period of ["year", "none"] as const) {
+      const bucket = freePostGrant(
+        { status: "active", period, createLimit: FREE_MEMBER_POSTS, editLimit: 3 },
+        false,
+      );
+      expect(bucket.lifetime).toBe(true);
+      const usage = Array.from({ length: FREE_MEMBER_POSTS }, () => ({ bucketId: "base", createdAt: lastYear }));
+      const next = assignCreates({
+        buckets: [{ id: "base", ...bucket }],
+        now: nextYear,
+        creates: [{ postId: "next", createdAt: nextYear }],
+        usage,
+      });
+      expect(next.ok).toBe(false);
+    }
   });
 });

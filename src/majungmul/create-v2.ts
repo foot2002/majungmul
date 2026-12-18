@@ -194,7 +194,7 @@ export function formatMemberQuota(quota: {
   const created = quota.created || 0;
   const limit = quota.createLimit || 0;
   const shorts = quota.shortsLimit || 2;
-  const freeTotal = !!quota.lifetime || (quota.period === "year" && limit > 0 && limit <= 5);
+  const freeTotal = !!quota.lifetime || ((quota.period === "year" || quota.period === "none") && limit > 0 && limit <= 5);
   const shortsText = `쇼츠 ${shorts}편`;
   if (freeTotal) return `글 세트 ${created}/${limit}회 · ${shortsText}`;
   const label = PERIOD_WORD[quota.period || ""] || "이 기간";
