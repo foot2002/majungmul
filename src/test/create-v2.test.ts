@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approveChannelList, createV2Done, createV2Idea, createV2Making, createV2Photo, createV2Publish, createV2Review, createV2Shorts, devV2PreviewPlace, devV2State, formatMemberQuota, issuesForChannel, shortsFailMarks, shortsMakingSteps, shortsSetupLine, syncUiVersion, v2ListChannel } from "@/majungmul/create-v2";
+import { approveChannelList, createV2Done, createV2Idea, createV2Making, createV2Photo, createV2Publish, createV2Review, createV2Shorts, devV2PreviewPlace, devV2State, formatMemberQuota, issuesForChannel, shortsFailMarks, shortsMakingSteps, shortsSetupLine, syncUiVersion, v2ListChannel, v2ResumeSummary } from "@/majungmul/create-v2";
 import { youtubeAnswered } from "@/majungmul/official-publish";
 
 function memory() {
@@ -195,7 +195,7 @@ describe("create v2 steps 3 and 4", () => {
   it("uses the right particle and does not say an example post was sent", () => {
     const html = createV2Done({
       posted: [
-        { id: "blog", name: "네이버 블로그", mark: "N", color: "#2B8A00", status: "sched" },
+        { id: "blog", name: "네이버 블로그", mark: "N", color: "#2B8A00", status: "copy" },
         { id: "insta", name: "인스타그램", mark: "IG", color: "#C13584", status: "done", url: "https://example.test/p" },
       ],
       pending: [{ id: "facebook", name: "페이스북 페이지", mark: "f", color: "#1877F2" }],
@@ -203,8 +203,10 @@ describe("create v2 steps 3 and 4", () => {
       menuOpen: false,
       example: true,
     });
-    expect(html).toContain("2곳에 올렸어요");
-    expect(html).toContain("예약발행 등록됨");
+    expect(html).toContain("1곳에 올렸어요");
+    expect(html).toContain("직접 올리기 남음");
+    expect(html).toContain("복사하기");
+    expect(html).not.toContain("예약발행 등록됨");
     expect(html).toContain("올렸어요");
     expect(html).toContain("보기");
     expect(html).toContain("연결하면 다음부터 같이 올라가요");
@@ -226,6 +228,7 @@ describe("create v2 steps 3 and 4", () => {
   it("keeps a dev-only preview address off the production host", () => {
     expect(devV2State("?ui=v2&v2state=shortsFailed", "dev.maonai.co.kr")).toBe("shortsFailed");
     expect(devV2State("?v2state=publishList", "dev.maonai.co.kr")).toBe("publishList");
+    expect(devV2State("?v2state=handDone", "dev.maonai.co.kr")).toBe("handDone");
     expect(devV2State("?v2state=shortsFailed", "localhost")).toBe("shortsFailed");
     expect(devV2State("?v2state=shortsFailed", "maonai.co.kr")).toBe("");
     expect(devV2State("?v2state=nope", "dev.maonai.co.kr")).toBe("");
@@ -233,25 +236,34 @@ describe("create v2 steps 3 and 4", () => {
     expect(devV2PreviewPlace("publishDone")).toEqual({ step: 4, screen: "publish" });
   });
 
-  it("counts the blog switch and names the separate publish path", () => {
+  it("keeps the blog as a copy row outside the publish count", () => {
     const html = createV2Publish({
       channels: [
-        { id: "blog", name: "네이버 블로그", on: true, enabled: true, summary: "네이버 예약발행으로 올려요", warn: false, connectLabel: "", guideHref: "" },
+        { id: "blog", name: "네이버 블로그", on: false, enabled: false, summary: "복사해서 직접 올려요", warn: false, connectLabel: "", guideHref: "", manual: true },
         { id: "insta", name: "인스타그램", on: true, enabled: true, summary: "AI 홍보 이미지 1장 · 74/2200자", warn: false, connectLabel: "", guideHref: "" },
       ],
       menuOpen: false,
       example: true,
       guest: false,
       note: "",
-      sheet: { id: "blog", name: "네이버 블로그", official: false, title: "제목", text: "본문", photos: ["/media/demo/yuja-latte.png"], notice: "네이버 블로그는 별도 발행 경로를 사용해요. 올리면 현황에 네이버 예약발행 등록으로 보여요." },
+      sheet: { id: "blog", name: "네이버 블로그", official: false, copy: true, posted: false, title: "제목", text: "본문", photos: ["/media/demo/yuja-latte.png"], notice: "" },
     });
-    expect(html).toContain("2곳에 지금 올리기");
-    expect(html).toContain("네이버 예약발행으로 올려요");
-    expect(html).toContain('data-act="approve"');
-    expect(html).toContain("네이버 예약발행 등록");
-    expect(html).not.toContain("API");
-    expect(html).toContain('data-act="v2PublishOne"');
-    expect(html).not.toContain("disabled");
+    expect(html).toContain("1곳에 지금 올리기");
+    expect(html).toContain("복사해서 직접 올려요");
+    expect(html).toContain("열기 ›");
+    expect(html).toContain("제목 복사");
+    expect(html).toContain("본문 복사");
+    expect(html).toContain("사진 저장");
+    expect(html).toContain("네이버 블로그 열기");
+    expect(html).toContain("네이버에 올렸어요");
+    expect(html).not.toContain("예약발행");
+    expect(html).not.toContain('data-act="v2PublishOne"');
+    const alone = createV2Publish({
+      channels: [{ id: "blog", name: "네이버 블로그", on: false, enabled: false, summary: "복사해서 직접 올려요", warn: false, connectLabel: "", guideHref: "", manual: true }],
+      menuOpen: false, example: false, guest: true, note: "", sheet: null,
+    });
+    expect(alone).toContain("블로그 글 복사하러 가기");
+    expect(alone).not.toContain("곳에 지금 올리기");
   });
 
   it("names the shorts stages the generator already reports", () => {
@@ -283,6 +295,7 @@ describe("create v2 step 1", () => {
       note: "",
     });
     expect(photo).toContain("사진 찍기");
+    expect(photo).toContain("stroke=\"#0B6E8A\"");
     expect(photo).toContain("앨범에서 고르기");
     expect(photo).toContain("자료함 전체");
     expect(photo).toContain("사진 없이 글부터 쓰기");
@@ -313,6 +326,9 @@ describe("publish list gates", () => {
     expect(v2ListChannel({ id: "facebook", selected: true, gate: "connect", needsMedia: false, summary: "사진 0장" })).toMatchObject({ on: false, summary: "연결이 필요해요", connectLabel: "연결하기", drop: true });
     expect(v2ListChannel({ id: "insta", selected: true, gate: "ready", needsMedia: true, summary: "사진 0장" })).toMatchObject({ on: false, summary: "사진이나 영상이 필요해요", drop: true });
     expect(v2ListChannel({ id: "blog", selected: true, gate: "local", needsMedia: false, summary: "네이버 예약발행으로 올려요" })).toMatchObject({ on: true, enabled: true, drop: false });
+    expect(v2ListChannel({ id: "shorts", selected: true, gate: "example", needsMedia: false, blocked: "올릴 쇼츠가 없어요 · MP4 파일 고르기", summary: "완성된 쇼츠 · 답할 것 2개" })).toMatchObject({ on: false, enabled: false, drop: true, summary: "올릴 쇼츠가 없어요 · MP4 파일 고르기" });
+    expect(v2ListChannel({ id: "shorts", selected: true, gate: "preparing", needsMedia: false, blocked: "올릴 쇼츠가 없어요 · MP4 파일 고르기", summary: "완성된 쇼츠 · 답할 것 2개" })).toMatchObject({ summary: "연결 준비 중이에요", drop: true });
+    expect(v2ResumeSummary({ title: "유자 라떼", step: "4/4 올리기", photo: "/media/demo/yuja-latte.png" })).toContain("4/4 올리기");
   });
 });
 
