@@ -138,7 +138,7 @@ const KINDS=['메뉴','공간','사람','과정','이벤트','후기','글'];
 const CLICHES=['오감을 만족','인생 맛집','특별한 경험','놓치지 마세요','힐링 그 자체','강력 추천','남녀노소','입소문','정성 가득','완벽한','최상의','잊지 못할','행복한 시간','소중한 분들과','눈과 입이 즐거운','맛과 멋','퀄리티 높은','가성비 갑'];
 const CTA_WORDS=['오세요','들러','방문','예약','주문','포장','상담','문의','전화','찾아','놀러','만나요','기다릴게요','기다리고'];
 const CH=[
-  {id:'blog',name:'네이버 블로그',mark:'N',color:'#2B8A00',method:'pc',how:'서버에서 로그인 후 발행',title:true,photo:true,perDay:1,len:[500,1100]},
+  {id:'blog',name:'네이버 블로그',mark:'N',color:'#2B8A00',method:'pc',how:'글을 복사해서 바로 붙여 넣어요',title:true,photo:true,perDay:1,len:[500,1100]},
   {id:'insta',name:'인스타그램',mark:'IG',color:'#C13584',method:'api',how:'서버에서 로그인 후 게시',title:false,photo:true,perDay:1,len:[60,320]},
   {id:'shorts',name:'유튜브 쇼츠',mark:'YT',color:'#C4302B',method:'api',how:'서버에서 로그인 후 쇼츠 게시',title:true,photo:true,perDay:1,len:[10,80]},
   {id:'threads',name:'스레드',mark:'@',color:'#16181D',method:'api',how:'서버에서 로그인 후 게시',title:false,photo:false,perDay:2,len:[40,220]},
@@ -1612,18 +1612,22 @@ function channelAccountLine(id,fallback){
   return fallback;
 }
 function channelCredButton(id){
+  if(id==='blog'||id==='place') return '';
   return `<button class="st-mini" type="button" data-act="openChannelCred" data-v="${id}">${channelConnectLabel(id)}</button>`;
 }
 function channelLinked(id){return !!(channelCredOf(id)||S.conn[id]);}
 function channelsCard(){
   const blog=CHMAP.blog;
   const accountLink=id=>channelLinked(id)?'':guideMini(id,'계정 만들기 ›');
-  const rest=CH.filter(c=>c.id!=='blog').map(c=>{let sub=c.how;if(c.id==='place')sub='블로그 새소식 연결 (1회)';
-    return `<div class="st-ch"><i style="background:${c.color}">${c.mark}</i><div><b>${esc(c.name)}</b><span>${esc(channelAccountLine(c.id,sub))}</span>${accountLink(c.id)}</div><div class="st-chacts">${channelCredButton(c.id)}</div></div>`;}).join('');
-  return `<details class="st-card st-fold"><summary><span>채널 연결 <small>블로그·SNS 계정</small></span></summary>
+  const blogUrl=esc((S.profile.sns||{}).blog||'');
+  const rest=CH.filter(c=>c.id!=='blog').map(c=>{
+    if(c.id==='place') return `<div class="st-ch"><i style="background:${c.color}">${c.mark}</i><div><b>플레이스 소식</b><span>스마트플레이스에서 블로그를 한 번 연결해 두면 소식에 떠요</span><button class="st-mini" type="button" data-act="v2Place">${S.conn.place?'연결해 두었어요':'연결해 두었어요 표시'}</button><a href="/guide/accounts/smartplace" style="color:var(--mj-teal);font-weight:700;text-decoration:none">연결 방법 보기</a></div></div>`;
+    return `<div class="st-ch"><i style="background:${c.color}">${c.mark}</i><div><b>${esc(c.name)}</b><span>${esc(channelAccountLine(c.id,c.how))}</span>${accountLink(c.id)}</div><div class="st-chacts">${channelCredButton(c.id)}</div></div>`;
+  }).join('');
+  return `<details class="st-card st-fold"><summary><span>채널 연결 <small>블로그 주소 · SNS 계정</small></span></summary>
     <div class="st-body">
-      <div class="st-channels"><div class="st-ch"><i style="background:${blog.color}">${blog.mark}</i><div><b>네이버 블로그</b><span>${esc(channelAccountLine('blog','서버에서 로그인 후 발행'))}</span>${accountLink('blog')}</div><div class="st-chacts">${exampleMode?`<button class="st-mini" type="button" data-act="pc">${S.pcOn?'끄기':'켜기'}</button>`:''}${channelCredButton('blog')}</div></div>${rest}</div>
-      <p class="st-help">인스타그램·스레드·페이스북·유튜브는 공식 로그인 화면에서 게시 권한을 허용해 연결해요. 네이버 블로그는 별도의 로그인 방식을 사용해요. <a href="/guide/accounts" style="color:var(--mj-teal);font-weight:700;text-decoration:none">계정이 없나요? 만드는 방법 보기 →</a></p>
+      <div class="st-channels"><div class="st-ch"><i style="background:${blog.color}">${blog.mark}</i><div><b>네이버 블로그</b><span>글을 복사해서 붙여 넣어요. 비밀번호는 받지 않아요.</span><label class="lbl" for="v1BlogUrl">블로그 주소</label><input id="v1BlogUrl" class="inp" data-sns="blog" value="${blogUrl}" placeholder="예) https://blog.naver.com/store" inputmode="url"></div></div>${rest}</div>
+      <p class="st-help">인스타그램·스레드·페이스북·유튜브는 공식 로그인 화면에서 게시 권한을 허용해 연결해요. 네이버 블로그와 플레이스는 비밀번호를 받지 않아요. <a href="/guide/accounts" style="color:var(--mj-teal);font-weight:700;text-decoration:none">계정이 없나요? 만드는 방법 보기 →</a></p>
 
     </div>
   </details>`;
@@ -1640,7 +1644,7 @@ async function loadChannelCreds(){
   }catch(_){}
 }
 function openChannelCred(id){
-  if(!CHMAP[id]) return;
+  if(!CHMAP[id]||id==='blog'||id==='place') return;
   if(exampleMode){toast('예시 가게에는 채널 계정을 저장하지 않아요');return;}
   if(OFFICIAL_PLATFORM[id]){UI.channelCredId=id;UI.modal='channelCred';render();return;}
   if(!AUTH.user){toast('로그인하면 채널 아이디를 저장할 수 있어요');UI.view='login';UI.modal=null;render();return;}
@@ -2775,7 +2779,7 @@ function viewLanding(){
   // 로그인 연동 전에는 저장된 가게 정보와 관계없이 같은 진입 문구를 사용한다.
   const startTxt='무료로 사용하기';
   const arr='<span class="arr" aria-hidden="true">→</span>';
-  const CH=useCreateV2()?[['네이버 블로그','N','#03C75A','글을 복사해서 바로 붙여 넣어요'],['인스타그램','IG','linear-gradient(135deg,#F58529,#DD2A7B,#8134AF)','글과 사진·영상을 서버에서 게시'],['유튜브 쇼츠','▶','#FF0033','사진으로 15초 영상을 자동 편집'],['스레드','@','#111','공식 연결로 바로 올려요'],['플레이스 소식','P','#03C75A','블로그 글이 소식에 자동으로 떠요'],['페이스북 페이지','f','#1877F2','가게 페이지에 글과 사진·영상 게시']]:[['네이버 블로그','N','#03C75A','로그인 후 서버에서 글과 사진 게시'],['인스타그램','IG','linear-gradient(135deg,#F58529,#DD2A7B,#8134AF)','글과 사진·영상을 서버에서 게시'],['유튜브 쇼츠','▶','#FF0033','사진으로 15초 영상을 자동 편집'],['스레드','@','#111','로그인 후 서버에서 게시'],['플레이스 소식','P','#03C75A','블로그 글이 소식에 자동으로 떠요'],['페이스북 페이지','f','#1877F2','가게 페이지에 글과 사진·영상 게시']/* 당근 임시 숨김: ,['당근','당','#FF6F0F','복사해서 붙여넣기만 하면 끝'] */];
+  const CH=[['네이버 블로그','N','#03C75A','글을 복사해서 바로 붙여 넣어요'],['인스타그램','IG','linear-gradient(135deg,#F58529,#DD2A7B,#8134AF)','글과 사진·영상을 서버에서 게시'],['유튜브 쇼츠','▶','#FF0033','사진으로 15초 영상을 자동 편집'],['스레드','@','#111',useCreateV2()?'공식 연결로 바로 올려요':'로그인 후 서버에서 게시'],['플레이스 소식','P','#03C75A','블로그 글이 소식에 자동으로 떠요'],['페이스북 페이지','f','#1877F2','가게 페이지에 글과 사진·영상 게시']];
   const mk=(c)=>`<span class="mk" style="background:${c[2]}">${c[1]}</span>`;
   const INDS=[['음식점','오늘의 메뉴·재료·단골 이야기'],['카페','신메뉴·디저트·공간 분위기'],['학원·교습소','수업 방식·성적 변화·상담 안내'],['미용·뷰티','시술 전후·스타일 제안'],['동네 가게','입고 소식·추천 상품']];
   const icons={cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/>',ok:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',spark:'<path d="M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3"/>',shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',book:'<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'};
@@ -2869,7 +2873,7 @@ function viewLanding(){
   <section id="ld-faq"><div class="in" style="max-width:860px">
     <div class="stack rv" style="gap:14px"><span class="eb">FAQ</span><h2 class="sec">자주 묻는 질문</h2></div>
     <div class="stack" style="gap:12px">
-      ${(useCreateV2()?[['글이 마음대로 올라가나요?','아니요. 사장님이 ‘올리기’를 누른 글만 올라가요. 그 전엔 언제든 고치거나 지울 수 있어요.'],['네이버 블로그는 어떻게 올라가나요?','글을 복사해서 네이버 블로그에 바로 붙여 넣어요. 서버가 블로그에 올리지는 않아요.'],['비밀번호를 맡겨야 하나요?','아니요, 받지 않아요. 블로그와 플레이스 비밀번호는 입력하지 않아요.'],['자료를 많이 올리면 비용이 늘어나나요?','올릴 때 한 번만 짧게 정리해 두고, 글을 쓸 땐 관련 자료 몇 개만 골라 쓰기 때문에 매번 다 읽지 않아요.'],['플레이스 통계도 볼 수 있나요?','네이버가 외부에 통계를 열어주지 않아 자동으로는 못 가져와요. 일주일에 한 번 숫자만 적어두시면 변화를 보여드려요.']]:[['글이 마음대로 올라가나요?','아니요. 사장님이 ‘올리기’를 누른 글만 올라가요. 그 전엔 언제든 고치거나 지울 수 있어요.'],['네이버 블로그는 어떻게 올라가나요?','글 확인 화면에서 공개 발행을 누르면 서버가 제목·본문·사진을 입력하고 발행해요. 휴대폰에서도 이용할 수 있으며, 로그인·추가 인증은 같은 페이지에서 직접 완료해 주세요.'],['비밀번호를 맡겨야 하나요?','채널 연결에 적은 아이디와 비밀번호는 암호화해서 저장해요. 비밀번호는 저장한 뒤 화면에 다시 보여주지 않고, 나중에 그 채널에 글을 올릴 때만 써요.'],['자료를 많이 올리면 비용이 늘어나나요?','올릴 때 한 번만 짧게 정리해 두고, 글을 쓸 땐 관련 자료 몇 개만 골라 쓰기 때문에 매번 다 읽지 않아요.'],['플레이스 통계도 볼 수 있나요?','네이버가 외부에 통계를 열어주지 않아 자동으로는 못 가져와요. 일주일에 한 번 숫자만 적어두시면 변화를 보여드려요.']]).map(q=>`<details class="rv"><summary>${q[0]}</summary><p class="small muted" style="line-height:1.8;margin:14px 0 0">${q[1]}</p></details>`).join('')}
+      ${[['글이 마음대로 올라가나요?','아니요. 사장님이 ‘올리기’를 누른 글만 올라가요. 그 전엔 언제든 고치거나 지울 수 있어요.'],['네이버 블로그는 어떻게 올라가나요?','글을 복사해서 네이버 블로그에 바로 붙여 넣어요. 서버가 블로그에 올리지는 않아요.'],['비밀번호를 맡겨야 하나요?','아니요, 받지 않아요. 블로그와 플레이스 비밀번호는 입력하지 않아요.'],['자료를 많이 올리면 비용이 늘어나나요?','올릴 때 한 번만 짧게 정리해 두고, 글을 쓸 땐 관련 자료 몇 개만 골라 쓰기 때문에 매번 다 읽지 않아요.'],['플레이스 통계도 볼 수 있나요?','네이버가 외부에 통계를 열어주지 않아 자동으로는 못 가져와요. 일주일에 한 번 숫자만 적어두시면 변화를 보여드려요.']].map(q=>`<details class="rv"><summary>${q[0]}</summary><p class="small muted" style="line-height:1.8;margin:14px 0 0">${q[1]}</p></details>`).join('')}
     </div>
   </div></section>
 
@@ -3343,7 +3347,7 @@ document.addEventListener('click',async e=>{
     case 'v2HourPreset': { const h=ensureV2Hours(); const [open,close]=String(v).split('|'); h.open=open; h.close=close; h.custom=false; if(!h.days.length) h.days=['화','수','목','금','토','일']; UI.v2HoursFree=false; UI.v2HoursTouched=true; render(); break; }
     case 'v2HourCustom': { const h=ensureV2Hours(); h.custom=true; h.open=h.open||'10:00'; h.close=h.close||'21:00'; UI.v2HoursFree=false; UI.v2HoursTouched=true; render(); break; }
     case 'v2Break': { const h=ensureV2Hours(); h.breakOn=!h.breakOn; UI.v2HoursFree=false; UI.v2HoursTouched=true; render(); break; }
-    case 'v2Place': S.conn.place=!S.conn.place; S.example=false; markV2StoreSave(); render(); break;
+    case 'v2Place': S.conn.place=!S.conn.place; S.example=false; persist(); markV2StoreSave(); render(); break;
     case 'v2BanSuggest': { const t=String(v||'').trim(); if(!t||(S.profile.banned||[]).includes(t)) break; S.profile.banned=(S.profile.banned||[]).concat([t]); S.example=false; markV2StoreSave(); render(); break; }
     case 'v2Ai': { saveAiPreference(v); applyAiProvider(v); if(UI.flow) UI.flow.generateError=''; S.topics=null; persist(); render(); break; }
     case 'setInd': clearMenuImport(); UI.indPicked=true; S.profile.industry=v; S.profile.industryPicked=!!IND[v]; S.profile.banned=Array.from(new Set(IND[v].banned.concat((S.profile.banned||[]).filter(b=>!Object.values(IND).some(t=>t.banned.includes(b)))))); S.topics=null; S.example=false; persist(); render(); break;
