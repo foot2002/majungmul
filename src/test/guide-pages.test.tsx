@@ -29,7 +29,7 @@ function hrefs(markup: string) {
 
 function routeExists(href: string) {
   const pathname = new URL(href, origin).pathname;
-  if (["/", "/guide", "/guide/", "/pricing", "/billing", "/guide/accounts", "/guide/accounts/"].includes(pathname)) return true;
+  if (["/", "/guide", "/guide/", "/pricing", "/billing", "/guide/accounts", "/guide/accounts/", "/privacy", "/terms", "/data-deletion"].includes(pathname)) return true;
   const slug = pathname.match(/^\/guide\/accounts\/([^/]+)\/?$/)?.[1];
   return Boolean(slug && guideChannel(decodeURIComponent(slug)));
 }

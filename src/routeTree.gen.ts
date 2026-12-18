@@ -12,8 +12,11 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BillingRouteImport } from './routes/billing'
+import { Route as DataDeletionRouteImport } from './routes/data-deletion'
 import { Route as GuideRouteImport } from './routes/guide'
 import { Route as PricingRouteImport } from './routes/pricing'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiAdminRouteImport } from './routes/api/admin'
 import { Route as ApiIndustriesRouteImport } from './routes/api/industries'
 import { Route as ApiPointsRouteImport } from './routes/api/points'
@@ -68,6 +71,11 @@ const BillingRoute = BillingRouteImport.update({
   path: '/billing',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DataDeletionRoute = DataDeletionRouteImport.update({
+  id: '/data-deletion',
+  path: '/data-deletion',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GuideRoute = GuideRouteImport.update({
   id: '/guide',
   path: '/guide',
@@ -76,6 +84,16 @@ const GuideRoute = GuideRouteImport.update({
 const PricingRoute = PricingRouteImport.update({
   id: '/pricing',
   path: '/pricing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminRoute = ApiAdminRouteImport.update({
@@ -273,8 +291,11 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/billing': typeof BillingRouteWithChildren
+  '/data-deletion': typeof DataDeletionRoute
   '/guide': typeof GuideRouteWithChildren
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
   '/api/points': typeof ApiPointsRoute
@@ -317,7 +338,10 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/data-deletion': typeof DataDeletionRoute
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
   '/api/points': typeof ApiPointsRoute
@@ -361,8 +385,11 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/billing': typeof BillingRouteWithChildren
+  '/data-deletion': typeof DataDeletionRoute
   '/guide': typeof GuideRouteWithChildren
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
   '/api/points': typeof ApiPointsRoute
@@ -408,8 +435,11 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/billing'
+    | '/data-deletion'
     | '/guide'
     | '/pricing'
+    | '/privacy'
+    | '/terms'
     | '/api/admin'
     | '/api/industries'
     | '/api/points'
@@ -452,7 +482,10 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
+    | '/data-deletion'
     | '/pricing'
+    | '/privacy'
+    | '/terms'
     | '/api/admin'
     | '/api/industries'
     | '/api/points'
@@ -495,8 +528,11 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/billing'
+    | '/data-deletion'
     | '/guide'
     | '/pricing'
+    | '/privacy'
+    | '/terms'
     | '/api/admin'
     | '/api/industries'
     | '/api/points'
@@ -541,8 +577,11 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   BillingRoute: typeof BillingRouteWithChildren
+  DataDeletionRoute: typeof DataDeletionRoute
   GuideRoute: typeof GuideRouteWithChildren
   PricingRoute: typeof PricingRoute
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
   ApiAdminRoute: typeof ApiAdminRouteWithChildren
   ApiIndustriesRoute: typeof ApiIndustriesRoute
   ApiPointsRoute: typeof ApiPointsRoute
@@ -596,6 +635,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BillingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/data-deletion': {
+      id: '/data-deletion'
+      path: '/data-deletion'
+      fullPath: '/data-deletion'
+      preLoaderRoute: typeof DataDeletionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/guide': {
       id: '/guide'
       path: '/guide'
@@ -608,6 +654,20 @@ declare module '@tanstack/react-router' {
       path: '/pricing'
       fullPath: '/pricing'
       preLoaderRoute: typeof PricingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin': {
@@ -940,8 +1000,11 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   BillingRoute: BillingRouteWithChildren,
+  DataDeletionRoute: DataDeletionRoute,
   GuideRoute: GuideRouteWithChildren,
   PricingRoute: PricingRoute,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
   ApiAdminRoute: ApiAdminRouteWithChildren,
   ApiIndustriesRoute: ApiIndustriesRoute,
   ApiPointsRoute: ApiPointsRoute,
