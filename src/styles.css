@@ -144,6 +144,7 @@ textarea.inp{resize:vertical;line-height:1.7}
 .upload-preview img{width:min(100%,360px);max-height:420px;object-fit:contain;border-radius:12px;background:#fff;border:1px solid var(--line)}
 @keyframes spin{to{transform:rotate(360deg)}}
 .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:14px;z-index:60;max-width:calc(100% - 32px);box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.toast button{margin-left:8px;border:0;background:transparent;color:#fff;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
 .review{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
 .sticky{position:sticky;top:20px}
 .mic.on{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
@@ -1247,6 +1248,14 @@ body.mj-v2-channels .mj-v2-home-card{background:#fff}
 .mj-v2-libfilters .mj-v2-chip{flex:none;white-space:nowrap}
 .mj-v2-libgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .mj-v2-libcard{border:0;padding:0;background:#fff;border-radius:16px;overflow:hidden;text-align:left;color:#0A2A33}
+.mj-v2-libitem{display:flex;flex-direction:column;gap:6px;min-width:0}
+.mj-v2-unarchive{align-self:flex-start;min-height:32px;border:0;background:transparent;color:#0B6E8A;font-size:13px;font-weight:700;padding:0 2px}
+.mj-v2-check{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #E3E8EA}
+.mj-v2-check img,.mj-v2-checkph{width:44px;height:44px;border-radius:10px;object-fit:cover;flex:none;background:#F4F6F7;display:flex;align-items:center;justify-content:center;color:#5E6E76}
+.mj-v2-check>span:nth-child(2){flex:1;min-width:0}
+.mj-v2-check b{display:block;font-size:15px;font-weight:600;line-height:1.4}
+.mj-v2-checkacts{display:flex;gap:6px;flex:none}
+.mj-v2-checkacts button{min-height:32px;border-radius:8px;border:1px solid #E3E8EA;background:#fff;padding:0 8px;font-size:13px;font-weight:600;color:#0A2A33}
 .mj-v2-libthumb{position:relative;display:block;height:128px;background:#F4F6F7;overflow:hidden}
 .mj-v2-libthumb img{width:100%;height:128px;object-fit:cover;display:block}
 .mj-v2-libthumb.is-text,.mj-v2-libthumb.is-text>span{background:#F4F6F7}

@@ -8,6 +8,7 @@ export function viewV2Status(input: {
   quota: string;
   range: string;
   todos: { title: string; detail: string; act: string; value?: string; post?: string; channel?: string; copy?: boolean }[];
+  checks?: { id: string; title: string; thumb: string }[];
   days: { key: string; label: string; date: number; on: boolean; today: boolean; posted: boolean }[];
   stats: { label: string; value: string }[];
   posts: { id: string; title: string; when: string; thumb: string; channels: { mark: string; color: string; done: boolean }[] }[];
@@ -21,11 +22,17 @@ export function viewV2Status(input: {
     <header class="mj-v2-pagehead"><div><h1>현황</h1><p>${esc(input.range)}</p></div></header>
     ${input.quota ? `<a class="mj-v2-quota" href="/pricing">${esc(input.quota)}</a>` : ""}
     <section class="mj-v2-home-card">
-      <div class="mj-v2-statushead"><h2>할 일</h2><span>${input.todos.length}</span></div>
+      <div class="mj-v2-statushead"><h2>할 일</h2>${(input.checks || []).length > 1 ? `<button type="button" class="mj-v2-textlink" data-act="inboxAll">모두 확인</button>` : `<span>${input.todos.length + (input.checks || []).length}</span>`}</div>
       ${input.todos.length ? input.todos.map((item) => `<div class="mj-v2-statusrow">
         <span><b>${esc(item.title)}</b><span>${esc(item.detail)}</span></span>
         ${item.copy ? `<button type="button" class="mj-v2-textlink" data-act="copy" data-p="${esc(item.post || "")}" data-c="${esc(item.channel || "")}">복사하기</button>` : `<button type="button" class="mj-v2-statusgo" data-act="${esc(item.act)}" data-v="${esc(item.value || "")}" aria-label="${esc(item.title)}">${chev}</button>`}
-      </div>`).join("") : `<p class="mj-v2-helptext">지금 처리할 일은 없어요.</p>`}
+      </div>`).join("") : ""}
+      ${(input.checks || []).map((item) => `<div class="mj-v2-check">
+        ${item.thumb ? `<img src="${esc(item.thumb)}" alt="">` : `<span class="mj-v2-checkph" aria-hidden="true">${v2Icon("image", 18)}</span>`}
+        <span><b>${esc(item.title)}</b></span>
+        <span class="mj-v2-checkacts"><button type="button" data-act="inYes" data-i="${esc(item.id)}">맞아요</button><button type="button" data-act="inNo" data-i="${esc(item.id)}">아니에요</button></span>
+      </div>`).join("")}
+      ${input.todos.length || (input.checks || []).length ? "" : `<p class="mj-v2-helptext">지금 처리할 일은 없어요.</p>`}
     </section>
     <section class="mj-v2-home-card">
       <div class="mj-v2-statushead"><h2>이번 주</h2><button type="button" class="mj-v2-textlink" data-act="statusDay" data-v="">전체 보기</button></div>

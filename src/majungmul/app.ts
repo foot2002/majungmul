@@ -210,7 +210,7 @@ const fmtTime=t=>{const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+' 
 const fmtDay=t=>{const d=new Date(t);return (d.getMonth()+1)+'월 '+d.getDate()+'일';};
 const WD=['일','월','화','수','목','금','토'];
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(UI.toastT);UI.toastT=setTimeout(()=>t.hidden=true,2800);}
+function toast(msg,undo){const t=$('#toast');if(!t)return;t.replaceChildren(document.createTextNode(msg));UI.undo=undo||null;if(undo){t.append(document.createTextNode(' · '));const b=document.createElement('button');b.type='button';b.dataset.act='undoToast';b.textContent='되돌리기';t.append(b);}t.hidden=false;clearTimeout(UI.toastT);UI.toastT=setTimeout(()=>{t.hidden=true;UI.undo=null;},2800);}
 
 /* =========================================================
    저장 (상태 1개 문서 + 자료 1개당 1문서)
@@ -522,7 +522,8 @@ function exampleMats(){
     mk({kind:'과정',menu:['유자 라떼'],summary:'유자를 직접 썰어 설탕과 병에 담는 모습',tags:['유자청','수제청','과정'],thumb:'/media/demo/yuja-preserve.png'}),
     mk({kind:'공간',menu:[],summary:'오후 햇살이 드는 창가 2인석',tags:['창가','햇살','자리'],thumb:'/media/demo/cafe-window.png',used:2,lastUsed:now-9*DAY}),
     mk({kind:'메뉴',menu:['브런치 세트'],summary:'브런치 세트: 토스트, 샐러드, 스크램블',tags:['브런치','주말'],thumb:demoPhoto('브런치 세트','#E9E2D3','#B9A27A')}),
-    mk({kind:'후기',src:'text',menu:['유자 라떼'],summary:'후기: 창가 자리가 아늑하고 유자 라떼가 많이 달지 않아 좋았다',tags:['후기','창가','유자 라떼'],thumb:null})
+    mk({kind:'후기',src:'text',menu:['유자 라떼'],summary:'후기: 창가 자리가 아늑하고 유자 라떼가 많이 달지 않아 좋았다',tags:['후기','창가','유자 라떼'],thumb:null}),
+    mk({kind:'이벤트',summary:'지난 시즌 딸기 라떼',tags:['지난 시즌'],thumb:'/media/demo/yuja-latte.png',archived:true})
   ];
   return Object.fromEntries(list.map(m=>[m.id,m]));
 }
@@ -1107,6 +1108,25 @@ function inboxCard(it){
   return '';
 }
 function guideTipDismissed(){try{return localStorage.getItem('mj-guide-tip')==='1';}catch(_){return false;}}
+function inboxChecks(){
+  return (S.inbox||[]).filter(it=>it.type==='priceChange'||it.type==='menuNew'||it.type==='event').map(it=>{
+    const m=M[it.mat];
+    let title='확인할 내용이 있어요';
+    if(it.type==='priceChange') title=`${it.item} 가격이 ${won(it.to)}으로 보여요`;
+    if(it.type==='menuNew') title=`새 메뉴 '${it.item}'를 찾았어요`;
+    if(it.type==='event'){const ends=String(it.ends||'');const mth=ends.match(/^(\d{4})-(\d{2})-(\d{2})$/);title=mth?`${it.title}가 ${Number(mth[2])}월 ${Number(mth[3])}일에 끝나요`:`${it.title} 끝나는 날을 확인해 주세요`;}
+    return {id:it.id,title,thumb:m?matPhoto(m):''};
+  });
+}
+function seedExampleChecks(){
+  const latte=Object.values(M).find(m=>String(m.summary||'').includes('유자 라떼 한'));
+  const mat=latte&&latte.id;
+  S.inbox=[
+    {id:'ex-price',type:'priceChange',item:'유자 라떼',from:5800,to:6000,mat},
+    {id:'ex-menu',type:'menuNew',item:'자몽 에이드',to:5500,mat},
+    {id:'ex-event',type:'event',title:'겨울 이벤트',ends:'2026-12-31',mat},
+  ];
+}
 function viewV2Today(){
   const topics=curTopics().list.slice(0,3).map(item=>({tag:item.tag||item.kind||'주제',title:item.title,why:item.why||''}));
   const flow=v2DraftInProgress()?UI.flow:null;
@@ -1127,6 +1147,7 @@ function viewV2Today(){
     draft:flow?{title:String(flow.topic||'').trim(),step:v2StepName(flow)+(v2StepName(flow).indexOf('4/4')===0?' · 블로그 직접 올리기 남음':''),photo,when:v2WhenLabel(flow.startedAt||0)}:null,
     todos,topics,question:activeQuestion(),answer:UI.qDraft||'',showMic:!!cap.dict,
     weekCount:weekPosts().length,weekGoal:3,photoCount:mats.length,storyCount:(S.stories||[]).length,thumbs:mats.slice(0,3).map(m=>m.thumb),
+    checks:inboxChecks(),
   });
 }
 function viewHome(){
@@ -2675,7 +2696,7 @@ function viewV2LibraryScreen(){
   return viewV2Library({
     tab:made?'made':'mine', query:UI.libQ||'', sortLabel:UI.libSort==='pin'?'자주 쓰는 순':'최근 순',
     filters, empty:q?'찾는 자료가 없어요.':'아직 자료가 없어요.',
-    cards:list.map(m=>({id:m.id,title:(m.summary||m.text||'자료').slice(0,48),kind:m.kind||'',thumb:matPhoto(m),text:(m.text||m.summary||'정리하는 중이에요').slice(0,120),face:!!(m.faces&&!m.faceApproved),pinned:!!m.pinned,used:m.used?`글에 ${m.used}번 씀`:'아직 안 씀',excluded:!!m.excluded})),
+    cards:list.map(m=>({id:m.id,title:(m.summary||m.text||'자료').slice(0,48),kind:m.kind||'',thumb:matPhoto(m),text:(m.text||m.summary||'정리하는 중이에요').slice(0,120),face:!!(m.faces&&!m.faceApproved),pinned:!!m.pinned,used:m.used?`글에 ${m.used}번 씀`:'아직 안 씀',excluded:!!m.excluded,archived:!!m.archived})),
     madeHtml, helpOpen:!!UI.libHelp,
   });
 }
@@ -2697,7 +2718,7 @@ function viewV2StatusScreen(){
   const logs=(S.placeStats||[]).slice(-4).reverse().map(s=>`<p class="mj-v2-helptext">${esc(s.week)} · 길찾기 ${s.dir} · 전화 ${s.call}</p>`).join('');
   return viewV2Status({
     quota, range:`${mon.getMonth()+1}월 ${mon.getDate()}일 – ${end.getMonth()+1}월 ${end.getDate()}일`,
-    todos, days,
+    todos, checks:inboxChecks(), days,
     stats:[{label:'올린 글',value:`${ps.length}건`},{label:'이번 주',value:`${wk.length}건`},{label:'만들고 올리기까지',value:avgSec===null?'–':avgSec<60?`${avgSec}초`:`${Math.round(avgSec/60)}분`},{label:'글에 쓴 자료',value:`${usedN}/${mats.length}개`}],
     posts:list.map(p=>{const m=M[p.photoMat]||M[(p.mats||[])[0]];return {id:p.id,title:p.topic||'올린 글',when:fmtTime(p.when),thumb:m&&m.thumb||'',channels:(p.channels||[]).filter(c=>CHMAP[c]).map(c=>{const st=p.status&&p.status[c];const done=!!(st&&(st.state==='done'||st.hand||st.text==='직접 올렸어요'||st.text==='올렸어요'));return {mark:CHMAP[c].mark,color:CHMAP[c].color,done};})};}),
     scores:[{label:'고치지 않고 바로 올린 글',hint:'AI 글이 가게에 잘 맞을수록 올라가요',value:noEdit===null?'–':`${noEdit}%`},{label:'올리기 전에 잡아 고친 실수',hint:'가격·영업시간이 가게 정보와 다를 때',value:`${caught}건`}],
@@ -3043,7 +3064,7 @@ function editMatModal(){
   const needText=editMatNeedsText(kind);
   return `<div class="modal-bg" data-act="closeModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="emh" data-stop="1">
     <div class="row between"><h2 id="emh">자료 수정</h2><button class="btn sm ghost" data-act="closeModal" aria-label="닫기">${ic('x',18)}</button></div>
-    ${useCreateV2()?`<div class="mj-v2-libacts"><button type="button" class="mj-v2-flow-go" data-act="useMat" data-v="${m.id}">이 자료로 글쓰기</button>${m.faces&&!m.faceApproved?`<button type="button" class="mj-v2-outline" data-act="approveFace" data-v="${m.id}">동의받았어요</button>`:''}<button type="button" class="mj-v2-outline" data-act="pin" data-v="${m.id}">${m.pinned?'고정 해제':'자주 쓰는 자료로 고정'}</button><button type="button" class="mj-v2-outline" data-act="excl" data-v="${m.id}">${m.excluded?'다시 쓰기':'글에 쓰지 않기'}</button><button type="button" class="mj-v2-outline" data-act="delMat" data-v="${m.id}">지우기</button></div>`:''}
+    ${useCreateV2()?`<div class="mj-v2-libacts">${m.archived?`<p class="mj-v2-helptext">보관함에 있는 자료예요</p><button type="button" class="mj-v2-outline" data-act="unarchive" data-v="${m.id}">꺼내기</button>`:''}<button type="button" class="mj-v2-flow-go" data-act="useMat" data-v="${m.id}">이 자료로 글쓰기</button>${m.faces&&!m.faceApproved?`<button type="button" class="mj-v2-outline" data-act="approveFace" data-v="${m.id}">동의받았어요</button><button type="button" class="mj-v2-outline" data-act="excl" data-v="${m.id}">이 사진 쓰지 않기</button>`:''}<button type="button" class="mj-v2-outline" data-act="pin" data-v="${m.id}">${m.pinned?'고정 해제':'자주 쓰는 자료로 고정'}</button>${m.faces&&!m.faceApproved?'':`<button type="button" class="mj-v2-outline" data-act="excl" data-v="${m.id}">${m.excluded?'다시 쓰기':'글에 쓰지 않기'}</button>`}<button type="button" class="mj-v2-outline" data-act="delMat" data-v="${m.id}">지우기</button></div>`:''}
     <p class="small muted">종류·설명·연결된 메뉴를 고치면 다음 글부터 반영돼요. 사진 자체는 바꾸지 않아요.</p>
     ${matPhoto(m)?`<div class="row" style="justify-content:center"><img src="${matPhoto(m)}" alt="" style="max-width:100%;max-height:160px;border-radius:12px;object-fit:contain;background:#fff"></div>`:''}
     <div class="stack" style="gap:12px">
@@ -3234,6 +3255,7 @@ document.addEventListener('click',async e=>{
     case 'reset': if(!UI.resetAsk){UI.resetAsk=true;toast('한 번 더 누르면 예시를 지우고 빈 가게로 시작해요');setTimeout(()=>UI.resetAsk=false,4000);break;} { const ind=S.profile.industry; S=baseState(); UI.indPicked=false; S.profile.industry='restaurant'; S.profile.banned=IND[S.profile.industry].banned.slice(); Object.keys(M).filter(id=>M[id].example).forEach(id=>deleteMat(id)); UI.resetAsk=false; UI.setupStep=1; persist(); if(AUTH.user&&!exampleMode){openMemberCreate();} else UI.view='setup'; render(); window.scrollTo(0,0); } break;
     case 'aiTopics': await doTopics(b); break;
     case 'pickTopic': { const t=curTopics().list[Number(b.dataset.i)]; await startFromTopic(t); break; }
+    case 'undoToast': if(UI.undo){const run=UI.undo;UI.undo=null;const t=$('#toast');if(t)t.hidden=true;run();} break;
     case 'inboxAll': UI.inboxOpen=true; render(); break;
     case 'inYes': case 'inNo': resolveInbox(b.dataset.i,a==='inYes'); break;
     case 'nextQ': S.qIndex=(S.qIndex||0)+1; UI.qAsk=null; UI.qDraft=''; persist(); render(); setTimeout(()=>{const el=$('#qAns')||$('#qAsk');el&&el.focus();},0); break;
@@ -3398,7 +3420,7 @@ document.addEventListener('click',async e=>{
     case 'saveEditMat': { const m=M[UI.editId]; if(!m)break; const kind=($('#emKind')||{}).value||m.kind; const summary=((($('#emSummary')||{}).value)||'').trim(); if(!summary){toast('설명을 적어주세요');break;} const body=((($('#emText')||{}).value)||'').trim(); if(editMatNeedsText(kind)&&!body){toast(`${kind} 내용을 적어주세요`); const t=$('#emText'); t&&t.focus(); break;} m.kind=KINDS.includes(kind)?kind:(m.kind||'메뉴'); m.summary=summary.slice(0,80); m.tags=(((($('#emTags')||{}).value)||'').split(/[,，、]/).map(s=>s.trim()).filter(Boolean).slice(0,6)); m.menu=(UI.editMenus||[]).filter(n=>S.profile.menu.some(x=>x.name===n)); const ends=(($('#emEnds')||{}).value)||''; m.ends=ends||null; if(editMatNeedsText(kind))m.text=body.slice(0,3000); else if($('#emText'))m.text=($('#emText').value||'').slice(0,3000); if(m.status==='manual'||m.status==='error')m.status='ready'; await saveMat(m); UI.modal=null; UI.editId=null; UI.editMenus=null; UI.editDraft=null; render(); toast(USE_RDS&&AUTH.user?'자료를 수정했어요. 내 계정에도 저장돼요':'자료를 수정했어요'); break; }
     case 'pin': { const m=M[v]; m.pinned=!m.pinned; if(m.pinned)m.excluded=false; saveMat(m); render(); toast(m.pinned?'이 자료를 먼저 골라요':'고정을 풀었어요'); break; }
     case 'excl': { const m=M[v]; m.excluded=!m.excluded; if(m.excluded)m.pinned=false; saveMat(m); render(); break; }
-    case 'unarchive': { const m=M[v]; m.archived=false; m.lastUsed=Date.now(); if(m.ends&&new Date(m.ends).getTime()<Date.now())m.ends=null; saveMat(m); render(); break; }
+    case 'unarchive': { const m=M[v]; if(!m) break; const ends=m.ends; m.archived=false; m.lastUsed=Date.now(); if(m.ends&&new Date(m.ends).getTime()<Date.now())m.ends=null; saveMat(m); UI.modal=null; render(); toast('자료함으로 꺼냈어요',()=>{m.archived=true;m.ends=ends;saveMat(m);render();}); break; }
     case 'delMat': UI.delAsk=v; UI.libMore=null; UI.modal='delMat'; render(); break;
     case 'confirmDelMat': { const id=UI.delAsk; if(!id||(!M[id]&&!AUTH.user)){UI.modal=null; UI.delAsk=null; render(); break;} UI.modal=null; UI.delAsk=null; const deleted=await deleteMat(id); render(); if(deleted)toast(USE_RDS&&AUTH.user?'자료를 지웠어요. 내 계정에서도 지워져요':'자료를 지웠어요'); break; }
     case 'saveStore': { const ok=await persist(true); toast(ok===false?'클라우드 저장에 실패했어요':'가게 정보를 저장했어요'); break; }
@@ -3554,15 +3576,17 @@ document.addEventListener('click',async e=>{
 function goTodo(){const el=document.getElementById('todo');if(el){el.scrollIntoView({behavior:'smooth',block:'start'});el.animate&&el.animate([{boxShadow:'0 0 0 0 rgba(11,110,138,.5)'},{boxShadow:'0 0 0 10px rgba(11,110,138,0)'}],{duration:900});}}
 function resolveInbox(id,yes){
   const it=S.inbox.find(x=>x.id===id);if(!it)return;const m=M[it.mat];
+  const snap={item:JSON.parse(JSON.stringify(it)),menu:JSON.parse(JSON.stringify(S.profile.menu||[])),mat:m?{ends:m.ends,kind:m.kind,excluded:m.excluded,faces:m.faces,faceApproved:m.faceApproved}:null,matId:m&&m.id};
   if(yes){
-    if(it.type==='priceChange'){const cur=S.profile.menu.find(x=>x.name===it.item);if(cur)cur.price=it.to;toast(`${it.item} 가격을 ${won(it.to)}로 바꿨어요`);}
-    if(it.type==='menuNew'){S.profile.menu.push({name:it.item,price:it.to});toast('메뉴를 넣었어요');}
-    if(it.type==='event'&&m){const el=document.getElementById('ev'+id);m.ends=el&&el.value?el.value:null;m.kind='이벤트';if(!m.ends){toast('끝나는 날을 넣어야 끝난 이벤트를 홍보하지 않아요');return;}saveMat(m);toast('이벤트를 저장했어요. 끝나면 자동으로 안 써요');}
+    if(it.type==='priceChange'){const cur=S.profile.menu.find(x=>x.name===it.item);if(cur)cur.price=it.to;}
+    if(it.type==='menuNew'){S.profile.menu.push({name:it.item,price:it.to});}
+    if(it.type==='event'&&m){const el=document.getElementById('ev'+id);const ends=el&&el.value?el.value:(it.ends||'');m.ends=ends||null;m.kind='이벤트';if(!m.ends){toast('끝나는 날을 넣어야 끝난 이벤트를 홍보하지 않아요');return;}saveMat(m);}
     if(it.type==='face'&&m){m.excluded=false;m.faces=true;m.faceApproved=true;saveMat(m);}
   } else {
     if(it.type==='face'&&m){m.excluded=true;saveMat(m);}
   }
   S.inbox=S.inbox.filter(x=>x.id!==id);persist();render();
+  if(it.type!=='face') toast('확인했어요',()=>{S.inbox.unshift(snap.item);S.profile.menu=snap.menu;const back=snap.matId&&M[snap.matId];if(back&&snap.mat){back.ends=snap.mat.ends;back.kind=snap.mat.kind;back.excluded=snap.mat.excluded;back.faces=snap.mat.faces;back.faceApproved=snap.mat.faceApproved;saveMat(back);}persist();render();});
 }
 function postEditBox(p,t,d){
   if(!(USE_RDS&&AUTH.user)||p.example) return '';
@@ -3975,7 +3999,7 @@ if(freeMode){
   resumeOfficialCallback();render();housekeeping();render();
   refreshAi().then(()=>loadFreeQuota().then(()=>render()));
 }else if(exampleMode){
-  S=exampleState(); S.seenLanding=true; M=exampleMats(); S.posts=examplePosts();
+  S=exampleState(); S.seenLanding=true; M=exampleMats(); S.posts=examplePosts(); seedExampleChecks();
   fixState(); upgradeExampleThumbs();
   if(!openDevV2Preview()){UI.flow=null; UI.view='home';}
   UI.sampleOff=false;
