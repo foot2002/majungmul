@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { FREE_GUEST_LIMIT, FREE_MEMBER_POSTS, FREE_SHORTS, PLANS, TOPUP, kstParts, won } from "@/billing/plans";
 import { PublicFooter, PublicHeader } from "@/site/chrome";
+import { usePublicV2 } from "@/site/ui-v2";
 
 const font = "'Noto Sans KR', sans-serif";
 const check = (
@@ -41,6 +42,7 @@ function freeAgainLine() {
 }
 
 export function PricingPage() {
+  usePublicV2();
   const basic = PLANS.basic;
   const pro = PLANS.pro;
   const again = freeAgainLine();
@@ -172,6 +174,7 @@ async function requireUser(next: string) {
 }
 
 export function CheckoutPage() {
+  usePublicV2();
   const plan = new URLSearchParams(location.search).get("plan") || "basic";
   const topup = plan === "topup";
   const cardChange = plan === "card";
@@ -290,6 +293,7 @@ export function CheckoutPage() {
 }
 
 export function SuccessPage() {
+  usePublicV2();
   const params = new URLSearchParams(location.search);
   const [view, setView] = useState<{ amount: string; next: string; card: string; receipt: string; name: string } | null>(null);
   const [error, setError] = useState("");
@@ -359,6 +363,7 @@ function Row(props: { k: string; v: string; last?: boolean }) {
 }
 
 export function FailPage() {
+  usePublicV2();
   const message = new URLSearchParams(location.search).get("message") || "카드사에서 결제를 받지 않았어요.";
   return frame(
     <div style={{ background: "#FFFFFF", minHeight: 844, display: "flex", flexDirection: "column", padding: "56px 20px 24px", gap: 24 }}>
@@ -390,6 +395,7 @@ type Me = {
 };
 
 export function ManagePage() {
+  usePublicV2();
   const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {
     void requireUser("/billing").then((ok) => {
@@ -462,6 +468,7 @@ export function ManagePage() {
 }
 
 export function CancelPage() {
+  usePublicV2();
   const [reason, setReason] = useState("");
   const [until, setUntil] = useState("다음 결제일");
   const reasons = ["가격이 부담돼요", "잘 안 쓰게 돼요", "결과물이 마음에 안 들어요", "기타"];
