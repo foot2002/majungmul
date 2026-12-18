@@ -778,9 +778,9 @@ export class OfficialPanel {
     host.onclick = (event) => {
       const button = (event.target as Element).closest<HTMLButtonElement>("[data-official]");
       if (!button || button.disabled) return;
-      const kind = button.dataset.official || "";
-      if (kind === "mode" && button.dataset.v) {
-        const next = button.dataset.v;
+      const kind = button.dataset["official"] || "";
+      if (kind === "mode" && button.dataset["v"]) {
+        const next = button.dataset["v"];
         if (next === "photos" || next === "generated" || next === "file" || next === "text") {
           this.mediaMode = next;
           this.savePreferences();
@@ -788,9 +788,9 @@ export class OfficialPanel {
         }
         return;
       }
-      if ((kind === "kids" || kind === "altered") && button.dataset.v) {
-        if (kind === "kids") this.madeForKids = button.dataset.v;
-        else this.alteredContent = button.dataset.v;
+      if ((kind === "kids" || kind === "altered") && button.dataset["v"]) {
+        if (kind === "kids") this.madeForKids = button.dataset["v"];
+        else this.alteredContent = button.dataset["v"];
         this.savePreferences();
         this.draw();
         return;
@@ -802,7 +802,7 @@ export class OfficialPanel {
   private draw() {
     const host = this.host;
     if (!host?.isConnected || this.disposed) return;
-    if (host.dataset.sheet === "v2") {
+    if (host.dataset["sheet"] === "v2") {
       this.drawSheet(host);
       return;
     }
