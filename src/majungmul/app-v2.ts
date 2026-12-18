@@ -7,6 +7,7 @@ function esc(value: unknown) {
 const chev = v2Icon("chev", 18);
 
 export type V2HomeTodo = { title: string; detail: string; done: boolean; act: string; value?: string; icon?: string };
+export type V2Check = { id: string; title: string; thumb: string };
 export type V2HomeTopic = { tag: string; title: string; why: string };
 
 export function v2TodayLabel(now = new Date()) {
@@ -35,6 +36,7 @@ export function viewV2Home(input: {
   quotaHref: string;
   draft: { title: string; step: string; photo: string; when: string } | null;
   todos: V2HomeTodo[];
+  checks?: V2Check[];
   topics: V2HomeTopic[];
   question: string;
   answer: string;
@@ -60,13 +62,21 @@ export function viewV2Home(input: {
     </button>
     <button type="button" class="mj-v2-continue" data-act="v2Resume" data-v="continue">이어서 쓰기</button>
   </section>` : "";
-  const todos = open ? `<section class="mj-v2-home-card mj-v2-todos">
-    <div class="mj-v2-sec"><h2>먼저 해 두면 좋은 일</h2><span>${input.todos.length - open}/${input.todos.length}</span></div>
+  const checkItems = input.checks || [];
+  const checks = checkItems.map((item) => `<div class="mj-v2-check">
+      ${item.thumb ? `<img src="${esc(item.thumb)}" alt="">` : `<span class="mj-v2-checkph" aria-hidden="true">${v2Icon("image", 18)}</span>`}
+      <span><b>${esc(item.title)}</b></span>
+      <span class="mj-v2-checkacts"><button type="button" data-act="inYes" data-i="${esc(item.id)}">맞아요</button><button type="button" data-act="inNo" data-i="${esc(item.id)}">아니에요</button></span>
+    </div>`).join("");
+  const checkHead = checkItems.length > 1 ? `<button type="button" class="mj-v2-textlink" data-act="inboxAll">모두 확인</button>` : `<span>${input.todos.length - open}/${input.todos.length}</span>`;
+  const todos = open || checkItems.length ? `<section class="mj-v2-home-card mj-v2-todos">
+    <div class="mj-v2-sec"><h2>먼저 해 두면 좋은 일</h2>${checkHead}</div>
     ${input.todos.map((item) => `<button type="button" class="mj-v2-row${item.done ? " is-done" : ""}" data-act="${esc(item.act)}"${item.value ? ` data-v="${esc(item.value)}"` : ""}>
       <span class="mj-v2-row-ico" aria-hidden="true">${v2Icon(item.icon || "store", 22)}</span>
       <span><b>${esc(item.title)}</b><span>${esc(item.detail)}</span></span>
       ${item.done ? "" : chev}
     </button>`).join("")}
+    ${checks}
   </section>` : "";
   const topics = input.topics.slice(0, 3).map((topic, index) => `<button type="button" class="mj-v2-row" data-act="pickTopic" data-i="${index}">
     <span class="mj-v2-pill">${esc(topic.tag || "주제")}</span>

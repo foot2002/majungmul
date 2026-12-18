@@ -8,6 +8,7 @@ export function viewV2Status(input: {
   quota: string;
   range: string;
   todos: { title: string; detail: string; act: string; value?: string; post?: string; channel?: string; copy?: boolean }[];
+  checks?: { id: string; title: string; thumb: string }[];
   days: { key: string; label: string; date: number; on: boolean; today: boolean; posted: boolean }[];
   stats: { label: string; value: string }[];
   posts: { id: string; title: string; when: string; thumb: string; channels: { mark: string; color: string; done: boolean }[] }[];
@@ -21,11 +22,17 @@ export function viewV2Status(input: {
     <header class="mj-v2-pagehead"><div><h1>현황</h1><p>${esc(input.range)}</p></div></header>
     ${input.quota ? `<a class="mj-v2-quota" href="/pricing">${esc(input.quota)}</a>` : ""}
     <section class="mj-v2-home-card">
-      <div class="mj-v2-statushead"><h2>할 일</h2><span>${input.todos.length}</span></div>
+      <div class="mj-v2-statushead"><h2>할 일</h2>${(input.checks || []).length > 1 ? `<button type="button" class="mj-v2-textlink" data-act="inboxAll">모두 확인</button>` : `<span>${input.todos.length + (input.checks || []).length}</span>`}</div>
       ${input.todos.length ? input.todos.map((item) => `<div class="mj-v2-statusrow">
         <span><b>${esc(item.title)}</b><span>${esc(item.detail)}</span></span>
-        ${item.copy ? `<button type="button" class="mj-v2-textlink" data-act="copy" data-p="${esc(item.post || "")}" data-c="${esc(item.channel || "")}">복사하기</button>` : `<button type="button" class="mj-v2-iconbtn" data-act="${esc(item.act)}" data-v="${esc(item.value || "")}" aria-label="${esc(item.title)}">${chev}</button>`}
-      </div>`).join("") : `<p class="mj-v2-helptext">지금 처리할 일은 없어요.</p>`}
+        ${item.copy ? `<button type="button" class="mj-v2-textlink" data-act="copy" data-p="${esc(item.post || "")}" data-c="${esc(item.channel || "")}">복사하기</button>` : `<button type="button" class="mj-v2-statusgo" data-act="${esc(item.act)}" data-v="${esc(item.value || "")}" aria-label="${esc(item.title)}">${chev}</button>`}
+      </div>`).join("") : ""}
+      ${(input.checks || []).map((item) => `<div class="mj-v2-check">
+        ${item.thumb ? `<img src="${esc(item.thumb)}" alt="">` : `<span class="mj-v2-checkph" aria-hidden="true">${v2Icon("image", 18)}</span>`}
+        <span><b>${esc(item.title)}</b></span>
+        <span class="mj-v2-checkacts"><button type="button" data-act="inYes" data-i="${esc(item.id)}">맞아요</button><button type="button" data-act="inNo" data-i="${esc(item.id)}">아니에요</button></span>
+      </div>`).join("")}
+      ${input.todos.length || (input.checks || []).length ? "" : `<p class="mj-v2-helptext">지금 처리할 일은 없어요.</p>`}
     </section>
     <section class="mj-v2-home-card">
       <div class="mj-v2-statushead"><h2>이번 주</h2><button type="button" class="mj-v2-textlink" data-act="statusDay" data-v="">전체 보기</button></div>
@@ -60,4 +67,39 @@ export function viewV2Status(input: {
       <button type="button" class="mj-v2-flow-go" data-act="savePs">기록하기</button>
     </div></div>` : ""}
   </div>`;
+}
+
+export function viewV2Post(input: {
+  id: string;
+  title: string;
+  when: string;
+  thumb: string;
+  tab: string;
+  channels: { id: string; name: string; mark: string; color: string; status: string; copy: boolean; url: string; posted: boolean }[];
+  draftTitle: string;
+  draftBody: string;
+  blogPending: boolean;
+}) {
+  const tab = input.channels.some((item) => item.id === input.tab) ? input.tab : (input.channels[0] && input.channels[0].id) || "";
+  return `<div class="mj-v2-postsheet" data-act="closeModal"><div role="dialog" aria-modal="true" aria-labelledby="pmh" data-stop="1">
+    <div class="mj-v2-sheethead"><h2 id="pmh">올린 글</h2><button type="button" data-act="closeModal">닫기</button></div>
+    <div class="mj-v2-postbody">
+      <div class="mj-v2-posthead">${input.thumb ? `<img src="${esc(input.thumb)}" alt="">` : `<span class="mj-v2-postph">${v2Icon("text", 22)}</span>`}<div><b>${esc(input.title)}</b><div class="mj-v2-helptext">${esc(input.when)}</div></div></div>
+      <div>${input.channels.map((item) => `<div class="mj-v2-postrow">
+        <span class="mj-v2-mark" style="background:${esc(item.color)}">${esc(item.mark)}</span>
+        <span style="flex:1;min-width:0"><b>${esc(item.name)}</b><span>${esc(item.status)}</span></span>
+        ${item.copy ? `<button type="button" class="mj-v2-postcopy" data-act="copy" data-p="${esc(input.id)}" data-c="${esc(item.id)}">복사하기</button>` : item.url ? `<a class="mj-v2-textlink" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">보기</a>` : ""}
+      </div>`).join("")}</div>
+      <div class="mj-v2-chips">${input.channels.map((item) => `<button type="button" class="mj-v2-chip${item.id === tab ? " is-on" : ""}" data-act="postTab" data-v="${esc(item.id)}">${esc(item.name)}</button>`).join("")}</div>
+      <div class="mj-v2-postpreview">${input.draftTitle ? `<b>${esc(input.draftTitle)}</b>` : ""}<p>${esc(input.draftBody)}</p></div>
+    </div>
+    <div class="mj-v2-postfoot">
+      ${input.blogPending ? `<button type="button" class="mj-v2-flow-go" data-act="v2BlogCopyOpen" data-p="${esc(input.id)}">블로그 글 복사하고 네이버 열기</button><p class="mj-v2-helptext">붙여 넣고 올린 뒤 ‘네이버에 올렸어요’를 눌러 주세요.</p><button type="button" class="mj-v2-outline" data-act="markDone" data-p="${esc(input.id)}" data-c="blog">네이버에 올렸어요</button>` : ""}
+      <div class="mj-v2-postmore">
+        <button type="button" data-act="copyPost" data-v="${esc(tab)}">이 글 복사</button>
+        <button type="button" data-act="reusePost">같은 주제로 새 글</button>
+        <button type="button" data-act="delPost">기록 지우기</button>
+      </div>
+    </div>
+  </div></div>`;
 }

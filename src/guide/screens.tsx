@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { usePublicV2 } from "@/site/ui-v2";
 import "./guide.css";
 import { GUIDE_CHANNELS, KAKAO_CHANNEL_URL, type GuideChannel, type GuideStep } from "./channels";
 import { GuideClip } from "./media";
@@ -26,6 +27,7 @@ function GuideTabs({ current }: { current: "guide" | "accounts" }) {
 }
 
 function pageShell(children: ReactNode, current: "guide" | "accounts") {
+  usePublicV2();
   return (
     <div className="mj-guide" style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#F7F8FA", fontFamily: font, color: "#16181D", letterSpacing: "-0.01em" }}>
       <PublicHeader current={current} />
@@ -101,7 +103,7 @@ export function GuidePage() {
               <ul style={{ margin: 0, paddingLeft: 20, fontSize: 15, color: "#3D434D", lineHeight: 1.8 }}>
                 <li>채널마다 오른쪽 <b>연결</b>을 눌러요.</li>
                 <li>인스타그램 · 유튜브 · 스레드 · 페이스북은 각 회사 로그인 화면이 열려요. 로그인하고 <b>허용</b>만 누르면 돼요.</li>
-                <li>네이버 블로그는 네이버 아이디와 비밀번호를 넣어 둬요. 암호화해서 보관해요.</li>
+                <li>네이버 블로그는 글을 복사해서 직접 붙여 넣어요. 비밀번호는 받지 않아요.</li>
                 <li>플레이스 소식은 <b>설정</b>을 눌러, 스마트플레이스에서 블로그를 연결했다고 표시해요.</li>
               </ul>
             </div>
@@ -152,7 +154,7 @@ export function GuidePage() {
 
         <section id="help" aria-labelledby="help-h" className="faq" style={{ display: "flex", flexDirection: "column" }}>
           <h2 id="help-h" style={{ margin: "0 0 6px", fontSize: 28, fontWeight: 800 }}>④ 막힐 때</h2>
-          <details style={{ borderBottom: "1px solid #E3E6EA" }}><summary>네이버 블로그에 올릴 때 '로그인·추가 인증' 화면이 나와요</summary><p style={{ margin: "0 0 18px", color: "#3D434D", lineHeight: 1.7 }}>그 화면 안에서 인증을 직접 마쳐 주세요. 네이버 앱으로 승인 요청이 오면 앱에서 승인하면 돼요. 인증이 끝나면 마중물ON이 이어서 발행해요.</p></details>
+          <details style={{ borderBottom: "1px solid #E3E6EA" }}><summary>네이버 블로그 글은 어떻게 올리나요?</summary><p style={{ margin: "0 0 18px", color: "#3D434D", lineHeight: 1.7 }}>글을 복사해서 직접 붙여 넣어요. 비밀번호는 받지 않아요. 글 확인 화면에서 ‘블로그 글 복사하고 네이버 열기’를 누른 뒤, 올린 다음 ‘네이버에 올렸어요’를 눌러 주세요.</p></details>
           <details style={{ borderBottom: "1px solid #E3E6EA" }}><summary>인스타그램이 연결되지 않아요</summary><p style={{ margin: "0 0 18px", color: "#3D434D", lineHeight: 1.7 }}>개인 계정은 연결할 수 없어요. 인스타그램에서 프로페셔널 계정으로 바꾼 뒤 다시 연결해 주세요. <a href="/guide/accounts/instagram" style={link}>바꾸는 방법 보기</a></p></details>
           <details style={{ borderBottom: "1px solid #E3E6EA" }}><summary>플레이스 소식에 글이 안 떠요</summary><p style={{ margin: "0 0 18px", color: "#3D434D", lineHeight: 1.7 }}>스마트플레이스에서 '블로그 새소식 연결'을 한 번 해 주셔야 해요. 연결하면 블로그 글이 하루 안에 소식에 떠요. <a href="/guide/accounts/smartplace" style={link}>연결 방법 보기</a></p></details>
           <details style={{ borderBottom: "1px solid #E3E6EA" }}><summary>유튜브 쇼츠가 비공개로 올라가요</summary><p style={{ margin: "0 0 18px", color: "#3D434D", lineHeight: 1.7 }}>지금은 구글 심사 전이라 비공개로만 올라가요. 심사가 끝나면 공개로 올릴 수 있어요.</p></details>
@@ -194,7 +196,7 @@ export function AccountsPage() {
         <section style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <a href="/guide" style={{ fontSize: 15, fontWeight: 700, textDecoration: "none" }}>‹ 사용법으로</a>
           <h1 style={{ margin: 0, fontSize: 38, lineHeight: 1.3, fontWeight: 800, letterSpacing: "-0.03em" }}>채널 계정, 없으면 여기서 만들어요</h1>
-          <p style={{ margin: 0, fontSize: 18, color: "#5B6270", lineHeight: 1.7, maxWidth: 720 }}>마중물ON은 사장님 계정에 대신 올려 드려요. 아래 순서대로 만들고, 다 만들면 <b>우리 가게 → 채널 연결</b>에서 연결하세요. 이미 있는 계정은 연결만 하면 돼요.</p>
+          <p style={{ margin: 0, fontSize: 18, color: "#5B6270", lineHeight: 1.7, maxWidth: 720 }}>인스타·스레드·페이스북·유튜브는 공식 연결로 올리고, 블로그는 복사해서 붙여 넣어요. 아래 순서대로 만들고, 다 만들면 <b>우리 가게 → 채널 연결</b>에서 연결하세요. 이미 있는 계정은 연결만 하면 돼요.</p>
           <p style={{ margin: 0, fontSize: 14, color: "#5B6270" }}>각 회사의 메뉴 이름과 위치는 바뀔 수 있어요. 이 안내는 2026년 12월 기준이에요.</p>
         </section>
         <section aria-labelledby="order-h" style={{ background: "#FFFFFF", border: "1px solid #E3E6EA", borderRadius: 20, padding: 28, display: "flex", flexDirection: "column", gap: 18 }}>
@@ -235,7 +237,7 @@ export function AccountsPage() {
           <h2 id="pw-h" style={{ margin: 0, fontSize: 20, fontWeight: 800, color: "#075A71" }}>비밀번호는 어떻게 되나요?</h2>
           <ul style={{ margin: 0, paddingLeft: 20, fontSize: 15, color: "var(--mj-deep)", lineHeight: 1.8 }}>
             <li><b>인스타그램 · 스레드 · 페이스북 · 유튜브:</b> 각 회사의 공식 로그인 화면에서 '허용'만 눌러요. 마중물ON은 비밀번호를 받지 않아요.</li>
-            <li><b>네이버 블로그:</b> 아이디와 비밀번호를 입력해 두면 암호화해서 보관하고, 글을 올릴 때만 써요. 저장한 비밀번호는 화면에 다시 보여 주지 않아요.</li>
+            <li><b>네이버 블로그:</b> 글을 복사해서 직접 붙여 넣어요. 비밀번호는 받지 않아요.</li>
           </ul>
         </section>
       </main>
@@ -246,6 +248,7 @@ export function AccountsPage() {
 }
 
 export function ChannelGuide({ channel }: { channel: GuideChannel }) {
+  usePublicV2();
   return (
     <div className="mj-guide" style={{ minHeight: "100vh", background: "#F7F8FA", fontFamily: font, color: "#16181D", letterSpacing: "-0.01em" }}>
       <PublicHeader current="accounts" />

@@ -11,13 +11,12 @@ function memory() {
 }
 
 describe("create v2 switch", () => {
-  it("keeps v1 until ui=v2 is asked", () => {
+  it("ignores a stored v1 choice and an old ?ui=v1 address", () => {
     const storage = memory();
-    expect(syncUiVersion("", storage)).toBe(false);
-    expect(syncUiVersion("?ui=v2", storage)).toBe(true);
-    expect(syncUiVersion("", storage)).toBe(true);
-    expect(syncUiVersion("?ui=v1", storage)).toBe(false);
-    expect(syncUiVersion("", storage)).toBe(false);
+    storage.setItem("mj_ui", "v1");
+    expect(syncUiVersion("?ui=v1", storage, "localhost")).toBe(true);
+    expect(syncUiVersion("", storage, "maonai.co.kr")).toBe(true);
+    expect(syncUiVersion("?ui=v2", storage, "dev.maonai.co.kr")).toBe(true);
   });
 });
 

@@ -1,21 +1,13 @@
 import { photoDraftQuality } from "@/lib/ai/photo-promotion";
+import { v2Icon } from "./v2-icons";
 
-const UI_KEY = "mj_ui";
-
+/** The new screens are the only screens. Old ?ui= and mj_ui values are ignored. */
 export function syncUiVersion(
-  search = typeof location === "undefined" ? "" : location.search,
-  storage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
+  _search = "",
+  _storage: Pick<Storage, "getItem" | "setItem"> | null = null,
+  _host = "",
 ): boolean {
-  const asked = new URLSearchParams(search).get("ui");
-  if ((asked === "v1" || asked === "v2") && storage) {
-    try { storage.setItem(UI_KEY, asked); } catch { /* ignore quota */ }
-  }
-  let stored = "v1";
-  if (storage) {
-    try { stored = storage.getItem(UI_KEY) || "v1"; } catch { stored = "v1"; }
-  }
-  const mode = asked === "v1" || asked === "v2" ? asked : stored;
-  return mode === "v2";
+  return true;
 }
 
 function esc(s: unknown) {
@@ -326,14 +318,14 @@ export function createV2Shorts(input: {
   const title = screen === "image" ? "홍보 이미지" : screen === "making" ? "쇼츠를 만들고 있어요" : screen === "done" ? "쇼츠가 준비됐어요" : screen === "failed" ? "쇼츠를 다 만들지 못했어요" : screen === "settings" ? "쇼츠 설정" : "쇼츠도 만들까요?";
   const frame = input.videoUrl
     ? `<video class="mj-v2-frame" controls playsinline src="${esc(input.videoUrl)}" aria-label="완성된 쇼츠"></video>`
-    : `<div class="mj-v2-frame mj-v2-frame-photo">${input.photo ? `<img src="${esc(input.photo)}" alt="쇼츠에 쓸 대표 사진">` : `<span class="mj-v2-frame-empty" aria-hidden="true"></span>`}<span>9:16 · 15초</span></div>`;
+    : `<div class="mj-v2-frame mj-v2-frame-photo">${input.photo ? `<img src="${esc(input.photo)}" alt="쇼츠에 쓸 대표 사진">` : `<span class="mj-v2-frame-empty" aria-hidden="true">${v2Icon("image", 28)}</span>`}<span>9:16 · 15초</span></div>`;
   let body = "";
   let action = bar("다음: 쇼츠 설정", "v2Shorts", "settings", input.note);
   if (screen === "type") {
     const card = (mode: "narration" | "video", name: string, copy: string) => {
       const on = input.mode === mode;
       return `<button type="button" class="mj-v2-choice${on ? " is-on" : ""}" data-act="shortsMode" data-v="${mode}" aria-pressed="${on}">
-        <span class="mj-v2-choice-shot">${input.photo ? `<img src="${esc(input.photo)}" alt="">` : `<span class="mj-v2-frame-empty" aria-hidden="true"></span>`}</span>
+        <span class="mj-v2-choice-shot">${input.photo ? `<img src="${esc(input.photo)}" alt="">` : `<span class="mj-v2-frame-empty" aria-hidden="true">${v2Icon("image", 22)}</span>`}</span>
         <span><b>${name}</b><span>${copy}</span></span>
         <i aria-hidden="true"></i>
       </button>`;
@@ -397,7 +389,7 @@ export function createV2Shorts(input: {
       <p class="mj-v2-hint">${esc(shortsSetupLine(input))}</p>
       <button type="button" class="mj-v2-skip" data-act="v2Shorts" data-v="settings">설정 바꿔서 다시 만들기</button>
       <p class="mj-v2-hint">${input.example ? "예시에서는 다시 만들어도 횟수가 빠지지 않아요." : "다시 만들어 영상이 완성되면 1편이 더 빠져요."}</p>`;
-    action = bar("이 쇼츠 쓰기", "v2Shorts", "image", input.note);
+    action = bar("이 쇼츠 쓰기", "v2Shorts", "use", input.note);
   } else if (screen === "failed") {
     const marks = shortsFailMarks(input.stage || input.failedStage || "");
     const stopped = marks.find((step) => step.mark === "fail")?.label || "장면";
@@ -646,7 +638,7 @@ export function createV2Idea(input: {
     ${head(title, input.menuOpen, "v2Prep", 1, "photo", input.guest)}
     <div class="mj-v2-body">
       ${input.shopGap ? `<button type="button" class="mj-v2-gap" data-act="openSetup"><span>${esc(input.shopGap)}</span><span>채우기</span></button>` : ""}
-      ${input.guest ? `<div class="mj-v2-card"><div class="mj-v2-card-head"><span>어떤 가게인가요?</span></div><div class="mj-v2-row" role="radiogroup" aria-label="업종">${industries}</div><p class="mj-v2-hint">고르면 주제와 누구에게·왜 지금 추천이 업종에 맞게 바뀌어요</p></div>` : ""}
+      ${input.industries.length ? `<div class="mj-v2-card"><div class="mj-v2-card-head"><span>어떤 가게인가요?</span></div><div class="mj-v2-row" role="radiogroup" aria-label="업종">${industries}</div><p class="mj-v2-hint">고르면 주제와 누구에게·왜 지금 추천이 업종에 맞게 바뀌어요</p></div>` : ""}
       ${input.photo || input.seen ? `<div class="mj-v2-seen">${input.photo ? `<img src="${esc(input.photo)}" alt="">` : ""}<span><b>AI가 사진에서 본 것${input.photoCount ? ` · 사진 ${input.photoCount}장` : ""}</b><span>${esc(input.seen || "사진을 고르면 여기에 보여요")}</span></span><button type="button" class="mj-v2-connect" data-act="v2Note">${input.noteEdit ? "닫기" : "고치기"}</button></div>` : ""}
       ${input.noteEdit ? `<label class="mj-v2-label" for="v2Seen">사진에서 본 것 고치기<textarea id="v2Seen" class="mj-v2-input" rows="3">${esc(input.seen)}</textarea></label>` : ""}
       <h2>이렇게 소개해 볼까요?</h2>

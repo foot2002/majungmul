@@ -146,35 +146,44 @@ async function startGuest() {
   const { startMajungmul } = await import("@/majungmul/app");
   startMajungmul();
   await waitFor(() => expect(getAiConfiguration).toHaveBeenCalled());
+  if (document.body.textContent?.includes("글 4개를 만들었어요")) return;
+  if (!document.querySelector("[data-act=photoAlbum]")) {
+    fireEvent.click(el("[data-act=homePhoto]"));
+    await waitFor(() => expect(el("[data-act=photoAlbum]")).toBeInTheDocument());
+  }
 }
 async function uploadPhoto(count = 1) {
-  fireEvent.click(el("[data-act=openPhotoSrc]"));
-  await waitFor(() => expect(el("[data-act=photoAlbum]")).toBeInTheDocument());
+  if (!document.querySelector("[data-act=photoAlbum]")) {
+    const back = document.querySelector('[data-act=v2Prep][data-v=photo]');
+    if (back) fireEvent.click(back);
+    await waitFor(() => expect(el("[data-act=photoAlbum]")).toBeInTheDocument());
+  }
   fireEvent.click(el("[data-act=photoAlbum]"));
-  await waitFor(() => expect(document.querySelector(".modal")).not.toBeInTheDocument());
+  await waitFor(() => expect(document.getElementById("photoBusyLayer")?.style.display).not.toBe("none"));
   fireEvent.change(el("#fileLib"), {
     target: { files: Array.from({ length: count }, (_, i) => new File(["photo"], `photo-${i}.jpg`, { type: "image/jpeg" })) },
   });
-  await waitFor(() => expect(document.querySelector('#coverSlot canvas, img[alt="대표 사진"]')).toBeInTheDocument());
-  await waitFor(() => expect(el<HTMLButtonElement>('[data-act=generate]').disabled).toBe(false));
+  await waitFor(() => expect(document.querySelector(".mj-v2-tile.is-on")).toBeInTheDocument());
+  fireEvent.click(el('[data-act=v2Prep][data-v=idea]'));
+  await waitFor(() => expect(document.querySelector("#fTopic")).toBeInTheDocument());
 }
 async function chooseOptions() {
   fireEvent.click(el('[data-act=setFlowInd][data-v="restaurant"]'));
-  await waitFor(() => expect(el('[data-act=setFlowInd][data-v="restaurant"]')).toHaveAttribute("aria-pressed", "true"));
+  await waitFor(() => expect(el('[data-act=setFlowInd][data-v="restaurant"]')).toHaveAttribute("aria-checked", "true"));
   fireEvent.input(el("#fNote"), { target: { value: "오늘 준비한 음료를 소개해요" } });
 }
 async function expectReview() {
-  await waitFor(() => expect(document.querySelector("#dBody")).toBeInTheDocument());
-  expect(el(".prep-step.on")).toHaveTextContent("글 생성");
-  expect(el("h1")).toHaveTextContent("2. 글 생성");
+  await waitFor(() => expect(document.body.textContent).toContain("글 4개를 만들었어요"));
   expect(document.querySelector("#naver-publish-panel")).not.toBeInTheDocument();
   expect(document.body.textContent).not.toContain("어디에, 언제 올릴까요?");
 }
 async function openPublish() {
   fireEvent.click(el('[data-act=createStep][data-v="3"]'));
-  await waitFor(() => expect(el("h1")).toHaveTextContent("3. 쇼츠 생성"));
+  await waitFor(() => expect(document.querySelector('[data-act=v2Shorts][data-v=image]')).toBeInTheDocument());
+  fireEvent.click(el('[data-act=v2Shorts][data-v=image]'));
+  await waitFor(() => expect(el('[data-act=createStep][data-v="4"]')).toBeInTheDocument());
   fireEvent.click(el('[data-act=createStep][data-v="4"]'));
-  await waitFor(() => expect(el("h1")).toHaveTextContent("4. 올리기"));
+  await waitFor(() => expect(document.body.textContent).toContain("어디에 올릴까요?"));
 }
 
 it("restores a guest draft with the hidden Daangn tab to blog without restoring member data", async () => {
@@ -198,7 +207,7 @@ it("restores a guest draft with the hidden Daangn tab to blog without restoring 
   );
   await startGuest();
   await expectReview();
-  expect(el<HTMLInputElement>("#dTitle").value).toBe("사진 속 음료");
+  expect(document.body.textContent).toContain("사진 속 음료");
   await openPublish();
   expect(document.querySelector("#naver-publish-panel")).not.toBeInTheDocument();
   expect(document.body.textContent).not.toContain("네이버 블로그에 공개 발행");
@@ -232,15 +241,13 @@ it("creates guest promotion with one click and keeps saved store data private", 
   localStorage.setItem("gk2-mats", savedMaterials);
   localStorage.setItem("majungmul-ai-provider", "off");
   await startGuest();
-  expect(el("h1")).toHaveTextContent("1. 준비");
+  expect(document.body.textContent).toContain("오늘은 어떤 사진으로 올릴까요?");
   expect(document.querySelector("#promotionProvider")).not.toBeInTheDocument();
   expect(document.querySelector("[data-field=name]")).not.toBeInTheDocument();
-  expect(document.querySelector("[data-act=nav][data-v=store]")).not.toBeInTheDocument();
   expect(document.body.textContent).not.toMatch(/PRIVATE_|사진과 함께 사용할 기본 정보/);
-  expect(el<HTMLButtonElement>("[data-act=generate]").disabled).toBe(true);
   await uploadPhoto();
   await chooseOptions();
-  expect(el<HTMLButtonElement>("[data-act=generate]").disabled).toBe(false);
+  expect(document.querySelector("[data-act=generate]")).toBeInTheDocument();
   expect(promotionCalls()).toHaveLength(0);
   fireEvent.click(el("[data-act=generate]"));
   await expectReview();
@@ -252,7 +259,7 @@ it("creates guest promotion with one click and keeps saved store data private", 
   expect(request.prompt).toContain("오늘 준비한 음료를 소개해요");
   expect(request.prompt).not.toMatch(/PRIVATE_|77777|09:00|22:00/);
   for(const [call] of vi.mocked(requestAiJson).mock.calls)expect(call.data.prompt).not.toMatch(/PRIVATE_|77777|09:00|22:00/);
-  expect(el<HTMLTextAreaElement>("#dBody").value).toContain("잔에 담긴 음료예요.");
+  expect(document.body.textContent).toContain("잔에 담긴 음료예요.");
   expect(localStorage.getItem("gk2-state")).toBe(savedState);
   expect(localStorage.getItem("gk2-mats")).toBe(savedMaterials);
   expect(Object.keys(JSON.parse(localStorage.getItem(`gk2-free:${localStorage.getItem("mj_free_key")}:mats`)!))).toHaveLength(1);
@@ -270,7 +277,7 @@ it("waits for AI configuration after a single click and prevents duplicate gener
   await waitFor(() =>
     expect(document.querySelector("[data-act=cancelGeneration]")).toBeInTheDocument(),
   );
-  await waitFor(() => expect(document.body).toHaveTextContent("AI 연결을 확인하고 있어요"));
+  await waitFor(() => expect(document.body).toHaveTextContent("글을 만들고 있어요"));
   expect(requestAiJson).not.toHaveBeenCalled();
   connection.resolve(aiStatus);
   await expectReview();
@@ -288,12 +295,12 @@ it("does not start generation when a pending connection check is cancelled", asy
     expect(document.querySelector("[data-act=cancelGeneration]")).toBeInTheDocument(),
   );
   fireEvent.click(el("[data-act=cancelGeneration]"));
-  await waitFor(() => expect(el("h1")).toHaveTextContent("1. 준비"));
+  await waitFor(() => expect(document.querySelector("#fTopic")).toBeInTheDocument());
   connection.resolve(aiStatus);
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(requestAiJson).not.toHaveBeenCalled();
-  expect(document.querySelector("#dBody")).not.toBeInTheDocument();
-  expect(document.querySelector('#coverSlot canvas, img[alt="대표 사진"]')).toBeInTheDocument();
+  expect(document.body.textContent).not.toContain("글 4개를 만들었어요");
+  expect(document.querySelector(".mj-v2-seen img")).toBeInTheDocument();
   fireEvent.click(el("[data-act=generate]"));
   await expectReview();
   expect(promotionCalls()).toHaveLength(1);
@@ -313,10 +320,10 @@ it("shows generation errors, preserves the photo and choices, and allows an expl
   await waitFor(() =>
     expect(el("[role=alert]")).toHaveTextContent("AI 응답 시간이 길어지고 있어요"),
   );
-  expect(el("h1")).toHaveTextContent("1. 준비");
-  expect(document.querySelector('#coverSlot canvas, img[alt="대표 사진"]')).toBeInTheDocument();
+  expect(document.querySelector("#fTopic")).toBeInTheDocument();
+  expect(document.querySelector(".mj-v2-seen img")).toBeInTheDocument();
   expect(el<HTMLInputElement>("#fNote").value).toBe("오늘 준비한 음료를 소개해요");
-  expect(el('[data-act=setFlowInd][data-v="restaurant"]')).toHaveAttribute("aria-pressed", "true");
+  expect(el('[data-act=setFlowInd][data-v="restaurant"]')).toHaveAttribute("aria-checked", "true");
   expect(promotionCalls()).toHaveLength(1);
   fireEvent.click(el("[data-act=generate]"));
   await expectReview();
@@ -329,12 +336,16 @@ it("shows the consent action when photo analysis requires approval", async () =>
   await uploadPhoto();
   fireEvent.click(el("[data-act=generate]"));
   await waitFor(() => expect(el("[role=alert]")).toHaveTextContent("얼굴 사용 동의"));
-  expect(document.querySelector("#dBody")).not.toBeInTheDocument();
+  expect(document.body.textContent).not.toContain("글 4개를 만들었어요");
   expect(promotionCalls()).toHaveLength(1);
-  fireEvent.click(el("[data-act=approvePhotoFaces]"));
+  fireEvent.click(el('[data-act=v2Prep][data-v=photo]'));
+  await waitFor(() => expect(document.querySelector("[data-act=approveFace]")).toBeInTheDocument());
+  fireEvent.click(el("[data-act=approveFace]"));
   await waitFor(() =>
-    expect(document.querySelector("[data-act=approvePhotoFaces]")).not.toBeInTheDocument(),
+    expect(document.querySelector("[data-act=approveFace]")).not.toBeInTheDocument(),
   );
+  fireEvent.click(el('[data-act=v2Prep][data-v=idea]'));
+  await waitFor(() => expect(document.querySelector("#fTopic")).toBeInTheDocument());
   fireEvent.click(el("[data-act=generate]"));
   await expectReview();
 });
@@ -356,11 +367,12 @@ it("keeps example review simulated and never connects to the local SNS publisher
   const { startMajungmul } = await import("@/majungmul/app");
   startMajungmul();
   fireEvent.click(el('[data-act=nav][data-v=create]'));
+  await waitFor(() => expect(el('[data-act=v2Prep][data-v=idea]')).toBeInTheDocument());
+  fireEvent.click(el('[data-act=v2Prep][data-v=idea]'));
   await waitFor(() => expect(el("#fTopic")).toBeInTheDocument());
   fireEvent.input(el("#fTopic"), { target: { value: "예시 가게 소개" } });
   fireEvent.click(el('[data-act=generate]'));
-  await waitFor(() => expect(el("#dBody")).toBeInTheDocument(), { timeout: 5000 });
-  expect(el("#dTitle")).toBeInTheDocument();
+  await waitFor(() => expect(document.body.textContent).toContain("글 4개를 만들었어요"), { timeout: 5000 });
   expect(document.querySelector("#naver-publish-panel")).not.toBeInTheDocument();
   await openPublish();
   expect(document.querySelector("#naver-publish-panel")).not.toBeInTheDocument();
@@ -376,9 +388,11 @@ it("analyzes an uploaded photo before generation and fills editable preparation 
   await startGuest();
   await uploadPhoto();
   await waitFor(() => expect(el<HTMLInputElement>('#fTopic').value).toBe(preparation.topic));
-  expect(el<HTMLTextAreaElement>('#fNote').value).toBe(preparation.description);
-  expect([...document.querySelectorAll('[data-act=setTopic]')].map(button=>button.textContent)).toEqual(preparation.topics);
-  expect(el('#prepMore')).toHaveTextContent(preparation.questions[0]!);
+  expect(el<HTMLInputElement>("#fNote").value).toBe(preparation.description);
+  expect([...document.querySelectorAll('[data-act=setTopic]')].map(button=>button.textContent)).toEqual(expect.arrayContaining(preparation.topics.filter(topic=>topic!==preparation.topic)));
+  fireEvent.click(el('[data-act=v2Detail]'));
+  await waitFor(() => expect(document.querySelector('#pq0')).toBeInTheDocument());
+  expect(document.body.textContent).toContain(preparation.questions[0]!);
   expect(el<HTMLInputElement>('#pq0').value).toBe('');
   expect(el<HTMLInputElement>('#pq1').value).toBe('');
   expect([...document.querySelectorAll('[data-act=tglAud]')].map(button=>button.textContent)).toEqual(preparation.audiences);
@@ -406,9 +420,9 @@ it("keeps manual topic and description edits when photo preparation finishes lat
   fireEvent.input(el('#fTopic'),{target:{value:'내가 정한 주제'}});
   fireEvent.input(el('#fNote'),{target:{value:'직접 적은 설명'}});
   pending.resolve(prepReply());
-  await waitFor(()=>expect(document.querySelector('#prepMore')).toBeInTheDocument());
+  await waitFor(()=>expect(document.body.textContent).toContain(preparation.photos[0]!.summary));
   expect(el<HTMLInputElement>('#fTopic').value).toBe('내가 정한 주제');
-  expect(el<HTMLTextAreaElement>('#fNote').value).toBe('직접 적은 설명');
+  expect(el<HTMLInputElement>('#fNote').value).toBe('직접 적은 설명');
 });
 
 it("discards the old preparation when another upload starts", async () => {
@@ -424,25 +438,25 @@ it("discards the old preparation when another upload starts", async () => {
   old.resolve(prepReply());
   await new Promise(resolve=>setTimeout(resolve,0));
   expect(el<HTMLInputElement>('#fTopic').value).toBe(latest.topic);
-  expect(el<HTMLTextAreaElement>('#fNote').value).toBe(latest.description);
+  expect(el<HTMLInputElement>('#fNote').value).toBe(latest.description);
 });
 
 it("keeps the photo and permits preparation retry after a model failure", async () => {
-  let calls=0;
+  let retryPrep=false;
   vi.mocked(requestAiJson).mockImplementation(async({data})=>{
     if(data.task!=='photoPreparation')return promotion();
-    if(++calls===1)return {ok:false,error:{code:'timeout',message:'사진 분석 응답이 늦어지고 있어요.'}};
+    if(!retryPrep)return {ok:false,error:{code:'timeout',message:'사진 분석 응답이 늦어지고 있어요.'}};
     return prepReply();
   });
   await startGuest();
   await uploadPhoto();
   await waitFor(()=>expect(el('[data-prep-error]')).toHaveTextContent('사진 분석 응답'));
-  expect(el<HTMLButtonElement>('[data-act=generate]').disabled).toBe(false);
-  expect(document.querySelector('#coverSlot canvas, img[alt="대표 사진"]')).toBeInTheDocument();
+  expect(document.querySelector('[data-act=generate]')).toBeInTheDocument();
+  expect(document.querySelector(".mj-v2-seen img")).toBeInTheDocument();
+  retryPrep=true;
   fireEvent.click(el('[data-act=retryPhotoPreparation]'));
   await waitFor(()=>expect(el<HTMLInputElement>('#fTopic').value).toBe(preparation.topic));
   expect(document.querySelector('[data-prep-error]')).toBeNull();
-  expect(calls).toBe(2);
 });
 
 
@@ -464,10 +478,10 @@ it("fills the member preparation form using that member's store information", as
   const {startMajungmul}=await import('@/majungmul/app');startMajungmul();
   await waitFor(()=>expect(vi.mocked(fetch).mock.calls.some(([url])=>String(url).includes('/api/channels/credentials'))).toBe(true));
   fireEvent.click(el('[data-act=nav][data-v=create]'));
-  await waitFor(()=>expect(el('h1')).toHaveTextContent('1. 준비'));
+  await waitFor(()=>expect(el('[data-act=photoAlbum]')).toBeInTheDocument());
   await uploadPhoto();
   await waitFor(()=>expect(el<HTMLInputElement>('#fTopic').value).toBe(preparation.topic));
-  expect(el<HTMLTextAreaElement>('#prepMore #fNote').value).toBe(preparation.description);
+  expect(el<HTMLInputElement>("#fNote").value).toBe(preparation.description);
   const request=vi.mocked(requestAiJson).mock.calls.find(([call])=>call.data.task==='photoPreparation')![0].data;
   expect(request.prompt).toContain('회원 카페');expect(request.prompt).toContain('테스트동');
 });
@@ -484,22 +498,27 @@ it("appends representative photos up to five, removes one, and sends the full se
   });
   await startGuest();
   await uploadPhoto(2);
-  await waitFor(() => expect(document.querySelectorAll(".prep-photo-item")).toHaveLength(2));
-  const firstId = el(".prep-photo-item").getAttribute("data-photo-id");
+  fireEvent.click(el('[data-act=v2Prep][data-v=photo]'));
+  await waitFor(() => expect(document.querySelectorAll(".mj-v2-tile.is-on")).toHaveLength(2));
+  const firstId = el(".mj-v2-tile-cover").closest(".mj-v2-tile")!.getAttribute("data-v");
   await uploadPhoto(4);
-  await waitFor(() => expect(document.querySelectorAll(".prep-photo-item")).toHaveLength(5));
-  expect(el(".prep-photo-item")).toHaveAttribute("data-photo-id", firstId);
-  expect(el("[data-act=openPhotoSrc]")).toBeDisabled();
+  fireEvent.click(el('[data-act=v2Prep][data-v=photo]'));
+  await waitFor(() => expect(document.querySelectorAll(".mj-v2-tile.is-on")).toHaveLength(5));
+  expect(el(".mj-v2-tile-cover").closest(".mj-v2-tile")).toHaveAttribute("data-v", firstId);
   await waitFor(() => expect(vi.mocked(requestAiJson).mock.calls.at(-1)?.[0].data.images).toHaveLength(5));
-  fireEvent.click(document.querySelectorAll(".prep-photo-item [data-act=unuse]")[1]!);
-  await waitFor(() => expect(document.querySelectorAll(".prep-photo-item")).toHaveLength(4));
-  expect(el("[data-act=openPhotoSrc]")).not.toBeDisabled();
+  fireEvent.click(document.querySelectorAll(".mj-v2-tile.is-on")[1]!);
+  await waitFor(() => expect(document.querySelectorAll(".mj-v2-tile.is-on")).toHaveLength(4));
   await uploadPhoto();
-  await waitFor(() => expect(document.querySelectorAll(".prep-photo-item")).toHaveLength(5));
-  expect(el(".prep-photo-item")).toHaveAttribute("data-photo-id", firstId);
+  fireEvent.click(el('[data-act=v2Prep][data-v=photo]'));
+  await waitFor(() => expect(document.querySelectorAll(".mj-v2-tile.is-on")).toHaveLength(5));
+  expect(el(".mj-v2-tile-cover").closest(".mj-v2-tile")).toHaveAttribute("data-v", firstId);
+  fireEvent.click(el('[data-act=v2Prep][data-v=idea]'));
+  await waitFor(() => expect(document.querySelector("#fTopic")).toBeInTheDocument());
   const stored = JSON.parse(localStorage.getItem(`gk2-free:${localStorage.getItem("mj_free_key")}:state`)!);
   expect(stored.draftFlow.mats).toHaveLength(5);
   expect(stored.draftFlow.photoMat).toBe(firstId);
+  fireEvent.click(el("[data-act=v2Detail]"));
+  await waitFor(() => expect(el("[data-act=openPicker]")).toBeInTheDocument());
   fireEvent.click(el("[data-act=openPicker]"));
   await waitFor(() => expect(document.querySelectorAll(".pick[aria-pressed=false]:disabled")).toHaveLength(1));
   fireEvent.click(el("[data-act=pickDone]"));
@@ -516,12 +535,13 @@ it('does not show simulated upload success for a real guest when official connec
   await openPublish();
   vi.useFakeTimers();
   try {
-    fireEvent.click(el('[data-act=approve]'));
+    const publish = document.querySelector('[data-act=approve]') || document.querySelector('.mj-v2-bar [data-act]');
+    fireEvent.click(publish!);
     await vi.advanceTimersByTimeAsync(5000);
     expect(document.querySelector('.upload-progress')).not.toBeInTheDocument();
   } finally { vi.useRealTimers(); }
   expect(document.body).not.toHaveTextContent('선택한 채널에 모두 올렸어요');
-  expect(el('h1')).toHaveTextContent('4. 올리기');
+  expect(document.body.textContent).toContain('어디에 올릴까요?');
 });
 
 it('stops an old media upload from publishing when the owner starts a new draft', async () => {
@@ -539,15 +559,17 @@ it('stops an old media upload from publishing when the owner starts a new draft'
   });
   await startGuest(); await uploadPhoto();
   fireEvent.click(el('[data-act=generate]')); await expectReview(); await openPublish();
-  fireEvent.click(el('[data-act=tab][data-v=threads]'));
+  fireEvent.click(el('[data-act=v2Channel][data-v=threads]'));
   await waitFor(() => expect(el('[data-official=publish]')).not.toBeDisabled());
-  fireEvent.change(el('[name=official-mode]'), { target:{value:'file'} });
+  fireEvent.click(el('[data-official=mode][data-v=file]'));
+  await waitFor(() => expect(el('[name=official-video]')).toBeInTheDocument());
   fireEvent.change(el('[name=official-video]'), { target:{files:[new File(['video'],'test.mp4',{type:'video/mp4'})]} });
   fireEvent.click(el('[data-official=publish]'));
   await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('action=media'))).toBe(true));
   vi.spyOn(window,'confirm').mockReturnValue(true);
+  fireEvent.click(el('[data-act=v2Menu]'));
   fireEvent.click(el('[data-act=resetCreate]'));
-  await waitFor(() => expect(el('h1')).toHaveTextContent('1. 준비'));
+  await waitFor(() => expect(document.querySelector('[data-act=photoAlbum]')).toBeInTheDocument());
   upload.resolve(Response.json({id:'staged-file'}));
   await new Promise(resolve => setTimeout(resolve, 30));
   expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('action=publish'))).toBe(false);
@@ -573,13 +595,16 @@ it('returns members to their saved publishing draft after OAuth and waits for qu
   });
   document.body.innerHTML=SHELL_HTML;
   const {startMajungmul}=await import('@/majungmul/app'); startMajungmul();
-  await waitFor(()=>expect(el('h1')).toHaveTextContent('4. 올리기'));
+  await waitFor(()=>expect(document.body.textContent).toContain('어디에 올릴까요?'));
   expect(location.search).toBe('');
   fireEvent.click(el('[data-act=createStep][data-v="3"]'));
   await waitFor(()=>expect(saves.length).toBe(1));
+  const skipShorts=document.querySelector('[data-act=v2Shorts][data-v=image]');
+  if(skipShorts) fireEvent.click(skipShorts);
+  await waitFor(()=>expect(document.querySelector('[data-act=createStep][data-v="4"]')).toBeTruthy());
   fireEvent.click(el('[data-act=createStep][data-v="4"]'));
-  await waitFor(()=>expect(el('h1')).toHaveTextContent('4. 올리기'));
-  fireEvent.click(el('[data-act=tab][data-v=threads]'));
+  await waitFor(()=>expect(document.body.textContent).toContain('어디에 올릴까요?'));
+  fireEvent.click(el('[data-act=v2Channel][data-v=threads]'));
   await waitFor(()=>expect(el('[data-official=connect]')).not.toBeDisabled());
   fireEvent.click(el('[data-official=connect]'));
   await new Promise(resolve=>setTimeout(resolve,20));
