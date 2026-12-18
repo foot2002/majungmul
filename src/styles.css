@@ -960,6 +960,7 @@ body.mj-site-lock{overflow:hidden}
   .mj-v2-note{text-align:left}
   .mj-v2-go{width:240px;flex:none}
   #mj-v2-save{display:none}
+}
 
 /* Public policy links are shared by the landing page, guides, and legal pages. */
 .mj-public-footer{background:var(--mj-deep,#0A2A33);color:#CFE3E8;width:100%}
