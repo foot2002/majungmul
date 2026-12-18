@@ -101,6 +101,9 @@ export function resetOfficialPublish() {
   flowActive = false;
   batch = null;
 }
+export function preferOfficialMedia(platform: OfficialPlatform, mode: "photos" | "generated" | "file" | "text") {
+  panels.get(platform)?.chooseMode(mode);
+}
 function getPanel(platform: OfficialPlatform) {
   if (!current || !flowActive) throw new Error("게시할 글을 먼저 열어 주세요.");
   let panel = panels.get(platform);
@@ -291,6 +294,13 @@ export class OfficialPanel {
   }
   updateContext(context: OfficialContext) {
     this.context = context;
+  }
+  chooseMode(mode: "photos" | "generated" | "file" | "text") {
+    if (this.platform === "youtube" && (mode === "photos" || mode === "text")) return;
+    if (this.platform === "instagram" && mode === "text") return;
+    this.mediaMode = mode;
+    this.savePreferences();
+    if (this.host) this.draw();
   }
   invalidate() {
     this.disposed = true;
