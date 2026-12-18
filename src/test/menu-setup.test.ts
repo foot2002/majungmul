@@ -87,17 +87,17 @@ it("completes setup menu upload, connection retry, correction and persistence; c
   await waitFor(() => expect(getAiConfiguration).toHaveBeenCalled());
   await waitFor(() => expect(el("[data-act=openSetup]")).toBeInTheDocument());
   await click("[data-act=openSetup]");
-  expect(el<HTMLButtonElement>("#setupNext").disabled).toBe(true);
-  for (const [id, value] of Object.entries({
-    pName: "테스트 카페",
-    pArea: "성수동",
-    pHours: "10:00–21:00",
-  }))
-    fireEvent.input(el(`#${id}`), { target: { value } });
-  expect(el<HTMLButtonElement>("#setupNext").disabled).toBe(false);
-  await click("#setupNext");
+  await waitFor(() => expect(document.body.textContent).toContain("이름과 동네"));
+  fireEvent.input(el('[data-field=name]'), { target: { value: "테스트 카페" } });
+  fireEvent.input(el('[data-field=area]'), { target: { value: "성수동" } });
+  await click("[data-act=v2FillNext]");
+  await waitFor(() => expect(document.body.textContent).toContain("언제 문을 여나요?"));
+  await click("[data-act=v2FillNext]");
+  await waitFor(() => expect(document.body.textContent).toContain("우리 가게는 어떤 곳인가요?"));
   await click('[data-act=fieldChip][data-v="커피 전문"]');
   await click('[data-act=fieldChip][data-v="창가 자리"]');
+  await click("[data-act=v2FillNext]");
+  await waitFor(() => expect(document.body.textContent).toContain("대표 메뉴"));
   fireEvent.change(el("#fileMenu"), {
     target: { files: [new File(["photo"], "menu.png", { type: "image/png" })] },
   });
@@ -148,7 +148,7 @@ it("completes setup menu upload, connection retry, correction and persistence; c
     { name: "케이크", price: 6000 },
     { name: "생수", price: 0 },
   ]);
-  expect(el<HTMLButtonElement>("#setupNext").disabled).toBe(false);
+  expect(document.body.textContent).toContain("아메리카노");
 
   let finish: (value: AiResult) => void = () => {};
   vi.mocked(requestAiJson).mockImplementationOnce(
