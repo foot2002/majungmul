@@ -1037,6 +1037,9 @@ body.mj-site-lock{overflow:hidden}
 .mj-v2-gap,.mj-v2-more{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:52px;border:0;padding:12px 14px;text-align:left;color:var(--v2-ink);font:inherit}
 .mj-v2-gap{background:#F4F6F7;border-radius:14px}
 .mj-v2-more{background:transparent;border-top:1px solid var(--v2-line);border-radius:0;padding-left:0;padding-right:0}
+.mj-v2-more>span:first-child{display:flex;flex-direction:column;gap:2px;flex:1}
+.mj-v2-more b{font-size:15px}
+.mj-v2-more>span:first-child>span{font-size:13px;font-weight:500;color:var(--v2-muted)}
 .mj-v2-gap b{display:block;font-size:15px}
 .mj-v2-gap span span{display:block;font-size:13px;color:var(--v2-muted)}
 .mj-v2-proposal{border:1.5px solid var(--v2-teal)}

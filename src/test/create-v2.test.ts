@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approveChannelList, createV2Done, createV2Idea, createV2Making, createV2Photo, createV2Publish, createV2Review, createV2Shorts, devV2PreviewPlace, devV2State, formatMemberQuota, issuesForChannel, shortsFailMarks, shortsMakingSteps, shortsSetupLine, syncUiVersion } from "@/majungmul/create-v2";
+import { approveChannelList, createV2Done, createV2Idea, createV2Making, createV2Photo, createV2Publish, createV2Review, createV2Shorts, devV2PreviewPlace, devV2State, formatMemberQuota, issuesForChannel, shortsFailMarks, shortsMakingSteps, shortsSetupLine, syncUiVersion, v2ListChannel } from "@/majungmul/create-v2";
 import { youtubeAnswered } from "@/majungmul/official-publish";
 
 function memory() {
@@ -225,6 +225,7 @@ describe("create v2 steps 3 and 4", () => {
 
   it("keeps a dev-only preview address off the production host", () => {
     expect(devV2State("?ui=v2&v2state=shortsFailed", "dev.maonai.co.kr")).toBe("shortsFailed");
+    expect(devV2State("?v2state=publishList", "dev.maonai.co.kr")).toBe("publishList");
     expect(devV2State("?v2state=shortsFailed", "localhost")).toBe("shortsFailed");
     expect(devV2State("?v2state=shortsFailed", "maonai.co.kr")).toBe("");
     expect(devV2State("?v2state=nope", "dev.maonai.co.kr")).toBe("");
@@ -300,6 +301,18 @@ describe("create v2 step 1", () => {
     expect(guest).toContain("무료 0/5회");
     expect(guest).toContain("자세히 쓰기");
     expect(guest).toContain("이대로 글 만들기");
+    expect(guest).not.toContain(">한 줄<");
+    expect(guest).toContain('aria-label="다른 주제"');
+    expect(guest).toContain('aria-label="AI 제안"');
+  });
+});
+
+describe("publish list gates", () => {
+  it("keeps an unready channel out of the count and asks for a photo when instagram has none", () => {
+    expect(v2ListChannel({ id: "insta", selected: true, gate: "preparing", needsMedia: false, summary: "사진 0장" })).toMatchObject({ on: false, enabled: false, summary: "연결 준비 중이에요", drop: true });
+    expect(v2ListChannel({ id: "facebook", selected: true, gate: "connect", needsMedia: false, summary: "사진 0장" })).toMatchObject({ on: false, summary: "연결이 필요해요", connectLabel: "연결하기", drop: true });
+    expect(v2ListChannel({ id: "insta", selected: true, gate: "ready", needsMedia: true, summary: "사진 0장" })).toMatchObject({ on: false, summary: "사진이나 영상이 필요해요", drop: true });
+    expect(v2ListChannel({ id: "blog", selected: true, gate: "local", needsMedia: false, summary: "네이버 예약발행으로 올려요" })).toMatchObject({ on: true, enabled: true, drop: false });
   });
 });
 
