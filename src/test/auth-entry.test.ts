@@ -66,8 +66,7 @@ it("sends a signed-in visit to ?view=signup home and clears the query", async ()
 
 it("shows login and signup on the free-use sidebar and phone bar", async () => {
   await startAt("/?mode=guest");
-  await waitFor(() => expect(document.querySelector('#sideNav a[href="/?view=login"]')).toBeTruthy());
-  expect(document.querySelector('#sideNav a[href="/?view=signup"]')?.textContent).toBe("회원가입");
+  await waitFor(() => expect(document.querySelector('#sideNav [data-act=nav][data-v=login]')).toBeTruthy());
   expect(document.querySelector('.app-guest-auth a[href="/?view=login"]')?.textContent).toBe("로그인");
   expect(document.querySelector('.app-guest-auth a[href="/?view=signup"]')?.textContent).toBe("회원가입");
 });

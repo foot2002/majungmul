@@ -14,6 +14,7 @@ export type V2LibCard = {
   pinned: boolean;
   used: string;
   excluded: boolean;
+  archived?: boolean;
 };
 
 export function viewV2Library(input: {
@@ -36,14 +37,17 @@ export function viewV2Library(input: {
       <button type="button" class="mj-v2-libsort" data-act="libSort">${esc(input.sortLabel)}</button>
     </div>
     <div class="mj-v2-chips mj-v2-libfilters">${input.filters.map((item) => `<button type="button" class="mj-v2-chip${item.on ? " is-on" : ""}" data-act="filter" data-v="${esc(item.id)}" aria-pressed="${item.on}">${esc(item.label)}</button>`).join("")}</div>
-    ${input.cards.length ? `<div class="mj-v2-libgrid">${input.cards.map((card) => `<button type="button" class="mj-v2-libcard${card.excluded ? " is-off" : ""}" data-act="editMat" data-v="${esc(card.id)}">
+    ${input.cards.length ? `<div class="mj-v2-libgrid">${input.cards.map((card) => `<div class="mj-v2-libitem">
+      <button type="button" class="mj-v2-libcard${card.excluded ? " is-off" : ""}" data-act="editMat" data-v="${esc(card.id)}">
       <span class="mj-v2-libthumb${card.thumb ? "" : " is-text"}">${card.thumb ? `<img src="${esc(card.thumb)}" alt="">` : `<span>${esc(card.text || card.title)}</span>`}
         <i>${esc(card.kind || "분류 전")}</i>
         ${card.face ? `<em>얼굴</em>` : ""}
         <b aria-hidden="true">${card.pinned ? "★" : "☆"}</b>
       </span>
       <span class="mj-v2-libcopy"><strong>${esc(card.title)}</strong><small>${esc(card.used)}</small></span>
-    </button>`).join("")}</div>` : `<p class="mj-v2-helptext">${esc(input.empty)}</p>`}
+    </button>
+      ${card.archived ? `<button type="button" class="mj-v2-unarchive" data-act="unarchive" data-v="${esc(card.id)}">꺼내기</button>` : ""}
+    </div>`).join("")}</div>` : `<p class="mj-v2-helptext">${esc(input.empty)}</p>`}
     <button type="button" class="mj-v2-row mj-v2-libhelp" data-act="libHelp" aria-expanded="${input.helpOpen}"><span class="mj-v2-row-ico">${v2Icon("book", 22)}</span><span><b>무엇을 올리면 좋나요?</b><span>메뉴판, 만드는 과정, 손님 후기가 좋은 글감이 돼요</span></span></button>
     ${input.helpOpen ? `<p class="mj-v2-helptext">메뉴, 매장, 만드는 과정, 동의받은 사람 사진을 올려 주세요. 얼굴이 보이면 동의 전까지 글에 쓰지 않아요.</p>` : ""}`;
   return `<div class="mj-v2-library">

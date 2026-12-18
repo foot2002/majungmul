@@ -57,10 +57,12 @@ it("uses the free-use industry chips on a member post and saves the choice to th
   startMajungmul();
   await waitFor(() => expect(getAiConfiguration).toHaveBeenCalled());
   fireEvent.click(document.querySelector("[data-act=nav][data-v=create]")!);
-  await waitFor(() => expect(document.querySelector("h1")).toHaveTextContent("1. 준비"));
+  await waitFor(() => expect(document.querySelector("[data-act=v2Prep][data-v=idea]")).toBeTruthy());
+  fireEvent.click(document.querySelector("[data-act=v2Prep][data-v=idea]")!);
+  await waitFor(() => expect(document.querySelector("[data-act=setFlowInd]")).toBeTruthy());
 
-  const story = [...document.querySelectorAll("section")].find((section) => section.textContent?.includes("어떤 이야기를 올릴까요?"));
-  expect(story?.textContent).toContain("고르면 주제, 누구에게, 왜 지금이 바뀌어요.");
+  const story = document.querySelector("[aria-label=업종]")?.closest(".mj-v2-card");
+  expect(story?.textContent).toContain("고르면 주제와 누구에게·왜 지금 추천이 업종에 맞게 바뀌어요");
   expect([...story!.querySelectorAll("[data-act=setFlowInd]")].map((button) => button.textContent)).toEqual([
     "음식점",
     "카페",
@@ -69,8 +71,6 @@ it("uses the free-use industry chips on a member post and saves the choice to th
     "동네 가게",
   ]);
   expect(document.body.textContent).not.toContain("고르면 가게 기본 정보에도 저장돼요.");
-  expect([...document.querySelectorAll(".prep-card h2")].map((heading) => heading.textContent)).toContain("가게 이름 · 동네");
-  expect([...document.querySelectorAll(".prep-card h2")].some((heading) => heading.textContent?.includes("업종"))).toBe(false);
 
   fireEvent.click(story!.querySelector("[data-act=setFlowInd][data-v=cafe]")!);
   await waitFor(() => expect(document.querySelector("#toast")).toHaveTextContent("업종을 가게 기본 정보에 저장했어요"));

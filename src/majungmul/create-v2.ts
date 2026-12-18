@@ -1,25 +1,13 @@
 import { photoDraftQuality } from "@/lib/ai/photo-promotion";
 import { v2Icon } from "./v2-icons";
 
-const UI_KEY = "mj_ui";
-
+/** The new screens are the only screens. Old ?ui= and mj_ui values are ignored. */
 export function syncUiVersion(
-  search = typeof location === "undefined" ? "" : location.search,
-  storage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
-  host = typeof location === "undefined" ? "" : location.hostname,
+  _search = "",
+  _storage: Pick<Storage, "getItem" | "setItem"> | null = null,
+  _host = "",
 ): boolean {
-  const asked = new URLSearchParams(search).get("ui");
-  if ((asked === "v1" || asked === "v2") && storage) {
-    try { storage.setItem(UI_KEY, asked); } catch { /* ignore quota */ }
-  }
-  let stored = "";
-  if (storage) {
-    try { stored = storage.getItem(UI_KEY) || ""; } catch { stored = ""; }
-  }
-  const mode = asked === "v1" || asked === "v2" ? asked : stored;
-  if (mode === "v1" || mode === "v2") return mode === "v2";
-  const name = String(host || "").toLowerCase().split(":")[0];
-  return name === "dev.maonai.co.kr";
+  return true;
 }
 
 function esc(s: unknown) {
@@ -643,7 +631,7 @@ export function createV2Idea(input: {
     ${head(title, input.menuOpen, "v2Prep", 1, "photo", input.guest)}
     <div class="mj-v2-body">
       ${input.shopGap ? `<button type="button" class="mj-v2-gap" data-act="openSetup"><span>${esc(input.shopGap)}</span><span>채우기</span></button>` : ""}
-      ${input.guest ? `<div class="mj-v2-card"><div class="mj-v2-card-head"><span>어떤 가게인가요?</span></div><div class="mj-v2-row" role="radiogroup" aria-label="업종">${industries}</div><p class="mj-v2-hint">고르면 주제와 누구에게·왜 지금 추천이 업종에 맞게 바뀌어요</p></div>` : ""}
+      ${input.industries.length ? `<div class="mj-v2-card"><div class="mj-v2-card-head"><span>어떤 가게인가요?</span></div><div class="mj-v2-row" role="radiogroup" aria-label="업종">${industries}</div><p class="mj-v2-hint">고르면 주제와 누구에게·왜 지금 추천이 업종에 맞게 바뀌어요</p></div>` : ""}
       ${input.photo || input.seen ? `<div class="mj-v2-seen">${input.photo ? `<img src="${esc(input.photo)}" alt="">` : ""}<span><b>AI가 사진에서 본 것${input.photoCount ? ` · 사진 ${input.photoCount}장` : ""}</b><span>${esc(input.seen || "사진을 고르면 여기에 보여요")}</span></span><button type="button" class="mj-v2-connect" data-act="v2Note">${input.noteEdit ? "닫기" : "고치기"}</button></div>` : ""}
       ${input.noteEdit ? `<label class="mj-v2-label" for="v2Seen">사진에서 본 것 고치기<textarea id="v2Seen" class="mj-v2-input" rows="3">${esc(input.seen)}</textarea></label>` : ""}
       <h2>이렇게 소개해 볼까요?</h2>
