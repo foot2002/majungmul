@@ -3,7 +3,8 @@
    원본 함수·상태(S, M, UI, IND …)·data-act 동작을 그대로 유지한다. */
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { mountNaverPublish } from './naver-publish';
-import { mountOfficialPublish, officialLinkMap, officialVideoReady, preferOfficialMedia, publishOfficialSelected, resetOfficialPublish, savedOfficialMode, youtubeAnswered } from './official-publish';
+import { mountOfficialPublish, officialLinkMap, officialVideoAvailability, preferOfficialMedia, publishOfficialSelected, resetOfficialPublish, savedOfficialMode, youtubeAnswered } from './official-publish';
+import { isOfficialVideo } from '@/lib/sns/official-video';
 import { promotionImagesHtml, mountPromotionImages, hydratePromotionImages, handlePromotionImageAction, promotionPublishMedia, serializePromotionImages, promotionImageKey, currentPromotionImages } from './promotion-images';
 import { createAiSample, getAiConfiguration, resolveAiProvider, saveAiPreference } from '@/lib/ai/client';
 import { OWNER_PROMOTION_VOICE } from '@/lib/ai/promotion-voice';
@@ -1204,6 +1205,7 @@ function v2MenuBusyHtml(){
     ${UI.menuReview?`<div id="menuReview" class="mj-v2-card"><b>사진에서 ${UI.menuReview.length}개를 읽었어요. 확인 후 등록해 주세요.</b>${UI.menuReview.map((m,i)=>`<div><input type="checkbox" data-mr="${i}" ${m.ok?'checked':''} aria-label="${esc(m.name)} 등록"><label>${i+1}. ${esc(T.item)} 이름<input class="mj-v2-input" data-mr-name="${i}" value="${esc(m.name)}"></label><label>가격(원)<input class="mj-v2-input" inputmode="numeric" data-mr-price="${i}" value="${esc(m.price)}" placeholder="가격 확인 필요"></label></div>`).join('')}<button type="button" class="mj-v2-flow-go" data-act="menuApply">체크한 메뉴 등록</button><button type="button" class="mj-v2-outline" data-act="menuCancel">취소</button></div>`:''}`;
 }
 function viewV2StoreScreen(){
+  if(UI.v2Panel==='channels') refreshOfficialLinks();
   const p=S.profile,T=IND[p.industry]||IND.restaurant;
   if(UI.v2Step){
     ensureV2Hours();
@@ -1549,7 +1551,8 @@ function refreshOfficialLinks(){
   if(exampleMode||UI.v2Preview) return;
   const member=!freeMode&&!!AUTH.user;
   const account=member?AUTH.user.email:'guest';
-  if(UI.officialLinkAccount===account&&(UI.officialLinks||UI.officialLinkPending)) return;
+  const complete=Object.values(OFFICIAL_PLATFORM).every(platform=>UI.officialLinks&&UI.officialLinks[platform]);
+  if(UI.officialLinkAccount===account&&(complete||UI.officialLinkPending)) return;
   if(UI.officialLinkAccount!==account) UI.officialLinks=null;
   const request=Symbol('official-links');UI.officialLinkRequest=request;
   UI.officialLinkPending=true;
@@ -1587,10 +1590,10 @@ function ensureV2Blog(f){
   if(!useCreateV2()||!f||!f.selected) return;
   f.selected=f.selected.filter(id=>id!=='blog');
 }
-function shortsReady(f){
-  if(exampleMode&&f&&f.shortsChosen) return true;
-  if(savedOfficialMode(f,'youtube')!=='file'&&completedShorts({...promotionBrief(f,M,S.profile),storeInfo:profileText()})) return true;
-  return officialVideoReady('youtube');
+function shortsAvailability(f){
+  if(exampleMode&&f&&f.shortsChosen) return 'ready';
+  if(savedOfficialMode(f,'youtube')!=='file'&&isOfficialVideo(completedShorts({...promotionBrief(f,M,S.profile),storeInfo:profileText()})?.blob)) return 'ready';
+  return officialVideoAvailability('youtube',!freeMode&&AUTH.user?AUTH.user.email:'guest',f);
 }
 function v2BlogSheet(f){
   const draft=f&&f.drafts&&f.drafts.blog||{};
@@ -1608,14 +1611,15 @@ function v2PublishChannels(f){
     const mode=official?savedOfficialMode(f,OFFICIAL_PLATFORM[c.id]):'';
     let summary='공식 계정을 연결하고 게시할 수 있어요';
     if(c.id==='blog') return {id:c.id,name:c.name,on:false,enabled:false,summary:'복사해서 직접 올려요',warn:false,connectLabel:'',guideHref:'',manual:true};
-    const hasShorts=c.id==='shorts'&&shortsReady(f);
+    const videoState=c.id==='shorts'?shortsAvailability(f):'ready';
+    const hasShorts=c.id==='shorts'&&videoState==='ready';
     if(c.id==='shorts'){if(hasShorts) summary=exampleMode?(youtubeAnswered(f)?'완성된 쇼츠(예시) · 답함':'완성된 쇼츠(예시) · 답할 것 2개'):(youtubeAnswered(f)?'완성된 쇼츠 · 답함':'완성된 쇼츠 · 답할 것 2개');}
     else if(mode==='text') summary=`사진 없이 글만${limit?` · ${len}/${limit}자`:''}`;
     else if(mode==='generated') summary=`완성된 쇼츠${limit?` · ${len}/${limit}자`:''}`;
     else if(mode==='file') summary=`다른 MP4${limit?` · ${len}/${limit}자`:''}`;
     else summary=`${mediaLabel}${limit?` · ${len}/${limit}자`:''}`;
     const gate=channelGate(c.id);
-    const row=v2ListChannel({id:c.id,selected:!!(f.selected&&f.selected.includes(c.id)),gate,needsMedia:c.id==='insta'&&(gate==='ready'||gate==='example'||gate==='local')&&instaNeedsMedia(f),blocked:c.id==='shorts'&&!hasShorts?'올릴 쇼츠가 없어요 · MP4 파일 고르기':'',summary});
+    const row=v2ListChannel({id:c.id,selected:!!(f.selected&&f.selected.includes(c.id)),gate,needsMedia:c.id==='insta'&&(gate==='ready'||gate==='example'||gate==='local')&&instaNeedsMedia(f),mediaPending:videoState==='pending',blocked:c.id==='shorts'&&videoState==='unavailable'?'올릴 쇼츠가 없어요 · MP4 파일 고르기':'',summary});
     if(row.drop&&f.selected) f.selected=f.selected.filter(id=>id!==c.id);
     const guide=row.connectLabel&&official?GUIDE_FOR[c.id]||'':'';
     const answerWarn=row.summary.indexOf('답할')>=0;

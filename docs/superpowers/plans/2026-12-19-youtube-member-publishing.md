@@ -29,7 +29,7 @@
 
 **Files:** Modify `src/majungmul/official-publish.ts`, `src/majungmul/app.ts`, `docs/official-social-publishing.md`; test `src/test/official-publish.test.ts`, `src/test/guest-promotion.test.ts`, `src/server/official-social/service.test.ts`.
 
-**Interfaces:** Add `OfficialContext.onConnection(platform, status)` and `onMediaReady()`; expose `officialVideoReady(platform): boolean` from validated panel media. Existing public OAuth and publishing endpoints remain unchanged.
+**Interfaces:** Add `OfficialContext.onConnection(platform, status)` and `onMediaReady()`; expose `officialVideoAvailability(platform, account, flow): "pending" | "ready" | "unavailable"` from validated panel media. Existing public OAuth and publishing endpoints remain unchanged.
 
 - [x] Add failing DOM tests: connected YouTube can start Google account change without disconnecting; disconnect sends updated status to the parent; publishing is disabled until connected; detached panels restore generated MP4 and report readiness, then invalidate on source/owner changes; expired/missing cache is unavailable.
 - [x] Run `npm test -- src/test/official-publish.test.ts` and confirm the new tests fail for missing behavior.
@@ -39,6 +39,14 @@
 - [x] Document operator Google configuration, scopes, redirects and real-account test prerequisites.
 - [x] Run `npx tsc --noEmit` and `npm run build` — expect exit 0. Review diff and commit explicit paths.
 
-## Release
+## Review fixes
+
+- [x] Reproduce missing channel-status refresh after OAuth returns to settings without a draft; load all four statuses even when a panel supplied only one status.
+- [x] Reproduce slow cache restoration and preserve the selected YouTube switch while pending; verify step 4 → 3 → 4 retains selection and batch posting uses the restored member video.
+- [x] Use one MP4/100MB validation rule for list readiness, cache and upload. An unused WebM/oversized generated video no longer blocks OAuth for a selected valid MP4.
+- [x] Disable the YouTube sheet's publish button for missing/expired/ineligible videos.
+- Regression evidence: six failing cases before fixes; 74 targeted UI tests passed after fixes. Real Google authorization and public posting remain untested without operator credentials.
+
+## Release procedure
 
 Follow AGENTS.md: run `npm run release:dev` after the feature commit; it verifies the integrated tree before pushing and deploying dev. Report actual release result and the missing Google credentials separately. Do not run real public posting without user-provided account authorization/content.

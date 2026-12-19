@@ -6,7 +6,7 @@ import {
   mountOfficialPublish,
   publishOfficialSelected,
   resetOfficialPublish,
-  officialVideoReady,
+  officialVideoAvailability,
   type OfficialContext,
 } from "@/majungmul/official-publish";
 import type { OfficialJob, OfficialPlatform, OfficialStatus } from "@/lib/sns/official-client";
@@ -174,13 +174,13 @@ it("restores the generated video for the channel list without requiring an open 
     videoSourceKey: () => sourceKey, getVideo: () => null });
   mountOfficialPublish(ctx, null);
   await waitFor(() => expect(onMediaReady).toHaveBeenCalled());
-  expect(officialVideoReady("youtube")).toBe(true);
+  expect(officialVideoAvailability("youtube", ctx.account, flow)).toBe("ready");
   expect(calls.some(call => call.action === "publish")).toBe(false);
   sourceKey = "other-photo";
   mountOfficialPublish(ctx, null);
-  await waitFor(() => expect(officialVideoReady("youtube")).toBe(false));
+  await waitFor(() => expect(officialVideoAvailability("youtube", ctx.account, flow)).toBe("unavailable"));
   mountOfficialPublish({ ...ctx, account: "member-b" }, null);
-  expect(officialVideoReady("youtube")).toBe(false);
+  expect(officialVideoAvailability("youtube", "member-b", flow)).not.toBe("ready");
 });
 
 it.each(["expired", "missing"])("does not enable YouTube from %s cached video metadata", async kind => {
@@ -190,10 +190,11 @@ it.each(["expired", "missing"])("does not enable YouTube from %s cached video me
   if (kind === "expired") entry.expiresAt = Date.now() - 1;
   else entry.id = crypto.randomUUID();
   const onMediaReady = vi.fn();
-  mountOfficialPublish(context({ flow: { officialMediaCache: { flowId, generated: entry, platforms: {} } },
+  const flow = { officialMediaCache: { flowId, generated: entry, platforms: {} } };
+  mountOfficialPublish(context({ flow,
     videoSourceKey: () => "photo", getVideo: () => null, onMediaReady }), null);
   await waitFor(() => expect(onMediaReady).toHaveBeenCalled());
-  expect(officialVideoReady("youtube")).toBe(false);
+  expect(officialVideoAvailability("youtube", "guest", flow)).toBe("unavailable");
 });
 
 it("disables connect and publish when the operator has not configured the official app", async () => {
@@ -762,4 +763,24 @@ it("blocks emoji-heavy Threads text at the shared provider limit before uploadin
   await expect(publishOfficialSelected(["facebook", "threads"])).rejects.toThrow("500");
   expect(document.body.textContent).toContain("504/500");
   expect(calls.filter((call) => ["publish", "media"].includes(call.action))).toHaveLength(0);
+});
+
+it.each(['webm','oversized'])('can connect with a selected MP4 when the unused generated video is %s', async kind => {
+  const assign=vi.fn();
+  vi.spyOn(window,'location','get').mockReturnValue({...window.location,assign});
+  const unsupported = kind === 'webm' ? new Blob(['webm'],{type:'video/webm'}) : new Blob(['large'],{type:'video/mp4'});
+  if(kind === 'oversized')Object.defineProperty(unsupported,'size',{value:101*1024*1024});
+  vi.mocked(cacheOfficialVideo).mockImplementation(async(blob,scope,name)=>{
+    if(blob.type!=='video/mp4'||blob.size>100*1024*1024)throw new Error('unsupported generated video');
+    return {...scope,id:crypto.randomUUID(),expiresAt:Date.now()+7200000,name:name||''};
+  });
+  handler=call=>Response.json(call.action==='connect'?{url:'https://accounts.google.com/o/oauth2/v2/auth'}:{...connected(),connected:false});
+  await mount('youtube',context({getVideo:()=>unsupported}));
+  change('mode','file');
+  const selected=new File(['mp4'],'own.mp4',{type:'video/mp4'});
+  fireEvent.change(document.querySelector('[name="official-video"]')!,{target:{files:[selected]}});
+  click('connect');
+  await waitFor(()=>expect(assign).toHaveBeenCalled());
+  expect(cacheOfficialVideo).toHaveBeenCalledWith(selected,expect.anything(),'own.mp4');
+  expect(vi.mocked(cacheOfficialVideo).mock.calls.some(([blob])=>blob===unsupported)).toBe(false);
 });

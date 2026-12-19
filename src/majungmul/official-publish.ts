@@ -8,6 +8,7 @@ import {
 } from "@/lib/sns/official-client";
 import { completedShorts } from "./shorts-studio";
 import { threadsTextLength } from "@/lib/sns/text-length";
+import { isOfficialVideo } from "@/lib/sns/official-video";
 import {
   cacheOfficialVideo,
   readOfficialVideo,
@@ -104,9 +105,15 @@ export function resetOfficialPublish() {
   batch = null;
   linkCache = null;
 }
-/** Only a loaded, current-owner/current-draft video can enable the publishing list. */
-export function officialVideoReady(platform: OfficialPlatform) {
-  return !!(flowActive && panels.get(platform)?.videoAvailable());
+export type OfficialVideoAvailability = "pending" | "ready" | "unavailable";
+/** Keep a saved selection while restoring; never reuse a different owner's/draft's panel. */
+export function officialVideoAvailability(platform: OfficialPlatform, account: string, flow: Flow): OfficialVideoAvailability {
+  const panel = panels.get(platform);
+  if (current?.account === account && current.flow === flow && !current.manageOnly && panel)
+    return panel.videoAvailability();
+  const state = flow.officialMediaCache;
+  const entry = state?.platforms[platform]?.mode === "file" ? state.platforms[platform]?.file : state?.generated;
+  return entry ? "pending" : "unavailable";
 }
 export function preferOfficialMedia(platform: OfficialPlatform, mode: "photos" | "generated" | "file" | "text") {
   panels.get(platform)?.chooseMode(mode);
@@ -275,9 +282,10 @@ export class OfficialPanel {
   private generatedExpiresAt = 0;
   private restoring: Promise<void> | null = null;
   private restoredKey = "";
+  private settledMediaKey = "";
   private madeForKids = "";
   private alteredContent = "";
-  private mediaReady: boolean | undefined;
+  private mediaReady: OfficialVideoAvailability | undefined;
   constructor(
     private context: OfficialContext,
     readonly platform: OfficialPlatform,
@@ -376,7 +384,21 @@ export class OfficialPanel {
   videoAvailable() {
     if (this.disposed) return false;
     const blob = this.mediaMode === "generated" ? this.video() : this.mediaMode === "file" ? this.localFile() : null;
-    return !!(blob && /^video\/mp4(;|$)/.test(blob.type) && blob.size > 0 && blob.size <= 100 * 1024 * 1024);
+    return isOfficialVideo(blob);
+  }
+  videoAvailability(): OfficialVideoAvailability {
+    if (this.disposed) return "unavailable";
+    if (this.videoAvailable()) return "ready";
+    const state = (this.context.flow as Flow).officialMediaCache;
+    const entry = this.mediaMode === "file" ? state?.platforms[this.platform]?.file : this.mediaMode === "generated" ? state?.generated : null;
+    return entry && this.settledMediaKey !== JSON.stringify(this.scope()) ? "pending" : "unavailable";
+  }
+  private notifyVideoAvailability() {
+    const ready = this.videoAvailability();
+    if (this.mediaReady !== ready) {
+      this.mediaReady = ready;
+      this.context.onMediaReady?.();
+    }
   }
   async restoreVideoAvailability() {
     try {
@@ -386,11 +408,8 @@ export class OfficialPanel {
       if (this.disposed) return;
       this.error = (error as Error).message;
     }
-    const ready = this.videoAvailable();
-    if (this.mediaReady !== ready) {
-      this.mediaReady = ready;
-      this.context.onMediaReady?.();
-    }
+    this.draw();
+    this.notifyVideoAvailability();
   }
   private setInfo(info: OfficialStatus) {
     this.info = info;
@@ -406,6 +425,7 @@ export class OfficialPanel {
       madeForKids: this.madeForKids,
       alteredContent: this.alteredContent,
     };
+    this.notifyVideoAvailability();
   }
   private async restoreMedia() {
     const state = (this.context.flow as Flow).officialMediaCache;
@@ -440,6 +460,9 @@ export class OfficialPanel {
     } catch (error) {
       this.restoredKey = "";
       throw error;
+    } finally {
+      // Older asynchronous reads must not change the readiness of a newer source.
+      if (this.sourceKey() === scope.sourceKey) this.settledMediaKey = key;
     }
   }
   private async preserveMedia() {
@@ -476,7 +499,7 @@ export class OfficialPanel {
         if (blob) files.set(platform, { blob, name: entry.name || "보관한 영상.mp4", scope });
       }
     }
-    if (generated) {
+    if (isOfficialVideo(generated)) {
       const entry = await cacheOfficialVideo(generated, scope, "완성된 쇼츠.mp4");
       this.active();
       state.generated = entry;
@@ -599,7 +622,7 @@ export class OfficialPanel {
       } else {
         const blob = this.mediaMode === "generated" ? this.video() : this.localFile();
         if (!blob) throw new Error("완성된 영상 또는 업로드할 MP4 영상 파일을 선택해 주세요.");
-        if (!/^video\/mp4(;|$)/.test(blob.type) || !blob.size || blob.size > 100 * 1024 * 1024)
+        if (!isOfficialVideo(blob))
           throw new Error("100MB 이하 MP4 영상을 선택해 주세요.");
         blobs = [blob];
       }
@@ -794,7 +817,7 @@ export class OfficialPanel {
       <div class="mj-v2-card"><span class="mj-v2-card-head"><span>${p === "youtube" ? "올릴 영상" : "올릴 것"}</span></span>
         <div class="mj-v2-radio" role="radiogroup" aria-label="${p === "youtube" ? "올릴 영상" : "올릴 것"}">${choices}</div>
         ${this.mediaMode === "file" ? `<label class="mj-v2-label">MP4 · 100MB 이하<input class="mj-v2-input" type="file" name="official-video" accept="video/mp4,.mp4" ${disabled}></label><p class="mj-v2-hint">${this.file ? esc(this.file.name) : "영상 파일을 선택해 주세요."}</p>` : ""}
-        ${this.mediaMode === "generated" && !this.video() ? `<p class="mj-v2-hint">완성된 쇼츠가 있으면 그 영상을 올려요.</p>` : ""}
+        ${p === "youtube" && !this.videoAvailable() ? `<p class="mj-v2-hint">${this.videoAvailability() === "pending" ? "영상을 불러오고 있어요." : "쇼츠를 완성하거나 100MB 이하 MP4 영상을 선택해 주세요."}</p>` : ""}
         ${this.mediaMode === "photos" && draft.mediaError ? `<p class="mj-v2-hint">${esc(draft.mediaError)}</p>` : ""}
       </div>
       ${
@@ -811,7 +834,7 @@ export class OfficialPanel {
       ${this.error ? `<p class="mj-v2-hint" role="alert">${esc(this.error)}</p>` : ""}
       ${this.job ? `<p role="status"><b>${STATE[this.job.status]}</b> ${esc(this.job.message)}</p>` : ""}
       ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">게시된 콘텐츠 보기</a>` : ""}
-      ${!this.receipt ? `<button type="button" class="mj-v2-quiet" data-official="publish" ${this.previewOnly() ? "" : locked || !info?.configured || !info.connected || !info.selectedAccountId ? "disabled" : ""}>이 채널에만 지금 올리기</button>` : ""}
+      ${!this.receipt ? `<button type="button" class="mj-v2-quiet" data-official="publish" ${this.previewOnly() ? "" : locked || !info?.configured || !info.connected || !info.selectedAccountId || (p === "youtube" && !this.videoAvailable()) ? "disabled" : ""}>이 채널에만 지금 올리기</button>` : ""}
     </div>`;
     const accountSelect = host.querySelector<HTMLSelectElement>('[name="official-account"]');
     if (accountSelect)
@@ -921,7 +944,7 @@ export class OfficialPanel {
       ${this.job ? `<div class="banner ${link ? "good" : "info"}" data-official-status data-status="${this.job.status}" role="status"><strong>${STATE[this.job.status]}</strong><p>${esc(this.job.message)}</p></div>` : ""}
       ${link ? `<a class="btn primary" data-official-link href="${esc(link)}" target="_blank" rel="noopener noreferrer">게시된 콘텐츠 보기</a>` : ""}
       ${this.receipt || this.error ? '<button type="button" class="btn" data-official="check">연결·게시 상태 다시 확인</button>' : ""}
-      ${!management && !this.receipt ? `<button type="button" class="btn primary lg block" data-official="publish" ${this.previewOnly() ? "" : locked || !info?.configured || !info.connected || !info.selectedAccountId ? "disabled" : ""}>${LABELS[p]}에 공개 게시</button>` : ""}
+      ${!management && !this.receipt ? `<button type="button" class="btn primary lg block" data-official="publish" ${this.previewOnly() ? "" : locked || !info?.configured || !info.connected || !info.selectedAccountId || (p === "youtube" && !this.videoAvailable()) ? "disabled" : ""}>${LABELS[p]}에 공개 게시</button>` : ""}
       ${!management && ["done", "failed"].includes(this.job?.status || "") ? `<button type="button" class="btn" data-official="new" ${this.sending ? "disabled" : ""}>게시 결과 확인 후 새 게시 준비</button>` : ""}
     </div>`;
     const bind = (name: string, callback: (element: HTMLInputElement) => void) => {

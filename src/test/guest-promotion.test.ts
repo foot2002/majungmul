@@ -625,9 +625,11 @@ it.each(['available', 'missing', 'expired'])('restores the YouTube publishing sc
   vi.stubGlobal('crypto', webcrypto);
   vi.stubGlobal('Blob', NodeBlob);
   const entries = new Map<string, Response>();
+  const cacheRead = deferred<void>();
+  if(availability !== "available") cacheRead.resolve();
   vi.stubGlobal('caches', { open: async () => ({
     put: async (key: string, response: Response) => { entries.set(key, response.clone()); },
-    match: async (key: string | Request) => entries.get(typeof key === 'string' ? key : key.url)?.clone(),
+    match: async (key: string | Request) => { await cacheRead.promise; return entries.get(typeof key === 'string' ? key : key.url)?.clone(); },
     delete: async (key: string | Request) => entries.delete(typeof key === 'string' ? key : key.url),
     keys: async () => [...entries.keys()].map(key => new Request(key)),
   }) });
@@ -663,13 +665,28 @@ it.each(['available', 'missing', 'expired'])('restores the YouTube publishing sc
   window.history.replaceState(null, '', '/?sns_connected=youtube');
   document.body.innerHTML = SHELL_HTML;
   const { startMajungmul } = await import('@/majungmul/app'); startMajungmul();
+  if(availability === 'available') {
+    try {
+      await waitFor(() => expect(el('[data-act=toggleSel][data-v=shorts]')?.closest('.mj-v2-channel')?.textContent).toContain('영상을 불러오고 있어요'));
+      expect(el('[data-act=toggleSel][data-v=shorts]')).toHaveAttribute('aria-checked','true');
+    } finally {
+      cacheRead.resolve();
+    }
+  }
   await waitFor(() => expect(document.body.textContent).toContain('내 가게 채널'));
   const posting = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('action=publish'));
   expect(posting()).toHaveLength(0);
   expect(document.querySelector('input[type=password]')).toBeNull();
   if (availability === 'available') {
     await waitFor(() => expect(el('[data-act=toggleSel][data-v=shorts]')).not.toBeDisabled());
-    fireEvent.click(el('[data-official=publish]'));
+    expect(el('[data-act=toggleSel][data-v=shorts]')).toHaveAttribute('aria-checked','true');
+    fireEvent.click(el('[data-act=v2SheetClose]'));
+    fireEvent.click(el('[data-act=createStep][data-v="3"]'));
+    await waitFor(() => expect(el('[data-act=createStep][data-v="4"]')).toBeInTheDocument());
+    fireEvent.click(el('[data-act=createStep][data-v="4"]'));
+    await waitFor(() => expect(el('[data-act=toggleSel][data-v=shorts]')).not.toBeDisabled());
+    expect(el('[data-act=toggleSel][data-v=shorts]')).toHaveAttribute('aria-checked','true');
+    fireEvent.click(el('[data-act=approve]'));
     await waitFor(() => expect(posting()).toHaveLength(1));
     const post = JSON.parse(String(posting()[0]![1]?.body));
     expect(post).toMatchObject({title:drafts["shorts"]!.title,text:drafts["shorts"]!.body,mediaIds:['member-video'],madeForKids:false,alteredContent:true});
@@ -677,6 +694,7 @@ it.each(['available', 'missing', 'expired'])('restores the YouTube publishing sc
     expect(document.body.textContent).not.toContain('올릴 쇼츠가 없어요');
   } else {
     expect(el('[data-act=toggleSel][data-v=shorts]')).toBeDisabled();
+    expect(el('[data-official=publish]')).toBeDisabled();
     expect(document.body.textContent).toContain('올릴 쇼츠가 없어요');
     expect(posting()).toHaveLength(0);
     fireEvent.click(el('[data-official=disconnect]'));
@@ -716,4 +734,28 @@ it('preserves the generated video when connecting YouTube from the publishing li
   expect(cache).toHaveBeenCalledWith(video,expect.objectContaining({account:'guest'}),'완성된 쇼츠.mp4');
   expect(vi.mocked(fetch).mock.calls.some(([url])=>String(url).includes('action=publish'))).toBe(false);
   const {resetOfficialPublish}=await import('@/majungmul/official-publish');resetOfficialPublish();
+});
+
+it('loads all channel statuses when Google returns to account settings without a draft', async () => {
+  const user={id:'no-draft-user',email:'no-draft@example.invalid',name:'회원'};
+  const state={seenLanding:true,setupDone:true,accountEmail:user.email,profile:{industry:'cafe',industryPicked:true,name:'가게',area:'동네',hours:'',menu:[],strengths:[],tone:'warm',banned:[],extra:{},fields:{}},posts:[]};
+  const statuses=new Set<string>();
+  vi.mocked(fetch).mockImplementation(async (url,init) => {
+    const path=String(url);
+    if(path.includes('/api/sns/official')) {
+      const query=new URL(path,location.origin).searchParams;
+      if(query.get('action')==='status')statuses.add(query.get('platform')!);
+      return Response.json({configured:true,connected:true,accounts:[{id:'own-channel',name:'내 채널'}],selectedAccountId:'own-channel',jobs:[]});
+    }
+    return Response.json(path.includes('/api/auth/me')?{ok:true,db:true,user}
+      :path.includes('/api/shop/state')&&init?.method!=='PUT'?{ok:true,state}
+      :path.includes('/api/shop/materials')?{ok:true,materials:{}}
+      :path.includes('/api/channels/credentials')?{ok:true,channels:{}}
+      :path.includes('/api/post/quota')?{ok:true,quota:{status:'active',remaining:10}}:{ok:true});
+  });
+  window.history.replaceState(null,'','/?sns_connected=youtube');
+  document.body.innerHTML=SHELL_HTML;
+  const {startMajungmul}=await import('@/majungmul/app');startMajungmul();
+  await waitFor(()=>expect([...statuses].sort()).toEqual(['facebook','instagram','threads','youtube']));
+  await waitFor(()=>expect(document.body.textContent).not.toContain('확인 중'));
 });

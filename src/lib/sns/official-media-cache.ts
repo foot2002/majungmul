@@ -1,3 +1,5 @@
+import { isOfficialVideo } from "./official-video";
+
 export type OfficialMediaScope = { account: string; flowId: string; sourceKey: string };
 export type OfficialMediaEntry = OfficialMediaScope & {
   id: string;
@@ -46,9 +48,7 @@ export async function cacheOfficialVideo(
 ): Promise<OfficialMediaEntry> {
   if (
     !UUID.test(scope.flowId) ||
-    !blob.size ||
-    blob.size > 100 * 1024 * 1024 ||
-    !/^video\/mp4(;|$)/.test(blob.type)
+    !isOfficialVideo(blob)
   )
     throw new Error("임시 보관할 영상을 100MB 이하 MP4 파일로 준비해 주세요.");
   try {
@@ -102,9 +102,7 @@ export async function readOfficialVideo(
     )
       return null;
     const blob = await response.blob();
-    return blob.type === "video/mp4" && blob.size > 0 && blob.size <= 100 * 1024 * 1024
-      ? blob
-      : null;
+    return isOfficialVideo(blob) ? blob : null;
   } catch {
     throw unavailable();
   }
