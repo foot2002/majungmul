@@ -30,6 +30,8 @@ export type OfficialContext = {
   mediaLabel?: () => string;
   onJob?: (platform: OfficialPlatform, job: OfficialJob) => void;
   onSelect?: (platform: OfficialPlatform) => void;
+  onConnection?: (platform: OfficialPlatform, status: OfficialStatus) => void;
+  onMediaReady?: () => void;
   manageOnly?: boolean;
   example?: boolean;
 };
@@ -100,6 +102,11 @@ export function resetOfficialPublish() {
   current = null;
   flowActive = false;
   batch = null;
+  linkCache = null;
+}
+/** Only a loaded, current-owner/current-draft video can enable the publishing list. */
+export function officialVideoReady(platform: OfficialPlatform) {
+  return !!(flowActive && panels.get(platform)?.videoAvailable());
 }
 export function preferOfficialMedia(platform: OfficialPlatform, mode: "photos" | "generated" | "file" | "text") {
   panels.get(platform)?.chooseMode(mode);
@@ -139,6 +146,8 @@ export function mountOfficialPublish(
     const host = document.getElementById(hostId);
     if (host) getPanel(platform).mount(host);
   }
+  if (!context.manageOnly && !context.example)
+    void getPanel("youtube").restoreVideoAvailability();
 }
 const answered = (value?: string) => value === "true" || value === "false";
 
@@ -268,6 +277,7 @@ export class OfficialPanel {
   private restoredKey = "";
   private madeForKids = "";
   private alteredContent = "";
+  private mediaReady: boolean | undefined;
   constructor(
     private context: OfficialContext,
     readonly platform: OfficialPlatform,
@@ -362,6 +372,30 @@ export class OfficialPanel {
     return this.fileSourceKey === this.sourceKey() && this.fileExpiresAt > Date.now()
       ? this.file
       : null;
+  }
+  videoAvailable() {
+    if (this.disposed) return false;
+    const blob = this.mediaMode === "generated" ? this.video() : this.mediaMode === "file" ? this.localFile() : null;
+    return !!(blob && /^video\/mp4(;|$)/.test(blob.type) && blob.size > 0 && blob.size <= 100 * 1024 * 1024);
+  }
+  async restoreVideoAvailability() {
+    try {
+      await this.restoreMedia();
+      this.active();
+    } catch (error) {
+      if (this.disposed) return;
+      this.error = (error as Error).message;
+    }
+    const ready = this.videoAvailable();
+    if (this.mediaReady !== ready) {
+      this.mediaReady = ready;
+      this.context.onMediaReady?.();
+    }
+  }
+  private setInfo(info: OfficialStatus) {
+    this.info = info;
+    linkCache = null;
+    this.context.onConnection?.(this.platform, info);
   }
   private savePreferences() {
     if (this.context.manageOnly) return;
@@ -509,7 +543,7 @@ export class OfficialPanel {
         await this.restoreMedia();
         const info = await this.client.status();
         this.active();
-        this.info = info;
+        this.setInfo(info);
         if (this.receipt) await this.accept(await this.client.lookup(this.receipt.requestId));
       } catch (error) {
         if (!this.disposed)
@@ -535,7 +569,7 @@ export class OfficialPanel {
       await this.restoreMedia();
       const info = await this.client.status();
       this.active();
-      this.info = info;
+      this.setInfo(info);
       if (!info.configured) throw new Error("지금은 이 채널 연결을 준비 중이에요.");
       if (!info.connected) throw new Error(`${LABELS[this.platform]} 계정을 먼저 연결해 주세요.`);
       if (
@@ -693,7 +727,7 @@ export class OfficialPanel {
         this.draw();
         const info = await this.client.disconnect();
         this.active();
-        this.info = info;
+        this.setInfo(info);
       }
       if (action === "new" && ["done", "failed"].includes(this.job?.status || "")) {
         this.receipt = null;
@@ -747,9 +781,15 @@ export class OfficialPanel {
         this.previewOnly()
           ? `<p class="mj-v2-account"><b>예시 가게</b> <span>연결됨</span></p><p class="mj-v2-hint">예시 가게에서는 실제로 올라가지 않아요.</p>`
           : info?.connected
-            ? `<label class="mj-v2-account">@${esc(account?.name || "연결됨")} · 바꾸기<select name="official-account" aria-label="계정 바꾸기" ${disabled}><option value="">선택해 주세요</option>${info.accounts.map((item) => `<option value="${esc(item.id)}" ${item.id === info.selectedAccountId ? "selected" : ""}>${esc(item.name)}</option>`).join("")}</select></label>`
-            : `<button type="button" class="mj-v2-connect" data-official="connect" ${!info?.configured || locked ? "disabled" : ""}>계정 연결</button>`
+            ? `${p === "youtube"
+              ? `<p class="mj-v2-account"><b>${esc(account?.name || "유튜브 채널")}</b> · 연결됨</p>`
+              : `<label class="mj-v2-account">게시할 계정<select name="official-account" aria-label="게시할 계정" ${disabled}><option value="">선택해 주세요</option>${info.accounts.map((item) => `<option value="${esc(item.id)}" ${item.id === info.selectedAccountId ? "selected" : ""}>${esc(item.name)}</option>`).join("")}</select></label>`}
+              <div class="row"><button type="button" class="mj-v2-quiet" data-official="connect" ${disabled}>${p === "youtube" ? "Google에서 채널 변경" : "다른 계정 연결"}</button><button type="button" class="mj-v2-quiet" data-official="disconnect" ${disabled}>연결 해제</button></div>`
+            : `<button type="button" class="mj-v2-connect" data-official="connect" ${!info?.configured || locked ? "disabled" : ""}>${p === "youtube" ? "YouTube 연결" : "계정 연결"}</button>`
       }
+      ${this.loading ? `<p class="mj-v2-hint" role="status">연결 상태를 확인하고 있어요…</p>` : ""}
+      ${p === "youtube" ? `<p class="mj-v2-hint">처음 연결할 때 Google 공식 화면에서 권한을 승인해 주세요. 이곳에서 만든 영상을 연결한 내 채널에 올려요.</p>` : ""}
+      ${this.context.account === "guest" && !this.previewOnly() ? `<p class="mj-v2-hint">무료 사용 연결은 이 브라우저에서 2시간 동안 유지돼요.</p>` : ""}
       ${info && !info.configured ? `<p class="mj-v2-hint">지금은 이 채널 연결을 준비 중이에요.</p>` : ""}
       <div class="mj-v2-card"><span class="mj-v2-card-head"><span>${p === "youtube" ? "올릴 영상" : "올릴 것"}</span></span>
         <div class="mj-v2-radio" role="radiogroup" aria-label="${p === "youtube" ? "올릴 영상" : "올릴 것"}">${choices}</div>
@@ -771,7 +811,7 @@ export class OfficialPanel {
       ${this.error ? `<p class="mj-v2-hint" role="alert">${esc(this.error)}</p>` : ""}
       ${this.job ? `<p role="status"><b>${STATE[this.job.status]}</b> ${esc(this.job.message)}</p>` : ""}
       ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">게시된 콘텐츠 보기</a>` : ""}
-      ${!this.receipt ? `<button type="button" class="mj-v2-quiet" data-official="publish" ${this.previewOnly() ? "" : locked || !info?.configured ? "disabled" : ""}>이 채널에만 지금 올리기</button>` : ""}
+      ${!this.receipt ? `<button type="button" class="mj-v2-quiet" data-official="publish" ${this.previewOnly() ? "" : locked || !info?.configured || !info.connected || !info.selectedAccountId ? "disabled" : ""}>이 채널에만 지금 올리기</button>` : ""}
     </div>`;
     const accountSelect = host.querySelector<HTMLSelectElement>('[name="official-account"]');
     if (accountSelect)
@@ -783,7 +823,7 @@ export class OfficialPanel {
           .select(accountSelect.value)
           .then((next) => {
             this.active();
-            this.info = next;
+            this.setInfo(next);
             this.error = "";
           })
           .catch((error: Error) => {
@@ -851,7 +891,7 @@ export class OfficialPanel {
       ${info?.message && info.configured ? `<p class="small muted">${esc(info.message)}</p>` : ""}
       ${
         info?.connected
-          ? `<div class="row between"><span class="chip good">공식 계정 연결됨</span><button type="button" class="btn sm" data-official="disconnect" ${disabled}>연결 해제</button></div>
+          ? `<div class="row between"><span class="chip good">공식 계정 연결됨</span><button type="button" class="btn sm" data-official="connect" ${disabled}>${p === "youtube" ? "Google에서 채널 변경" : "다른 계정 연결"}</button><button type="button" class="btn sm" data-official="disconnect" ${disabled}>연결 해제</button></div>
         <label class="stack small">게시할 ${p === "facebook" ? "페이스북 페이지" : p === "youtube" ? "유튜브 채널" : "계정"}<select class="inp" name="official-account" ${disabled}><option value="">선택해 주세요</option>${info.accounts.map((item) => `<option value="${esc(item.id)}" ${item.id === info.selectedAccountId ? "selected" : ""}>${esc(item.name)}</option>`).join("")}</select></label>`
           : `<button type="button" class="btn primary" data-official="connect" ${this.previewOnly() ? "" : !info?.configured || locked ? "disabled" : ""}>${LABELS[p]} 공식 계정 연결</button>`
       }
@@ -881,7 +921,7 @@ export class OfficialPanel {
       ${this.job ? `<div class="banner ${link ? "good" : "info"}" data-official-status data-status="${this.job.status}" role="status"><strong>${STATE[this.job.status]}</strong><p>${esc(this.job.message)}</p></div>` : ""}
       ${link ? `<a class="btn primary" data-official-link href="${esc(link)}" target="_blank" rel="noopener noreferrer">게시된 콘텐츠 보기</a>` : ""}
       ${this.receipt || this.error ? '<button type="button" class="btn" data-official="check">연결·게시 상태 다시 확인</button>' : ""}
-      ${!management && !this.receipt ? `<button type="button" class="btn primary lg block" data-official="publish" ${this.previewOnly() ? "" : locked || !info?.configured ? "disabled" : ""}>${LABELS[p]}에 공개 게시</button>` : ""}
+      ${!management && !this.receipt ? `<button type="button" class="btn primary lg block" data-official="publish" ${this.previewOnly() ? "" : locked || !info?.configured || !info.connected || !info.selectedAccountId ? "disabled" : ""}>${LABELS[p]}에 공개 게시</button>` : ""}
       ${!management && ["done", "failed"].includes(this.job?.status || "") ? `<button type="button" class="btn" data-official="new" ${this.sending ? "disabled" : ""}>게시 결과 확인 후 새 게시 준비</button>` : ""}
     </div>`;
     const bind = (name: string, callback: (element: HTMLInputElement) => void) => {
@@ -896,7 +936,7 @@ export class OfficialPanel {
         .select(element.value)
         .then((info) => {
           this.active();
-          this.info = info;
+          this.setInfo(info);
           this.error = "";
         })
         .catch((error: Error) => {

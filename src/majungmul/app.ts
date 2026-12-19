@@ -3,7 +3,7 @@
    원본 함수·상태(S, M, UI, IND …)·data-act 동작을 그대로 유지한다. */
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { mountNaverPublish } from './naver-publish';
-import { mountOfficialPublish, officialLinkMap, preferOfficialMedia, publishOfficialSelected, resetOfficialPublish, savedOfficialMode, youtubeAnswered } from './official-publish';
+import { mountOfficialPublish, officialLinkMap, officialVideoReady, preferOfficialMedia, publishOfficialSelected, resetOfficialPublish, savedOfficialMode, youtubeAnswered } from './official-publish';
 import { promotionImagesHtml, mountPromotionImages, hydratePromotionImages, handlePromotionImageAction, promotionPublishMedia, serializePromotionImages, promotionImageKey, currentPromotionImages } from './promotion-images';
 import { createAiSample, getAiConfiguration, resolveAiProvider, saveAiPreference } from '@/lib/ai/client';
 import { OWNER_PROMOTION_VOICE } from '@/lib/ai/promotion-voice';
@@ -1327,7 +1327,11 @@ async function loadChannelCreds(){
 function openChannelCred(id){
   if(!CHMAP[id]||id==='blog'||id==='place') return;
   if(exampleMode){toast('예시 가게에는 채널 계정을 저장하지 않아요');return;}
-  if(OFFICIAL_PLATFORM[id]){UI.channelCredId=id;UI.modal='channelCred';render();return;}
+  if(OFFICIAL_PLATFORM[id]){
+    // Keep the active draft and generated video attached when OAuth starts from the publishing list.
+    if(UI.view==='create'&&UI.flow?.drafts){UI.modal=null;UI.v2Sheet=id;UI.flow.tab=id;render();return;}
+    UI.channelCredId=id;UI.modal='channelCred';render();return;
+  }
   if(!AUTH.user){toast('로그인하면 채널 아이디를 저장할 수 있어요');UI.view='login';UI.modal=null;render();return;}
   if(!USE_RDS){toast('서버 DB에 연결되면 채널 계정을 저장할 수 있어요');return;}
   UI.channelCredId=id;UI.channelCredErr='';UI.channelCredResetAsk=false;UI.modal='channelCred';render();
@@ -1546,10 +1550,14 @@ function refreshOfficialLinks(){
   const member=!freeMode&&!!AUTH.user;
   const account=member?AUTH.user.email:'guest';
   if(UI.officialLinkAccount===account&&(UI.officialLinks||UI.officialLinkPending)) return;
+  if(UI.officialLinkAccount!==account) UI.officialLinks=null;
+  const request=Symbol('official-links');UI.officialLinkRequest=request;
   UI.officialLinkPending=true;
   UI.officialLinkAccount=account;
   void officialLinkMap(member,account).then(links=>{
-    UI.officialLinks=links;
+    if(UI.officialLinkRequest!==request||UI.officialLinkAccount!==account||account!==(!freeMode&&AUTH.user?AUTH.user.email:'guest'))return;
+    // A panel may have connected/disconnected while this list request was pending.
+    UI.officialLinks={...links,...UI.officialLinks};
     UI.officialLinkPending=false;
     if(UI.view==='create'&&UI.flow&&UI.flow.stage==='review'&&flowCreateStep(UI.flow)===4) render();
     if(UI.view==='store'&&UI.v2Panel==='channels') render();
@@ -1581,9 +1589,8 @@ function ensureV2Blog(f){
 }
 function shortsReady(f){
   if(exampleMode&&f&&f.shortsChosen) return true;
-  if(completedShorts({...promotionBrief(f,M,S.profile),storeInfo:profileText()})) return true;
-  const yt=f.officialMediaCache&&f.officialMediaCache.platforms&&f.officialMediaCache.platforms.youtube;
-  return !!(yt&&yt.file);
+  if(savedOfficialMode(f,'youtube')!=='file'&&completedShorts({...promotionBrief(f,M,S.profile),storeInfo:profileText()})) return true;
+  return officialVideoReady('youtube');
 }
 function v2BlogSheet(f){
   const draft=f&&f.drafts&&f.drafts.blog||{};
@@ -2273,6 +2280,14 @@ function render(){
     getDraft:platform=>{syncInputs();const f=officialFlow,c=OFFICIAL_CHANNEL[platform],d=f?.drafts?.[c]||{};return {title:d.title||f?.topic||'',text:d.body||'',...(f?promotionPublishMedia(f,promotionBrief(f,M,S.profile)):{photos:[]})};},
     mediaLabel:()=>officialFlow?v2MediaLabel(officialFlow):'사진 0장',
     persist:()=>officialManage?persist(true):persistFlow(true),
+    onConnection:(platform,info)=>{
+      if(officialAccount!==(!guestMode&&AUTH.user?AUTH.user.email:'guest'))return;
+      const next={configured:!!info.configured,connected:!!info.connected},old=UI.officialLinks?.[platform];
+      UI.officialLinks={...UI.officialLinks,[platform]:next};UI.officialLinkAccount=officialAccount;
+      if(!old||old.configured!==next.configured||old.connected!==next.connected||old.error)
+        queueMicrotask(()=>{if(officialAccount===(!guestMode&&AUTH.user?AUTH.user.email:'guest'))render();});
+    },
+    onMediaReady:()=>queueMicrotask(()=>{if(UI.flow===officialFlow&&officialAccount===(!guestMode&&AUTH.user?AUTH.user.email:'guest'))render();}),
     onSelect:platform=>{if(UI.flow===officialFlow){officialFlow.tab=OFFICIAL_CHANNEL[platform];render();}},
     onJob:(platform,job)=>{if(UI.flow===officialFlow&&officialAccount===(!guestMode&&AUTH.user?AUTH.user.email:'guest'))recordOfficialPost(officialFlow,platform,job);}
   }:null,officialManage||OFFICIAL_PLATFORM[officialFlow?.tab]||null,officialManage?'official-account-panel':'official-publish-panel');
@@ -3217,8 +3232,8 @@ function openDevV2Preview(){
 function resumeOfficialCallback(){
   const url=new URL(window.location.href),connected=url.searchParams.get('sns_connected'),error=url.searchParams.get('sns_error');
   if(!connected&&!error)return;
-  if(UI.flow?.drafts){UI.flow.stage='review';UI.flow.createStep=4;UI.flow.tab=OFFICIAL_CHANNEL[connected]||UI.flow.tab||'insta';UI.view='create';}
-  else if(AUTH.user)UI.view='store';
+  if(UI.flow?.drafts){UI.flow.stage='review';UI.flow.createStep=4;UI.flow.tab=OFFICIAL_CHANNEL[connected]||UI.flow.tab||'insta';UI.view='create';if(OFFICIAL_CHANNEL[connected])UI.v2Sheet=OFFICIAL_CHANNEL[connected];}
+  else if(AUTH.user){UI.view='store';UI.v2Panel='channels';}
   url.searchParams.delete('sns_connected');url.searchParams.delete('sns_error');history.replaceState(null,'',url.pathname+url.search+url.hash);
   if(error)toast(error==='access_denied'?'SNS 연결 권한을 허용하지 않았어요. 다시 연결할 수 있어요.':'SNS 연결을 완료하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.');
 }

@@ -49,6 +49,33 @@ Meta 앱은 먼저 테스트 역할 계정으로 연결하고, 일반 고객에�
 
 공식 문서: [Instagram Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login), [Instagram 게시](https://developers.facebook.com/documentation/instagram-platform/content-publishing), [Threads 권한](https://developers.facebook.com/documentation/threads/get-started/get-access-tokens-and-permissions), [Facebook Pages](https://developers.facebook.com/documentation/pages-api/getting-started), [Google OAuth](https://developers.google.com/identity/protocols/oauth2/web-server), [YouTube 업로드](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert).
 
+## YouTube 운영자 설정 및 회원 연결
+
+1. Google Cloud에서 마중물 서비스의 프로젝트를 선택하고 **YouTube Data API v3**를 사용 설정한다.
+2. Google Auth Platform에서 앱 이름, 지원 이메일, 홈페이지, 개인정보처리방침과 소유 도메인을 등록한다. 다른 회사의 회원도 연결하므로 외부 사용자용으로 구성한다.
+3. 데이터 액세스에 `https://www.googleapis.com/auth/youtube.upload`, `https://www.googleapis.com/auth/youtube.readonly`를 등록한다. 업로드와 연결된 채널 확인에 사용한다. 테스트 단계에는 테스트 사용자로 등록한 Google 계정을 사용하며, 일반 회원 공개 전 필요한 OAuth 검증을 진행한다.
+4. OAuth 클라이언트 유형은 **웹 애플리케이션**으로 만들고 아래 리디렉션 URI를 정확히 등록한다. 연결할 환경의 주소만 등록해도 된다.
+   - 로컬: `http://localhost:5180/api/sns/official?callback=youtube`
+   - 개발: `https://dev.maonai.co.kr/api/sns/official?callback=youtube`
+   - 운영: `https://maonai.co.kr/api/sns/official?callback=youtube`
+5. 발급된 클라이언트 ID와 시크릿을 해당 환경의 서버 파일에 넣는다. Google API 키, Meta 앱 ID, YouTube 채널 ID로 대신하지 않는다.
+
+```dotenv
+GOOGLE_CLIENT_ID=발급받은_웹클라이언트_ID.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=발급받은_웹클라이언트_시크릿
+# 로컬 .env_dev
+SNS_OAUTH_ORIGIN=http://localhost:5180
+# 개발서버 /etc/majungmul/.env_dev에서는 https://dev.maonai.co.kr
+```
+
+로컬 `.env_dev`는 Git 배포에 포함되지 않는다. 개발서버에는 별도로 설정하고 서비스를 재시작해야 한다. 기존 `CHANNEL_CREDENTIAL_KEY` 또는 `SESSION_SECRET`은 유지한다. ID·시크릿과 Google 콘솔 설정은 운영자만 준비하며 일반 회원에게 요구하지 않는다.
+
+회원은 `올리기 → YouTube 연결 → Google 계정·채널 선택 → 권한 승인`을 진행한다. 돌아오면 연결된 채널 이름과 보관된 생성 영상, 제목·설명, 아동용·AI 합성 답변을 확인할 수 있다. `이 채널에만 지금 올리기` 또는 선택 채널 게시 버튼을 눌러야 업로드한다. 로그인 성공 자체로 게시하지 않는다. `Google에서 채널 변경`은 새 OAuth를 시작하며, 취소하면 기존 연결을 유지한다. `연결 해제`는 해당 회원의 연결만 삭제한다.
+
+연결이 유효하면 다음 게시에 재사용하며, 서버가 저장한 갱신 토큰으로 액세스 토큰을 갱신한다. Google의 추가 인증, 권한 철회, 갱신 토큰 만료 시에는 다시 연결해야 할 수 있다. 개발·운영은 저장소가 별도이므로 각각 연결한다.
+
+실계정 검증 시에는 서로 다른 회원 두 명이 각각 자신의 채널에 연결되는지, 생성 영상이 로그인 후에도 남아 있는지, 공개 게시 링크의 채널이 올바른지 확인한다. 모의 테스트만으로 실제 Google 앱 승인이나 공개 게시 성공을 판단하지 않는다.
+
 ## 사용자 흐름과 지원 범위
 
 1. 글과 홍보 이미지 또는 숏츠를 준비하고 `올리기`에서 채널을 선택한다.

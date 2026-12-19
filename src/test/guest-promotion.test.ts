@@ -618,3 +618,102 @@ it('returns members to their saved publishing draft after OAuth and waits for qu
   saves[1]!.resolve(Response.json({ok:true}));
   await waitFor(()=>expect(connects()).toHaveLength(1));
 });
+
+it.each(['available', 'missing', 'expired'])('restores the YouTube publishing screen with %s generated media after Google login', async availability => {
+  const { webcrypto } = await import('node:crypto');
+  const { Blob: NodeBlob } = await import('node:buffer');
+  vi.stubGlobal('crypto', webcrypto);
+  vi.stubGlobal('Blob', NodeBlob);
+  const entries = new Map<string, Response>();
+  vi.stubGlobal('caches', { open: async () => ({
+    put: async (key: string, response: Response) => { entries.set(key, response.clone()); },
+    match: async (key: string | Request) => entries.get(typeof key === 'string' ? key : key.url)?.clone(),
+    delete: async (key: string | Request) => entries.delete(typeof key === 'string' ? key : key.url),
+    keys: async () => [...entries.keys()].map(key => new Request(key)),
+  }) });
+  const images = await import('@/majungmul/promotion-images');
+  vi.spyOn(images, 'promotionImageKey').mockReturnValue('saved-photo');
+  const { cacheOfficialVideo } = await import('@/lib/sns/official-media-cache');
+  const user = { id:'youtube-member', email:'youtube-member@example.invalid', name:'영상 회원' };
+  const flowId = crypto.randomUUID();
+  const entry = await cacheOfficialVideo(new Blob(['member generated mp4'], {type:'video/mp4'}),
+    {account:user.email,flowId,sourceKey:'saved-photo'});
+  if (availability === 'missing') entries.clear();
+  if (availability === 'expired') entry.expiresAt = Date.now() - 1;
+  const state = { seenLanding:true, setupDone:true, accountEmail:user.email,
+    profile:{industry:'cafe',industryPicked:true,name:'영상 카페',area:'동네',hours:'',menu:[],strengths:[],tone:'warm',banned:[],extra:{},fields:{}}, posts:[],
+    draftFlow:{stage:'review',createStep:4,topic:'보관한 영상',tab:'shorts',drafts,orig:drafts,mats:[],selected:['shorts'],
+      officialMediaCache:{flowId,generated:entry,platforms:{youtube:{mode:'generated',madeForKids:'false',alteredContent:'true'}}}} };
+  let channelConnected = true;
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    const path = String(url);
+    if (path.includes('/api/sns/official')) {
+      const action = new URL(path, location.origin).searchParams.get('action');
+      if (action === 'disconnect') channelConnected = false;
+      if (action === 'media') return Response.json({ id:'member-video' });
+      if (action === 'publish') return Response.json({id:'yt-job',platform:'youtube',requestId:JSON.parse(String(init?.body)).requestId,status:'done',message:'완료',url:'https://www.youtube.com/watch?v=test',createdAt:1,updatedAt:2});
+      return Response.json({configured:true,connected:channelConnected,accounts:channelConnected?[{id:'own-channel',name:'내 가게 채널'}]:[],selectedAccountId:channelConnected?'own-channel':undefined,jobs:[]});
+    }
+    return Response.json(path.includes('/api/auth/me') ? {ok:true,db:true,user}
+      :path.includes('/api/shop/state') && init?.method !== 'PUT' ? {ok:true,state}
+      :path.includes('/api/shop/materials') ? {ok:true,materials:{}}
+      :path.includes('/api/channels/credentials') ? {ok:true,channels:{}}
+      :path.includes('/api/post/quota') ? {ok:true,quota:{status:'active',createLimit:10,remaining:10,created:0,period:'day'}} : {ok:true});
+  });
+  window.history.replaceState(null, '', '/?sns_connected=youtube');
+  document.body.innerHTML = SHELL_HTML;
+  const { startMajungmul } = await import('@/majungmul/app'); startMajungmul();
+  await waitFor(() => expect(document.body.textContent).toContain('내 가게 채널'));
+  const posting = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('action=publish'));
+  expect(posting()).toHaveLength(0);
+  expect(document.querySelector('input[type=password]')).toBeNull();
+  if (availability === 'available') {
+    await waitFor(() => expect(el('[data-act=toggleSel][data-v=shorts]')).not.toBeDisabled());
+    fireEvent.click(el('[data-official=publish]'));
+    await waitFor(() => expect(posting()).toHaveLength(1));
+    const post = JSON.parse(String(posting()[0]![1]?.body));
+    expect(post).toMatchObject({title:drafts["shorts"]!.title,text:drafts["shorts"]!.body,mediaIds:['member-video'],madeForKids:false,alteredContent:true});
+    expect(String(posting()[0]![0])).toContain('mode=member');
+    expect(document.body.textContent).not.toContain('올릴 쇼츠가 없어요');
+  } else {
+    expect(el('[data-act=toggleSel][data-v=shorts]')).toBeDisabled();
+    expect(document.body.textContent).toContain('올릴 쇼츠가 없어요');
+    expect(posting()).toHaveLength(0);
+    fireEvent.click(el('[data-official=disconnect]'));
+    await waitFor(() => expect(document.querySelector('[data-act=openChannelCred][data-v=shorts]')).toBeInTheDocument());
+    fireEvent.click(el('[data-act=v2SheetClose]'));
+    fireEvent.click(el('[data-act=openChannelCred][data-v=shorts]'));
+    await waitFor(() => expect(document.querySelector('#official-publish-panel')).toBeInTheDocument());
+    expect(document.querySelector('#official-account-panel')).toBeNull();
+  }
+  const {resetOfficialPublish} = await import('@/majungmul/official-publish'); resetOfficialPublish();
+});
+
+it('preserves the generated video when connecting YouTube from the publishing list', async () => {
+  const {webcrypto} = await import('node:crypto');
+  vi.stubGlobal('crypto',webcrypto);
+  const shorts = await import('@/majungmul/shorts-studio');
+  const video = new Blob(['ready mp4'],{type:'video/mp4'});
+  vi.spyOn(shorts,'completedShorts').mockReturnValue({blob:video} as never);
+  const mediaCache = await import('@/lib/sns/official-media-cache');
+  const cache = vi.spyOn(mediaCache,'cacheOfficialVideo').mockImplementation(async (_blob,scope) => ({...scope,id:crypto.randomUUID(),expiresAt:Date.now()+7200000}));
+  const assign = vi.fn();
+  vi.spyOn(window,'location','get').mockReturnValue({...window.location,assign});
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url,init) => {
+    if(String(url).includes('/api/sns/official')) return Response.json(String(url).includes('action=connect')
+      ?{url:'https://accounts.google.com/o/oauth2/v2/auth?state=fixture'}
+      :{configured:true,connected:false,accounts:[],jobs:[]});
+    return fallback(url,init);
+  });
+  await startGuest(); await uploadPhoto();
+  fireEvent.click(el('[data-act=generate]')); await expectReview(); await openPublish();
+  await waitFor(()=>expect(el('[data-act=openChannelCred][data-v=shorts]')).not.toBeDisabled());
+  fireEvent.click(el('[data-act=openChannelCred][data-v=shorts]'));
+  await waitFor(()=>expect(el('[data-official=connect]')).not.toBeDisabled());
+  fireEvent.click(el('[data-official=connect]'));
+  await waitFor(()=>expect(assign).toHaveBeenCalled());
+  expect(cache).toHaveBeenCalledWith(video,expect.objectContaining({account:'guest'}),'완성된 쇼츠.mp4');
+  expect(vi.mocked(fetch).mock.calls.some(([url])=>String(url).includes('action=publish'))).toBe(false);
+  const {resetOfficialPublish}=await import('@/majungmul/official-publish');resetOfficialPublish();
+});
