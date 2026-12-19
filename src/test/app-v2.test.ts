@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { v2AppNav, v2TodayLabel, v2WhenLabel, viewV2Home } from "@/majungmul/app-v2";
 
@@ -104,5 +105,13 @@ describe("v2 app chrome", () => {
     expect(nav.bottom).toContain('d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"');
     expect(nav.bottom).toContain('d="M5 20V10M12 20V4M19 20v-7"');
     expect(nav.side).toContain('d="M4 9l1.5-5h13L20 9M4 9h16v2a3 3 0 0 1-5.3 2 3 3 0 0 1-5.4 0A3 3 0 0 1 4 11zM5 13v7h14v-7M10 20v-4h4v4"');
+  });
+
+  it("keeps the side menu styles on the create flow screen", () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    expect(css).toContain("body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-logo img{height:30px");
+    expect(css).toContain("body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-new{");
+    expect(css).toContain("body:is(.mj-v2-app,.mj-v2-screen) .side>button,body:is(.mj-v2-app,.mj-v2-screen) .side-note{display:none}");
+    expect(css).not.toContain("body.mj-v2-app .mj-v2-side-logo img");
   });
 });

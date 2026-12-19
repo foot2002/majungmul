@@ -1094,7 +1094,7 @@ body.mj-site-lock{overflow:hidden}
 
 body.mj-v2-app,body.mj-v2-screen,body.mj-v2-flow{word-break:keep-all}
 body.mj-v2-app{background:#F4F6F7}
-body.mj-v2-app .side>button,body.mj-v2-app .side-note{display:none}
+body:is(.mj-v2-app,.mj-v2-screen) .side>button,body:is(.mj-v2-app,.mj-v2-screen) .side-note{display:none}
 body.mj-v2-app:not(.mj-v2-guest) .app-top{display:none}
 body.mj-v2-app.mj-v2-guest .brand-link,
 body.mj-v2-app.mj-v2-guest .app-help{display:none}
@@ -1149,22 +1149,22 @@ body.mj-v2-app main{max-width:1120px}
 .mj-v2-thumbs img{width:32px;height:32px;object-fit:cover;border-radius:8px}
 .mj-v2-row-ico{width:40px;height:40px;border-radius:12px;background:#DDF1F5;color:#0B6E8A;flex:none;display:flex;align-items:center;justify-content:center}
 .mj-v2-topics,.mj-v2-sum,.mj-v2-todos{padding-bottom:8px}
-body.mj-v2-app #sideNav{gap:4px}
-body.mj-v2-app .mj-v2-side-logo{border:0;background:transparent;padding:4px 4px 14px;text-align:left}
-body.mj-v2-app .mj-v2-side-logo img{height:30px;width:auto}
-body.mj-v2-app .mj-v2-side-new{width:100%;height:48px;border:0;border-radius:12px;background:#0B6E8A;color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
-body.mj-v2-app .mj-v2-side-item{height:44px;border:0;border-radius:12px;background:transparent;padding:0 12px;text-align:left;font-size:16px;font-weight:500;color:#33474F;display:flex;align-items:center;gap:10px}
-body.mj-v2-app .mj-v2-side-item[aria-current="page"]{background:#DDF1F5;font-weight:700;color:#0A2A33}
-body.mj-v2-app .mj-v2-side-foot{margin-top:auto;border-top:1px solid #E3E8EA;padding-top:12px;display:flex;flex-direction:column}
-body.mj-v2-app .mj-v2-side-foot a,
-body.mj-v2-app .mj-v2-side-account{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 4px;border:0;background:transparent;text-align:left;text-decoration:none;color:#0A2A33;font:inherit;width:100%}
-body.mj-v2-app .mj-v2-side-foot b{display:block;font-size:15px;font-weight:600}
-body.mj-v2-app .mj-v2-side-foot span span{display:block;font-size:13px;color:#5E6E76}
-body.mj-v2-app .mj-v2-side-foot a>span,
-body.mj-v2-app .mj-v2-side-account>span{flex:1;min-width:0}
-body.mj-v2-app .mj-v2-account-menu{display:flex;flex-direction:column;gap:4px;padding:0 4px 8px}
-body.mj-v2-app .mj-v2-account-menu[hidden]{display:none}
-body.mj-v2-app .mj-v2-account-menu button{min-height:44px;border:0;border-radius:12px;background:#F4F6F7;text-align:left;padding:0 12px;font-weight:600}
+body:is(.mj-v2-app,.mj-v2-screen) #sideNav{gap:4px}
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-logo{border:0;background:transparent;padding:4px 4px 14px;text-align:left}
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-logo img{height:30px;width:auto}
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-new{width:100%;height:48px;border:0;border-radius:12px;background:#0B6E8A;color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-item{height:44px;border:0;border-radius:12px;background:transparent;padding:0 12px;text-align:left;font-size:16px;font-weight:500;color:#33474F;display:flex;align-items:center;gap:10px}
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-item[aria-current="page"]{background:#DDF1F5;font-weight:700;color:#0A2A33}
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-foot{margin-top:auto;border-top:1px solid #E3E8EA;padding-top:12px;display:flex;flex-direction:column}
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-foot a,
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-account{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 4px;border:0;background:transparent;text-align:left;text-decoration:none;color:#0A2A33;font:inherit;width:100%}
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-foot b{display:block;font-size:15px;font-weight:600}
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-foot span span{display:block;font-size:13px;color:#5E6E76}
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-foot a>span,
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-account>span{flex:1;min-width:0}
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-account-menu{display:flex;flex-direction:column;gap:4px;padding:0 4px 8px}
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-account-menu[hidden]{display:none}
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-account-menu button{min-height:44px;border:0;border-radius:12px;background:#F4F6F7;text-align:left;padding:0 12px;font-weight:600}
 body.mj-v2-app .bottom-nav{height:72px;box-sizing:border-box;padding:6px 6px 14px;align-items:center}
 body.mj-v2-app .mj-v2-tab{flex:1;border:0;background:transparent;color:#8A979D;font-size:11px;font-weight:500;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:44px}
 body.mj-v2-app .mj-v2-tab[aria-current="page"]{color:#0A2A33;font-weight:700}
