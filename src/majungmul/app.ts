@@ -2446,6 +2446,11 @@ document.addEventListener('click',async e=>{
   const a=b.dataset.act,v=b.dataset.v;syncInputs();
   if(UI.flow?.stage==='review'&&await handlePromotionImageAction(a,v,promotionContext(UI.flow),render))return;
   if(['saveMediaCard','makeMediaVideo','makePhotoVideo','cancelMediaVideo'].includes(a)&&UI.flow?.stage==='review')mediaStudioHtml(promotionBrief(UI.flow,M,S.profile));
+  if(a==='shortsGenerate'&&!exampleMode&&useCreateV2()&&UI.flow?.stage==='review'&&flowCreateStep(UI.flow)===3){
+    // Keep the generation screen active after busy clears, including preflight failures.
+    UI.v2ShortsUser=true;
+    UI.v2Shorts='making';
+  }
   if(await handleMediaAction(a,v,render,toast))return;
   if(a!=='libMore') UI.libMore=null;
   if(a!=='v2Account') UI.v2Account=false;
