@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { PARTNER_TYPES } from "@/majungmul/partner-labels";
 import { v2Icon } from "@/majungmul/v2-icons";
-import { PublicFooter, PublicHeader } from "./chrome";
+import { TalkShell } from "./talk-chrome";
 
 const KINDS = [
   { icon: "store", title: "프랜차이즈 본사", detail: "가맹점 사장님들께 함께 소개" },
@@ -10,7 +10,7 @@ const KINDS = [
   { icon: "book", title: "소상공인 단체·지자체", detail: "교육과 단체 이용" },
 ];
 
-export function PartnersPage() {
+export function PartnersPage({ fromApp = false, mode }: { fromApp?: boolean; mode?: string | undefined }) {
   const [type, setType] = useState("dealer");
   const [company, setCompany] = useState("");
   const [contactName, setContactName] = useState("");
@@ -47,18 +47,17 @@ export function PartnersPage() {
   }
 
   return (
-    <div className="mj-help">
-      <PublicHeader current="talk" />
+    <TalkShell fromApp={fromApp} mode={mode} tab="partners">
+      <main className="mj-help-main">
       <section className="mj-partner-hero">
         <em>제휴·총판</em>
-        <h1>
+        <h2>
           우리 지역 사장님께
           <br />
           마중물ON을 소개해 주세요
-        </h1>
+        </h2>
         <p>프랜차이즈, 총판·대리점, 대행사와 함께 일해요. 남겨 주시면 담당자가 연락드려요.</p>
       </section>
-      <main className="mj-help-main mj-cs-narrow">
         <section className="mj-help-card">
           <h2>이런 곳과 함께해요</h2>
           {KINDS.map((item) => (
@@ -89,11 +88,11 @@ export function PartnersPage() {
           </label>
           <label>
             연락처 <span>필수</span>
-            <input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="010-0000-0000" />
+            <input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="010-0000-0000" />
           </label>
           <label>
             이메일
-            <input value={email} onChange={(event) => setEmail(event.target.value)} placeholder="partner@company.com" />
+            <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="partner@company.com" />
           </label>
           <div>
             <b>
@@ -114,7 +113,7 @@ export function PartnersPage() {
             </label>
             <label>
               예상 매장 수
-              <input value={storeCount} onChange={(event) => setStoreCount(event.target.value)} placeholder="0" />
+              <input inputMode="numeric" value={storeCount} onChange={(event) => setStoreCount(event.target.value)} placeholder="0" />
             </label>
           </div>
           <label>
@@ -139,7 +138,6 @@ export function PartnersPage() {
           </button>
         </section>
       </main>
-      <PublicFooter />
-    </div>
+    </TalkShell>
   );
 }

@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { SUPPORT_CATEGORIES, supportPlanLabel } from "@/majungmul/support-labels";
 import { v2Icon } from "@/majungmul/v2-icons";
-import { PublicFooter } from "./chrome";
-import { HelpBar, helpHomeHref, helpQuery } from "./help-chrome";
+import { InquirySwitch, TalkShell, talkHref } from "./talk-chrome";
 
 type Photo = { key: string; name: string; type: string; size: number; preview: string };
 type Session = { email: string; member: boolean };
@@ -41,6 +40,7 @@ export function HelpAskPage({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
+  const [mine, setMine] = useState(0);
   const [plan, setPlan] = useState(() => supportPlanLabel(readContext()?.["plan"]));
   const context = useMemo(() => {
     const saved = readContext() || {};
@@ -62,6 +62,10 @@ export function HelpAskPage({
         setMember(Boolean(data?.member));
         if (!data?.member) setPlan("무료 체험");
       })
+      .catch(() => undefined);
+    fetch("/api/support/inquiries", { credentials: "include" })
+      .then((res) => res.json())
+      .then((data: { inquiries?: unknown[] }) => setMine((data.inquiries || []).length))
       .catch(() => undefined);
     fetch("/api/billing/me", { credentials: "include" })
       .then((res) => res.json())
@@ -114,7 +118,9 @@ export function HelpAskPage({
       }
       setToast("보냈어요. 보통 하루 안에 답해요");
       window.setTimeout(() => {
-        location.assign(`/help/my${helpQuery(fromApp, mode)}`);
+        const next = talkHref("/help/my", fromApp, mode);
+        if (fromApp) location.replace(next);
+        else location.assign(next);
       }, 700);
     } finally {
       setBusy(false);
@@ -124,10 +130,9 @@ export function HelpAskPage({
   const contextLine = [context.shop, context.plan, context.draft, context.screen, context.device].filter(Boolean).join(" · ");
 
   return (
-    <div className={fromApp ? "mj-help mj-help-app mj-ask" : "mj-help mj-ask"}>
-      <HelpBar title="문의 남기기" fromApp={fromApp} mode={mode} backHref={helpHomeHref(fromApp, mode)} />
+    <TalkShell fromApp={fromApp} mode={mode} tab="ask" className="mj-ask">
       <main className="mj-help-main mj-ask-main">
-        {fromApp ? null : <h1>문의 남기기</h1>}
+        <InquirySwitch current="ask" count={mine} fromApp={fromApp} mode={mode} />
         <div className="mj-ask-block">
           <b>어떤 문의인가요?</b>
           <div className="mj-help-chips">
@@ -203,7 +208,6 @@ export function HelpAskPage({
         </button>
       </div>
       {toast ? <div className="mj-ask-toast">{toast}</div> : null}
-      {fromApp ? null : <PublicFooter />}
-    </div>
+    </TalkShell>
   );
 }

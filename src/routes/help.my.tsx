@@ -4,7 +4,7 @@ import { HelpMyPage } from "@/site/help-my-page";
 const helpRoute = getRouteApi("/help");
 
 export const Route = createFileRoute("/help/my")({
-  head: () => ({ meta: [{ title: "내 문의 · 마중물ON" }] }),
+  head: () => ({ meta: [{ title: "문의 · 마중물ON" }] }),
   component: HelpMyRoute,
 });
 

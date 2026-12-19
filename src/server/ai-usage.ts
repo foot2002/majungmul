@@ -150,6 +150,7 @@ export function createPostgresUsageStore(db: Sql = getDb() as unknown as Sql): U
         const trial = await db`select create_limit from services where code = 'trial' limit 1`;
         const trialLimit = Number(trial[0]?.["create_limit"]);
         if (Number.isInteger(trialLimit) && trialLimit > 0) return trialLimit;
+        if (trial[0]) return 5;
       } catch {
         /* The trial service is installed with the billing schema. */
       }

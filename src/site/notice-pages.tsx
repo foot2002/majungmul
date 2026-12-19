@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { NOTICE_CATEGORIES, noticeBodyHtml } from "@/majungmul/notice-text";
 import { v2Icon } from "@/majungmul/v2-icons";
-import { PublicFooter, PublicHeader } from "./chrome";
+import { TalkShell, talkHref } from "./talk-chrome";
 
 type Notice = {
   id: string;
@@ -17,7 +17,7 @@ function dayLabel(value: string | null) {
   return new Date(value).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric" });
 }
 
-export function NoticeListPage() {
+export function NoticeListPage({ fromApp = false, mode }: { fromApp?: boolean; mode?: string | undefined }) {
   const [chip, setChip] = useState("전체");
   const [rows, setRows] = useState<Notice[]>([]);
   useEffect(() => {
@@ -28,13 +28,11 @@ export function NoticeListPage() {
   }, []);
   const items = useMemo(() => (chip === "전체" ? rows : rows.filter((row) => row.categoryLabel === chip)), [chip, rows]);
   return (
-    <div className="mj-help">
-      <PublicHeader current="talk" />
-      <main className="mj-help-main mj-cs-narrow">
-        <h1>공지사항</h1>
-        <div className="mj-help-chips">
+    <TalkShell fromApp={fromApp} mode={mode} tab="notice">
+      <main className="mj-help-main">
+        <div className="mj-help-chips" role="group" aria-label="공지 분류">
           {["전체", ...NOTICE_CATEGORIES.map((item) => item.label)].map((label) => (
-            <button key={label} type="button" className={chip === label ? "is-on" : ""} onClick={() => setChip(label)}>
+            <button key={label} type="button" aria-pressed={chip === label} className={chip === label ? "is-on" : ""} onClick={() => setChip(label)}>
               {label}
             </button>
           ))}
@@ -42,7 +40,7 @@ export function NoticeListPage() {
         <section className="mj-help-card">
           {items.length ? (
             items.map((item) => (
-              <a key={item.id} className="mj-help-row" href={`/notice/${item.id}`}>
+              <a key={item.id} className="mj-help-row" href={talkHref(`/notice/${item.id}`, fromApp, mode)}>
                 <em className={`mj-badge${item.category === "maintenance" ? " is-new" : item.category === "update" ? " is-done" : ""}`}>{item.categoryLabel}</em>
                 <span>
                   <b>{item.title}</b>
@@ -56,12 +54,19 @@ export function NoticeListPage() {
           )}
         </section>
       </main>
-      <PublicFooter />
-    </div>
+    </TalkShell>
   );
 }
 
-export function NoticeDetailPage({ id }: { id: string }) {
+export function NoticeDetailPage({
+  id,
+  fromApp = false,
+  mode,
+}: {
+  id: string;
+  fromApp?: boolean;
+  mode?: string | undefined;
+}) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -74,12 +79,13 @@ export function NoticeDetailPage({ id }: { id: string }) {
       .catch(() => setError("공지를 불러오지 못했어요."));
   }, [id]);
   return (
-    <div className="mj-help">
-      <PublicHeader current="talk" />
-      <main className="mj-help-main mj-cs-narrow">
-        <p>
-          <a href="/notice">공지사항</a>
-        </p>
+    <TalkShell fromApp={fromApp} mode={mode} tab="notice" hideTabs detail>
+      <main className="mj-help-main">
+        {fromApp ? null : (
+          <p>
+            <a href={talkHref("/notice", fromApp, mode)}>← 공지사항</a>
+          </p>
+        )}
         {error ? <p>{error}</p> : null}
         {notice ? (
           <article className="mj-notice-detail">
@@ -92,7 +98,6 @@ export function NoticeDetailPage({ id }: { id: string }) {
           </article>
         ) : null}
       </main>
-      <PublicFooter />
-    </div>
+    </TalkShell>
   );
 }

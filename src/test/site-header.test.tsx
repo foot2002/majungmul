@@ -25,8 +25,8 @@ function expectNav(root: ParentNode, current: string | null) {
     ["사용법", "/guide", current === "사용법" ? "page" : null],
     ["채널 만들기", "/guide/accounts", current === "채널 만들기" ? "page" : null],
     ["요금제", "/pricing", current === "요금제" ? "page" : null],
+    ["소통하기", "/notice", current === "소통하기" ? "page" : null],
   ]);
-  expect(nav.querySelector(".mj-site-talk-btn")?.textContent).toBe("소통하기 ▾");
 }
 
 describe("site header", () => {
@@ -120,27 +120,21 @@ describe("site header", () => {
     expect(document.querySelector(".mj-site-actions")?.textContent).not.toContain("무료로 시작");
   });
 
-  it("opens the talk menu with the five support links", () => {
+  it("sends the talk menu to the notice tab and keeps the mobile menu to four rows", () => {
     mount(publicHeaderMarkup({ current: "talk" }));
-    installPublicHeader();
-    const button = document.querySelector<HTMLButtonElement>(".mj-site-talk-btn")!;
-    expect(button.getAttribute("aria-haspopup")).toBe("true");
-    expect(button.classList.contains("is-current")).toBe(true);
-    button.click();
-    expect(button.getAttribute("aria-expanded")).toBe("true");
-    const menu = document.querySelector<HTMLElement>(".mj-site-talk-menu")!;
-    expect(menu.hidden).toBe(false);
-    expect([...menu.querySelectorAll("a")].map((anchor) => anchor.getAttribute("href"))).toEqual([
-      "/notice",
-      "/help#faq",
-      "/help/ask",
-      "/help/my",
-      "/partners",
-    ]);
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    expect(menu.hidden).toBe(true);
+    expectNav(document, "소통하기");
+    expect(document.querySelector(".mj-site-talk-btn")).toBeNull();
+    expect(document.querySelector(".mj-site-talk-menu")).toBeNull();
+    expect(document.querySelector('nav a[href="/notice"]')?.textContent).toBe("소통하기");
     const drawer = document.querySelector(".mj-site-drawer")!;
-    expect(drawer.textContent).toContain("소통하기");
+    expect([...drawer.querySelectorAll(".mj-site-drawer-link")].map((anchor) => anchor.textContent)).toEqual([
+      "사용법",
+      "채널 만들기",
+      "요금제",
+      "소통하기",
+    ]);
+    expect(drawer.querySelector(".mj-site-drawer-group")).toBeNull();
+    expect(drawer.querySelector('a[href="/notice"]')?.getAttribute("href")).toBe("/notice");
     expect(drawer.querySelector('a[href="/?mode=guest"]')?.textContent).toBe("무료로 시작");
   });
 });

@@ -1,5 +1,5 @@
 import type { getDb } from "./db";
-import { catalogByCode, type PaidPlanCode } from "./billing-plans";
+import { catalogByCode, FREE_MEMBER_POSTS, type PaidPlanCode } from "./billing-plans";
 import type {
   BillingStore,
   Customer,
@@ -85,13 +85,18 @@ export async function ensureBillingServices(db: Sql) {
     values (${plan.name}, '', 'active', ${plan.period}, ${plan.createLimit}, ${plan.editLimit}, ${plan.pointAmount}, 'trial', ${plan.pointPeriod}, ${plan.monthlyPosts}, ${plan.storageLabel}, ${plan.makePriority})
     on conflict (code) do nothing
   `;
+  await db`
+    update services
+    set create_limit = ${plan.createLimit}
+    where code = 'trial' and (create_limit is null or create_limit <= 0)
+  `;
 }
 
 export async function grantTrial(db: Sql, userId: string) {
   await ensureBillingServices(db);
   await db`
     insert into member_service_grants (user_id, service_id, status, period, create_limit, edit_limit, point_amount, point_period)
-    select ${userId}::uuid, id, 'active', period, create_limit, edit_limit, point_amount, coalesce(point_period, period)
+    select ${userId}::uuid, id, 'active', period, case when create_limit > 0 then create_limit else ${FREE_MEMBER_POSTS} end, edit_limit, point_amount, coalesce(point_period, period)
     from services where code = 'trial'
     on conflict (user_id, service_id) do update set
       status = case

@@ -48,7 +48,8 @@ function saveHelpContext(){
   const plan='무료 체험';
   try{sessionStorage.setItem('mj_help_context',JSON.stringify({shop:(S.profile&&S.profile.name)||'',plan,screen:views[UI.view]||'',draft,device:window.matchMedia('(max-width: 960px)').matches?'휴대폰 화면':'PC 화면'}));}catch(_){}
 }
-function appHelpHref(){saveHelpContext();return '/help?from=app'+(entryMode==='guest'||entryMode==='example'?'&mode='+entryMode:'');}
+function appTalkQuery(){return '?from=app'+(entryMode==='guest'||entryMode==='example'?'&mode='+entryMode:'');}
+function appHelpHref(){saveHelpContext();return '/notice'+appTalkQuery();}
 function openAskedStore(){if(new URLSearchParams(location.search).get('view')==='store') UI.view='store';}
 const guestMode=freeMode;
 function ensureFreeKey(){
@@ -1095,6 +1096,7 @@ function viewV2Today(){
     weekCount:weekPosts().length,weekGoal:3,photoCount:mats.length,storyCount:(S.stories||[]).length,thumbs:mats.slice(0,3).map(m=>m.thumb),
     checks:inboxChecks(),
     notice:homeNoticeVisible(),
+    noticeHref:HOME_NOTICE?`/notice/${HOME_NOTICE.id}${appTalkQuery()}`:'',
   });
 }
 function noticeSeenIds(){try{const raw=JSON.parse(localStorage.getItem('mj_notice_seen')||'[]');return Array.isArray(raw)?raw:[];}catch(_){return [];}}
