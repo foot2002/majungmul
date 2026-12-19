@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PLANS, TOPUP } from "@/billing/plans";
+import { AdminSupport } from "@/site/admin-support";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -9,7 +10,7 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-type Section = "home" | "members" | "permissions" | "posts" | "settings" | "freeUse" | "payments";
+type Section = "home" | "members" | "permissions" | "posts" | "settings" | "freeUse" | "payments" | "inquiries";
 type Grant = {
   status: "active" | "inactive";
   period: "day" | "week" | "month" | "year" | "none";
@@ -84,6 +85,7 @@ const NAV_GROUPS: { id: Section; label: string }[][] = [
     { id: "posts", label: "글관리" },
     { id: "freeUse", label: "무료사용 로그" },
   ],
+  [{ id: "inquiries", label: "문의" }],
 ];
 const PERIODS: { id: Grant["period"]; label: string }[] = [
   { id: "day", label: "1일" },
@@ -190,7 +192,7 @@ function AdminPage() {
   const [section, setSection] = useState<Section>("home");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [gate, setGate] = useState<"loading" | "login" | "denied" | "ready">("loading");
+  const [gate, setGate] = useState<"loading" | "login" | "denied" | "ready" | "support">("loading");
   const [overview, setOverview] = useState<{ members: number; posts: number; services: number; recent: { email: string; name: string; createdAt: string }[] } | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [memberQuery, setMemberQuery] = useState("");
@@ -243,7 +245,7 @@ function AdminPage() {
 
   const load = useCallback(async (next: Section, extra = "") => {
     setError("");
-    if (next === "payments") return;
+    if (next === "payments" || next === "inquiries") return;
     const data = await api(`/api/admin?section=${next === "home" ? "overview" : next === "permissions" ? "members" : next}${extra}`);
     if (next === "home") setOverview((data as { overview: typeof overview }).overview);
     if (next === "members" || next === "permissions") {
@@ -270,8 +272,15 @@ function AdminPage() {
         setGate("ready");
       })
       .catch((reason: Error) => {
-        setGate(reason.message.includes("로그인") ? "login" : reason.message.includes("관리자") ? "denied" : "denied");
-        setError(reason.message);
+        api("/api/support/admin?status=received")
+          .then(() => {
+            setSection("inquiries");
+            setGate("support");
+          })
+          .catch(() => {
+            setGate(reason.message.includes("로그인") ? "login" : reason.message.includes("관리자") ? "denied" : "denied");
+            setError(reason.message);
+          });
       });
   }, []);
 
@@ -344,6 +353,7 @@ function AdminPage() {
   }
 
   if (gate === "loading") return <main className="admin-gate"><p>관리 화면을 확인하고 있어요.</p></main>;
+  if (gate === "support") return <AdminSupport />;
   if (gate !== "ready") {
     return (
       <main className="admin-gate">
@@ -373,6 +383,7 @@ function AdminPage() {
       <main className="admin-main">
         {error ? <p className="admin-alert" role="alert">{error}</p> : null}
         {notice ? <p className="admin-note">{notice}</p> : null}
+        {section === "inquiries" ? <AdminSupport /> : null}
         {section === "home" && overview ? (
           <section className="stack">
             <h1>메인</h1>

@@ -54,7 +54,7 @@ export const HELP_FAQ: HelpFaq[] = [
     frequent: true,
     question: "쇼츠가 만들어지지 않아요",
     answer:
-      "화면을 새로 고친 뒤 다시 해 보세요. 영상이 다 만들어지기 전에 멈추면 쇼츠 횟수는 빠지지 않아요. 계속 안 되면 전화 02-558-5144 또는 customer@wiseinc.co.kr 로 알려 주세요.",
+      "화면을 새로 고친 뒤 다시 해 보세요. 영상이 다 만들어지기 전에 멈추면 쇼츠 횟수는 빠지지 않아요. 계속 안 되면 ‘문의 남기기’에서 오류 신고로 알려 주세요. 보고 있던 화면이 함께 전달돼요.",
   },
   {
     id: "shorts-more",
@@ -83,7 +83,7 @@ export const HELP_FAQ: HelpFaq[] = [
     category: "요금·결제",
     frequent: false,
     question: "환불은 어떻게 하나요?",
-    answer: "결제·환불은 전화 02-558-5144 또는 customer@wiseinc.co.kr 로 알려 주시면 확인해서 안내해 드려요.",
+    answer: "고객센터 ‘문의 남기기’에서 결제·환불로 남겨 주세요.",
   },
   {
     id: "password",

@@ -47,6 +47,7 @@ export function developmentEnvironment(directory: string): Record<string, string
           "SMTP_USER",
           "SMTP_PASS",
           "MAIL_FROM",
+          "ADMIN_EMAILS",
         ].includes(key),
     ),
   );

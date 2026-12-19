@@ -30,6 +30,9 @@ import { Route as BillingFailRouteImport } from './routes/billing.fail'
 import { Route as BillingSuccessRouteImport } from './routes/billing.success'
 import { Route as GuideIndexRouteImport } from './routes/guide.index'
 import { Route as GuideAccountsRouteImport } from './routes/guide.accounts'
+import { Route as HelpIndexRouteImport } from './routes/help.index'
+import { Route as HelpAskRouteImport } from './routes/help.ask'
+import { Route as HelpMyRouteImport } from './routes/help.my'
 import { Route as ApiAdminPaymentsRouteImport } from './routes/api/admin.payments'
 import { Route as ApiAuthAccountRouteImport } from './routes/api/auth.account'
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth.login'
@@ -56,6 +59,10 @@ import { Route as ApiSnsMemberTicketRouteImport } from './routes/api/sns.member-
 import { Route as ApiSnsNaverRouteImport } from './routes/api/sns.naver'
 import { Route as ApiSnsOfficialRouteImport } from './routes/api/sns.official'
 import { Route as ApiSnsSocialRouteImport } from './routes/api/sns.social'
+import { Route as ApiSupportAdminRouteImport } from './routes/api/support.admin'
+import { Route as ApiSupportInquiriesRouteImport } from './routes/api/support.inquiries'
+import { Route as ApiSupportPhotosRouteImport } from './routes/api/support.photos'
+import { Route as ApiSupportSessionRouteImport } from './routes/api/support.session'
 import { Route as GuideAccountsIndexRouteImport } from './routes/guide.accounts.index'
 import { Route as GuideAccountsChannelRouteImport } from './routes/guide.accounts.$channel'
 
@@ -163,6 +170,21 @@ const GuideAccountsRoute = GuideAccountsRouteImport.update({
   id: '/accounts',
   path: '/accounts',
   getParentRoute: () => GuideRoute,
+} as any)
+const HelpIndexRoute = HelpIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => HelpRoute,
+} as any)
+const HelpAskRoute = HelpAskRouteImport.update({
+  id: '/ask',
+  path: '/ask',
+  getParentRoute: () => HelpRoute,
+} as any)
+const HelpMyRoute = HelpMyRouteImport.update({
+  id: '/my',
+  path: '/my',
+  getParentRoute: () => HelpRoute,
 } as any)
 const ApiAdminPaymentsRoute = ApiAdminPaymentsRouteImport.update({
   id: '/payments',
@@ -294,6 +316,26 @@ const ApiSnsSocialRoute = ApiSnsSocialRouteImport.update({
   path: '/api/sns/social',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSupportAdminRoute = ApiSupportAdminRouteImport.update({
+  id: '/api/support/admin',
+  path: '/api/support/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSupportInquiriesRoute = ApiSupportInquiriesRouteImport.update({
+  id: '/api/support/inquiries',
+  path: '/api/support/inquiries',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSupportPhotosRoute = ApiSupportPhotosRouteImport.update({
+  id: '/api/support/photos',
+  path: '/api/support/photos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSupportSessionRoute = ApiSupportSessionRouteImport.update({
+  id: '/api/support/session',
+  path: '/api/support/session',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GuideAccountsIndexRoute = GuideAccountsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -311,7 +353,7 @@ export interface FileRoutesByFullPath {
   '/billing': typeof BillingRouteWithChildren
   '/data-deletion': typeof DataDeletionRoute
   '/guide': typeof GuideRouteWithChildren
-  '/help': typeof HelpRoute
+  '/help': typeof HelpRouteWithChildren
   '/notice': typeof NoticeRoute
   '/partners': typeof PartnersRoute
   '/pricing': typeof PricingRoute
@@ -325,8 +367,11 @@ export interface FileRoutesByFullPath {
   '/billing/fail': typeof BillingFailRoute
   '/billing/success': typeof BillingSuccessRoute
   '/guide/accounts': typeof GuideAccountsRouteWithChildren
+  '/help/ask': typeof HelpAskRoute
+  '/help/my': typeof HelpMyRoute
   '/billing/': typeof BillingIndexRoute
   '/guide/': typeof GuideIndexRoute
+  '/help/': typeof HelpIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -353,6 +398,10 @@ export interface FileRoutesByFullPath {
   '/api/sns/naver': typeof ApiSnsNaverRoute
   '/api/sns/official': typeof ApiSnsOfficialRoute
   '/api/sns/social': typeof ApiSnsSocialRoute
+  '/api/support/admin': typeof ApiSupportAdminRoute
+  '/api/support/inquiries': typeof ApiSupportInquiriesRoute
+  '/api/support/photos': typeof ApiSupportPhotosRoute
+  '/api/support/session': typeof ApiSupportSessionRoute
   '/guide/accounts/$channel': typeof GuideAccountsChannelRoute
   '/guide/accounts/': typeof GuideAccountsIndexRoute
 }
@@ -360,7 +409,6 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/data-deletion': typeof DataDeletionRoute
-  '/help': typeof HelpRoute
   '/notice': typeof NoticeRoute
   '/partners': typeof PartnersRoute
   '/pricing': typeof PricingRoute
@@ -373,8 +421,11 @@ export interface FileRoutesByTo {
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/fail': typeof BillingFailRoute
   '/billing/success': typeof BillingSuccessRoute
+  '/help/ask': typeof HelpAskRoute
+  '/help/my': typeof HelpMyRoute
   '/billing': typeof BillingIndexRoute
   '/guide': typeof GuideIndexRoute
+  '/help': typeof HelpIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -401,6 +452,10 @@ export interface FileRoutesByTo {
   '/api/sns/naver': typeof ApiSnsNaverRoute
   '/api/sns/official': typeof ApiSnsOfficialRoute
   '/api/sns/social': typeof ApiSnsSocialRoute
+  '/api/support/admin': typeof ApiSupportAdminRoute
+  '/api/support/inquiries': typeof ApiSupportInquiriesRoute
+  '/api/support/photos': typeof ApiSupportPhotosRoute
+  '/api/support/session': typeof ApiSupportSessionRoute
   '/guide/accounts/$channel': typeof GuideAccountsChannelRoute
   '/guide/accounts': typeof GuideAccountsIndexRoute
 }
@@ -411,7 +466,7 @@ export interface FileRoutesById {
   '/billing': typeof BillingRouteWithChildren
   '/data-deletion': typeof DataDeletionRoute
   '/guide': typeof GuideRouteWithChildren
-  '/help': typeof HelpRoute
+  '/help': typeof HelpRouteWithChildren
   '/notice': typeof NoticeRoute
   '/partners': typeof PartnersRoute
   '/pricing': typeof PricingRoute
@@ -425,8 +480,11 @@ export interface FileRoutesById {
   '/billing/fail': typeof BillingFailRoute
   '/billing/success': typeof BillingSuccessRoute
   '/guide/accounts': typeof GuideAccountsRouteWithChildren
+  '/help/ask': typeof HelpAskRoute
+  '/help/my': typeof HelpMyRoute
   '/billing/': typeof BillingIndexRoute
   '/guide/': typeof GuideIndexRoute
+  '/help/': typeof HelpIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -453,6 +511,10 @@ export interface FileRoutesById {
   '/api/sns/naver': typeof ApiSnsNaverRoute
   '/api/sns/official': typeof ApiSnsOfficialRoute
   '/api/sns/social': typeof ApiSnsSocialRoute
+  '/api/support/admin': typeof ApiSupportAdminRoute
+  '/api/support/inquiries': typeof ApiSupportInquiriesRoute
+  '/api/support/photos': typeof ApiSupportPhotosRoute
+  '/api/support/session': typeof ApiSupportSessionRoute
   '/guide/accounts/$channel': typeof GuideAccountsChannelRoute
   '/guide/accounts/': typeof GuideAccountsIndexRoute
 }
@@ -478,8 +540,11 @@ export interface FileRouteTypes {
     | '/billing/fail'
     | '/billing/success'
     | '/guide/accounts'
+    | '/help/ask'
+    | '/help/my'
     | '/billing/'
     | '/guide/'
+    | '/help/'
     | '/api/admin/payments'
     | '/api/auth/account'
     | '/api/auth/login'
@@ -506,6 +571,10 @@ export interface FileRouteTypes {
     | '/api/sns/naver'
     | '/api/sns/official'
     | '/api/sns/social'
+    | '/api/support/admin'
+    | '/api/support/inquiries'
+    | '/api/support/photos'
+    | '/api/support/session'
     | '/guide/accounts/$channel'
     | '/guide/accounts/'
   fileRoutesByTo: FileRoutesByTo
@@ -513,7 +582,6 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/data-deletion'
-    | '/help'
     | '/notice'
     | '/partners'
     | '/pricing'
@@ -526,8 +594,11 @@ export interface FileRouteTypes {
     | '/billing/checkout'
     | '/billing/fail'
     | '/billing/success'
+    | '/help/ask'
+    | '/help/my'
     | '/billing'
     | '/guide'
+    | '/help'
     | '/api/admin/payments'
     | '/api/auth/account'
     | '/api/auth/login'
@@ -554,6 +625,10 @@ export interface FileRouteTypes {
     | '/api/sns/naver'
     | '/api/sns/official'
     | '/api/sns/social'
+    | '/api/support/admin'
+    | '/api/support/inquiries'
+    | '/api/support/photos'
+    | '/api/support/session'
     | '/guide/accounts/$channel'
     | '/guide/accounts'
   id:
@@ -577,8 +652,11 @@ export interface FileRouteTypes {
     | '/billing/fail'
     | '/billing/success'
     | '/guide/accounts'
+    | '/help/ask'
+    | '/help/my'
     | '/billing/'
     | '/guide/'
+    | '/help/'
     | '/api/admin/payments'
     | '/api/auth/account'
     | '/api/auth/login'
@@ -605,6 +683,10 @@ export interface FileRouteTypes {
     | '/api/sns/naver'
     | '/api/sns/official'
     | '/api/sns/social'
+    | '/api/support/admin'
+    | '/api/support/inquiries'
+    | '/api/support/photos'
+    | '/api/support/session'
     | '/guide/accounts/$channel'
     | '/guide/accounts/'
   fileRoutesById: FileRoutesById
@@ -615,7 +697,7 @@ export interface RootRouteChildren {
   BillingRoute: typeof BillingRouteWithChildren
   DataDeletionRoute: typeof DataDeletionRoute
   GuideRoute: typeof GuideRouteWithChildren
-  HelpRoute: typeof HelpRoute
+  HelpRoute: typeof HelpRouteWithChildren
   NoticeRoute: typeof NoticeRoute
   PartnersRoute: typeof PartnersRoute
   PricingRoute: typeof PricingRoute
@@ -649,6 +731,10 @@ export interface RootRouteChildren {
   ApiSnsNaverRoute: typeof ApiSnsNaverRoute
   ApiSnsOfficialRoute: typeof ApiSnsOfficialRoute
   ApiSnsSocialRoute: typeof ApiSnsSocialRoute
+  ApiSupportAdminRoute: typeof ApiSupportAdminRoute
+  ApiSupportInquiriesRoute: typeof ApiSupportInquiriesRoute
+  ApiSupportPhotosRoute: typeof ApiSupportPhotosRoute
+  ApiSupportSessionRoute: typeof ApiSupportSessionRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -799,6 +885,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/guide/accounts'
       preLoaderRoute: typeof GuideAccountsRouteImport
       parentRoute: typeof GuideRoute
+    }
+    '/help/': {
+      id: '/help/'
+      path: '/'
+      fullPath: '/help/'
+      preLoaderRoute: typeof HelpIndexRouteImport
+      parentRoute: typeof HelpRoute
+    }
+    '/help/ask': {
+      id: '/help/ask'
+      path: '/ask'
+      fullPath: '/help/ask'
+      preLoaderRoute: typeof HelpAskRouteImport
+      parentRoute: typeof HelpRoute
+    }
+    '/help/my': {
+      id: '/help/my'
+      path: '/my'
+      fullPath: '/help/my'
+      preLoaderRoute: typeof HelpMyRouteImport
+      parentRoute: typeof HelpRoute
     }
     '/api/admin/payments': {
       id: '/api/admin/payments'
@@ -982,6 +1089,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSnsSocialRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/support/admin': {
+      id: '/api/support/admin'
+      path: '/api/support/admin'
+      fullPath: '/api/support/admin'
+      preLoaderRoute: typeof ApiSupportAdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/support/inquiries': {
+      id: '/api/support/inquiries'
+      path: '/api/support/inquiries'
+      fullPath: '/api/support/inquiries'
+      preLoaderRoute: typeof ApiSupportInquiriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/support/photos': {
+      id: '/api/support/photos'
+      path: '/api/support/photos'
+      fullPath: '/api/support/photos'
+      preLoaderRoute: typeof ApiSupportPhotosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/support/session': {
+      id: '/api/support/session'
+      path: '/api/support/session'
+      fullPath: '/api/support/session'
+      preLoaderRoute: typeof ApiSupportSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/guide/accounts/': {
       id: '/guide/accounts/'
       path: '/'
@@ -1044,6 +1179,20 @@ const GuideRouteChildren: GuideRouteChildren = {
 
 const GuideRouteWithChildren = GuideRoute._addFileChildren(GuideRouteChildren)
 
+interface HelpRouteChildren {
+  HelpAskRoute: typeof HelpAskRoute
+  HelpMyRoute: typeof HelpMyRoute
+  HelpIndexRoute: typeof HelpIndexRoute
+}
+
+const HelpRouteChildren: HelpRouteChildren = {
+  HelpAskRoute: HelpAskRoute,
+  HelpMyRoute: HelpMyRoute,
+  HelpIndexRoute: HelpIndexRoute,
+}
+
+const HelpRouteWithChildren = HelpRoute._addFileChildren(HelpRouteChildren)
+
 interface ApiAdminRouteChildren {
   ApiAdminPaymentsRoute: typeof ApiAdminPaymentsRoute
 }
@@ -1062,7 +1211,7 @@ const rootRouteChildren: RootRouteChildren = {
   BillingRoute: BillingRouteWithChildren,
   DataDeletionRoute: DataDeletionRoute,
   GuideRoute: GuideRouteWithChildren,
-  HelpRoute: HelpRoute,
+  HelpRoute: HelpRouteWithChildren,
   NoticeRoute: NoticeRoute,
   PartnersRoute: PartnersRoute,
   PricingRoute: PricingRoute,
@@ -1096,6 +1245,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSnsNaverRoute: ApiSnsNaverRoute,
   ApiSnsOfficialRoute: ApiSnsOfficialRoute,
   ApiSnsSocialRoute: ApiSnsSocialRoute,
+  ApiSupportAdminRoute: ApiSupportAdminRoute,
+  ApiSupportInquiriesRoute: ApiSupportInquiriesRoute,
+  ApiSupportPhotosRoute: ApiSupportPhotosRoute,
+  ApiSupportSessionRoute: ApiSupportSessionRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
