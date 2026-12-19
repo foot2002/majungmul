@@ -23,7 +23,7 @@ export function HelpBar({
   mode?: string | undefined;
   backHref: string;
 }) {
-  if (!fromApp) return <PublicHeader current="home" />;
+  if (!fromApp) return <PublicHeader current="talk" />;
   return (
     <header className="mj-v2-top mj-help-appbar">
       <a className="mj-v2-icon" aria-label="뒤로" href={backHref} dangerouslySetInnerHTML={{ __html: v2Icon("back", 22) }} />

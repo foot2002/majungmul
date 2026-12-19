@@ -47,6 +47,7 @@ export function viewV2Home(input: {
   storyCount: number;
   thumbs: string[];
   now?: Date;
+  notice?: { id: string; categoryLabel: string; title: string } | null;
 }) {
   const open = input.todos.filter((item) => !item.done).length;
   const title = input.greeting ? "반가워요, 사장님" : "오늘";
@@ -91,6 +92,7 @@ export function viewV2Home(input: {
       <button type="button" class="mj-v2-help" data-act="homeHelp" aria-label="도움말">${v2Icon("help", 22)}</button>
     </header>
     ${quota}
+    ${input.notice ? `<div class="mj-v2-home-notice"><a href="/notice/${esc(input.notice.id)}"><em>${esc(input.notice.categoryLabel)}</em><span>${esc(input.notice.title)}</span></a><button type="button" data-act="noticeHide" data-v="${esc(input.notice.id)}" aria-label="공지 닫기">×</button></div>` : ""}
     <div class="mj-v2-home-cols">
       <div class="mj-v2-home-main">
         ${draft}
@@ -175,7 +177,7 @@ export function v2AppNav(input: {
     <div class="mj-v2-side-foot">
       <a href="${input.loggedIn ? "/billing" : "/pricing"}">${v2Icon("card", 22)}<span><b>요금제</b>${input.plan ? `<span>${esc(input.plan)}</span>` : ""}</span>${chev}</a>
       <a href="/guide">${v2Icon("book", 22)}<span><b>사용법</b></span>${chev}</a>
-      <a href="${esc(input.helpHref || "/help?from=app")}">${v2Icon("help", 22)}<span><b>고객센터</b></span>${chev}</a>
+      <a href="${esc(input.helpHref || "/help?from=app")}">${v2Icon("help", 22)}<span><b>소통하기</b></span>${chev}</a>
       ${account}
     </div>`;
   const bottom = NAV.map((item) => {

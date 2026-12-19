@@ -199,6 +199,7 @@ let M={};                 // 자료: id -> material
 let UI={view:'home',flow:null,filter:'전체',modal:null,qDraft:'',qAsk:null,storeEdit:null,inboxOpen:false,authErr:''};
 let AUTH={user:null,admin:false}; // {email,name} | null — 로컬 시연용 (추후 Supabase Auth로 교체)
 let QUOTA=null; // 회원사용 {status,period,createLimit,editLimit,created,remaining,edits}
+let HOME_NOTICE=null;
 let FREE_QUOTA=null; // 무료사용 {limit,used,remaining}
 let cap={db:null,uid:null,sample:null,dict:null};
 let dictTarget=null;
@@ -1093,7 +1094,16 @@ function viewV2Today(){
     todos,topics,question:activeQuestion(),answer:UI.qDraft||'',showMic:!!cap.dict,
     weekCount:weekPosts().length,weekGoal:3,photoCount:mats.length,storyCount:(S.stories||[]).length,thumbs:mats.slice(0,3).map(m=>m.thumb),
     checks:inboxChecks(),
+    notice:homeNoticeVisible(),
   });
+}
+function noticeSeenIds(){try{const raw=JSON.parse(localStorage.getItem('mj_notice_seen')||'[]');return Array.isArray(raw)?raw:[];}catch(_){return [];}}
+function homeNoticeVisible(){if(!HOME_NOTICE)return null;return noticeSeenIds().includes(HOME_NOTICE.id)?null:HOME_NOTICE;}
+function loadHomeNotice(){
+  fetch('/api/notices?banner=1').then(r=>r.json()).then(data=>{
+    HOME_NOTICE=data&&data.notice?{id:data.notice.id,categoryLabel:data.notice.categoryLabel,title:data.notice.title}:null;
+    if(UI.view==='home') render();
+  }).catch(()=>{});
 }
 function viewHome(){
   return viewV2Today();
@@ -1257,7 +1267,7 @@ function viewV2StoreScreen(){
         {title:'가입 정보',detail:AUTH.user&&!guestMode?'이름, 이메일, 비밀번호':'로그인하면 볼 수 있어요',act:'nav',value:AUTH.user&&!guestMode?'account':'login',icon:'user'},
         {title:'글 쓰는 AI',detail:aiLabel,act:'v2Panel',value:'ai',icon:'sparkle'},
         {title:'사용법',detail:'',href:'/guide',act:'',icon:'book'},
-        {title:'고객센터',detail:'',href:appHelpHref(),act:'',icon:'help'},
+        {title:'소통하기',detail:'공지 · 자주 묻는 질문 · 문의 · 제휴',href:appHelpHref(),act:'',icon:'help'},
       ]},
     ],
   });
@@ -2527,6 +2537,7 @@ document.addEventListener('click',async e=>{
     }
     case 'scrollTopics': { const el=document.getElementById('homeTopics'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); break; }
     case 'homeHelp': location.assign('/guide'); break;
+    case 'noticeHide': { const id=String(v||''); const seen=noticeSeenIds(); if(id&&!seen.includes(id)) seen.push(id); try{localStorage.setItem('mj_notice_seen',JSON.stringify(seen));}catch(_){} render(); break; }
     case 'photoShoot': UI.modal=null; UI.uploadForPost=true; render(); openPicker($('#fileCam')); break;
     case 'photoAlbum': UI.modal=null; UI.uploadForPost=true; render(); openPicker($('#fileLib')); break;
     case 'photoLib': UI.modal='picker'; render(); break;
@@ -3278,7 +3289,7 @@ if(freeMode){
         else openMemberCreate();
       }
     }
-    resumeOfficialCallback();housekeeping();openAskedStore();render();runQueue();
+    resumeOfficialCallback();housekeeping();openAskedStore();loadHomeNotice();render();runQueue();
   })();
   render();
 }

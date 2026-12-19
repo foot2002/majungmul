@@ -22,6 +22,8 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiAdminRouteImport } from './routes/api/admin'
 import { Route as ApiIndustriesRouteImport } from './routes/api/industries'
+import { Route as ApiNoticesRouteImport } from './routes/api/notices'
+import { Route as ApiPartnersRouteImport } from './routes/api/partners'
 import { Route as ApiPointsRouteImport } from './routes/api/points'
 import { Route as BillingIndexRouteImport } from './routes/billing.index'
 import { Route as BillingCancelRouteImport } from './routes/billing.cancel'
@@ -33,6 +35,8 @@ import { Route as GuideAccountsRouteImport } from './routes/guide.accounts'
 import { Route as HelpIndexRouteImport } from './routes/help.index'
 import { Route as HelpAskRouteImport } from './routes/help.ask'
 import { Route as HelpMyRouteImport } from './routes/help.my'
+import { Route as NoticeIndexRouteImport } from './routes/notice.index'
+import { Route as NoticeIdRouteImport } from './routes/notice.$id'
 import { Route as ApiAdminPaymentsRouteImport } from './routes/api/admin.payments'
 import { Route as ApiAuthAccountRouteImport } from './routes/api/auth.account'
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth.login'
@@ -50,6 +54,8 @@ import { Route as ApiBillingTopupRouteImport } from './routes/api/billing.topup'
 import { Route as ApiChannelsCredentialsRouteImport } from './routes/api/channels.credentials'
 import { Route as ApiFreeQuotaRouteImport } from './routes/api/free.quota'
 import { Route as ApiHealthDbRouteImport } from './routes/api/health.db'
+import { Route as ApiNoticesAdminRouteImport } from './routes/api/notices.admin'
+import { Route as ApiPartnersAdminRouteImport } from './routes/api/partners.admin'
 import { Route as ApiPostQuotaRouteImport } from './routes/api/post.quota'
 import { Route as ApiShopMaterialsRouteImport } from './routes/api/shop.materials'
 import { Route as ApiShopMediaRouteImport } from './routes/api/shop.media'
@@ -131,6 +137,16 @@ const ApiIndustriesRoute = ApiIndustriesRouteImport.update({
   path: '/api/industries',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiNoticesRoute = ApiNoticesRouteImport.update({
+  id: '/api/notices',
+  path: '/api/notices',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPartnersRoute = ApiPartnersRouteImport.update({
+  id: '/api/partners',
+  path: '/api/partners',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPointsRoute = ApiPointsRouteImport.update({
   id: '/api/points',
   path: '/api/points',
@@ -185,6 +201,16 @@ const HelpMyRoute = HelpMyRouteImport.update({
   id: '/my',
   path: '/my',
   getParentRoute: () => HelpRoute,
+} as any)
+const NoticeIndexRoute = NoticeIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => NoticeRoute,
+} as any)
+const NoticeIdRoute = NoticeIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => NoticeRoute,
 } as any)
 const ApiAdminPaymentsRoute = ApiAdminPaymentsRouteImport.update({
   id: '/payments',
@@ -271,6 +297,16 @@ const ApiHealthDbRoute = ApiHealthDbRouteImport.update({
   path: '/api/health/db',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiNoticesAdminRoute = ApiNoticesAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => ApiNoticesRoute,
+} as any)
+const ApiPartnersAdminRoute = ApiPartnersAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => ApiPartnersRoute,
+} as any)
 const ApiPostQuotaRoute = ApiPostQuotaRouteImport.update({
   id: '/api/post/quota',
   path: '/api/post/quota',
@@ -354,13 +390,15 @@ export interface FileRoutesByFullPath {
   '/data-deletion': typeof DataDeletionRoute
   '/guide': typeof GuideRouteWithChildren
   '/help': typeof HelpRouteWithChildren
-  '/notice': typeof NoticeRoute
+  '/notice': typeof NoticeRouteWithChildren
   '/partners': typeof PartnersRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
+  '/api/notices': typeof ApiNoticesRouteWithChildren
+  '/api/partners': typeof ApiPartnersRouteWithChildren
   '/api/points': typeof ApiPointsRoute
   '/billing/cancel': typeof BillingCancelRoute
   '/billing/checkout': typeof BillingCheckoutRoute
@@ -369,9 +407,11 @@ export interface FileRoutesByFullPath {
   '/guide/accounts': typeof GuideAccountsRouteWithChildren
   '/help/ask': typeof HelpAskRoute
   '/help/my': typeof HelpMyRoute
+  '/notice/$id': typeof NoticeIdRoute
   '/billing/': typeof BillingIndexRoute
   '/guide/': typeof GuideIndexRoute
   '/help/': typeof HelpIndexRoute
+  '/notice/': typeof NoticeIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -389,6 +429,8 @@ export interface FileRoutesByFullPath {
   '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
+  '/api/notices/admin': typeof ApiNoticesAdminRoute
+  '/api/partners/admin': typeof ApiPartnersAdminRoute
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/media': typeof ApiShopMediaRoute
@@ -409,13 +451,14 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/data-deletion': typeof DataDeletionRoute
-  '/notice': typeof NoticeRoute
   '/partners': typeof PartnersRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
+  '/api/notices': typeof ApiNoticesRouteWithChildren
+  '/api/partners': typeof ApiPartnersRouteWithChildren
   '/api/points': typeof ApiPointsRoute
   '/billing/cancel': typeof BillingCancelRoute
   '/billing/checkout': typeof BillingCheckoutRoute
@@ -423,9 +466,11 @@ export interface FileRoutesByTo {
   '/billing/success': typeof BillingSuccessRoute
   '/help/ask': typeof HelpAskRoute
   '/help/my': typeof HelpMyRoute
+  '/notice/$id': typeof NoticeIdRoute
   '/billing': typeof BillingIndexRoute
   '/guide': typeof GuideIndexRoute
   '/help': typeof HelpIndexRoute
+  '/notice': typeof NoticeIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -443,6 +488,8 @@ export interface FileRoutesByTo {
   '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
+  '/api/notices/admin': typeof ApiNoticesAdminRoute
+  '/api/partners/admin': typeof ApiPartnersAdminRoute
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/media': typeof ApiShopMediaRoute
@@ -467,13 +514,15 @@ export interface FileRoutesById {
   '/data-deletion': typeof DataDeletionRoute
   '/guide': typeof GuideRouteWithChildren
   '/help': typeof HelpRouteWithChildren
-  '/notice': typeof NoticeRoute
+  '/notice': typeof NoticeRouteWithChildren
   '/partners': typeof PartnersRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
+  '/api/notices': typeof ApiNoticesRouteWithChildren
+  '/api/partners': typeof ApiPartnersRouteWithChildren
   '/api/points': typeof ApiPointsRoute
   '/billing/cancel': typeof BillingCancelRoute
   '/billing/checkout': typeof BillingCheckoutRoute
@@ -482,9 +531,11 @@ export interface FileRoutesById {
   '/guide/accounts': typeof GuideAccountsRouteWithChildren
   '/help/ask': typeof HelpAskRoute
   '/help/my': typeof HelpMyRoute
+  '/notice/$id': typeof NoticeIdRoute
   '/billing/': typeof BillingIndexRoute
   '/guide/': typeof GuideIndexRoute
   '/help/': typeof HelpIndexRoute
+  '/notice/': typeof NoticeIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
@@ -502,6 +553,8 @@ export interface FileRoutesById {
   '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
+  '/api/notices/admin': typeof ApiNoticesAdminRoute
+  '/api/partners/admin': typeof ApiPartnersAdminRoute
   '/api/post/quota': typeof ApiPostQuotaRoute
   '/api/shop/materials': typeof ApiShopMaterialsRoute
   '/api/shop/media': typeof ApiShopMediaRoute
@@ -534,6 +587,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/api/admin'
     | '/api/industries'
+    | '/api/notices'
+    | '/api/partners'
     | '/api/points'
     | '/billing/cancel'
     | '/billing/checkout'
@@ -542,9 +597,11 @@ export interface FileRouteTypes {
     | '/guide/accounts'
     | '/help/ask'
     | '/help/my'
+    | '/notice/$id'
     | '/billing/'
     | '/guide/'
     | '/help/'
+    | '/notice/'
     | '/api/admin/payments'
     | '/api/auth/account'
     | '/api/auth/login'
@@ -562,6 +619,8 @@ export interface FileRouteTypes {
     | '/api/channels/credentials'
     | '/api/free/quota'
     | '/api/health/db'
+    | '/api/notices/admin'
+    | '/api/partners/admin'
     | '/api/post/quota'
     | '/api/shop/materials'
     | '/api/shop/media'
@@ -582,13 +641,14 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/data-deletion'
-    | '/notice'
     | '/partners'
     | '/pricing'
     | '/privacy'
     | '/terms'
     | '/api/admin'
     | '/api/industries'
+    | '/api/notices'
+    | '/api/partners'
     | '/api/points'
     | '/billing/cancel'
     | '/billing/checkout'
@@ -596,9 +656,11 @@ export interface FileRouteTypes {
     | '/billing/success'
     | '/help/ask'
     | '/help/my'
+    | '/notice/$id'
     | '/billing'
     | '/guide'
     | '/help'
+    | '/notice'
     | '/api/admin/payments'
     | '/api/auth/account'
     | '/api/auth/login'
@@ -616,6 +678,8 @@ export interface FileRouteTypes {
     | '/api/channels/credentials'
     | '/api/free/quota'
     | '/api/health/db'
+    | '/api/notices/admin'
+    | '/api/partners/admin'
     | '/api/post/quota'
     | '/api/shop/materials'
     | '/api/shop/media'
@@ -646,6 +710,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/api/admin'
     | '/api/industries'
+    | '/api/notices'
+    | '/api/partners'
     | '/api/points'
     | '/billing/cancel'
     | '/billing/checkout'
@@ -654,9 +720,11 @@ export interface FileRouteTypes {
     | '/guide/accounts'
     | '/help/ask'
     | '/help/my'
+    | '/notice/$id'
     | '/billing/'
     | '/guide/'
     | '/help/'
+    | '/notice/'
     | '/api/admin/payments'
     | '/api/auth/account'
     | '/api/auth/login'
@@ -674,6 +742,8 @@ export interface FileRouteTypes {
     | '/api/channels/credentials'
     | '/api/free/quota'
     | '/api/health/db'
+    | '/api/notices/admin'
+    | '/api/partners/admin'
     | '/api/post/quota'
     | '/api/shop/materials'
     | '/api/shop/media'
@@ -698,13 +768,15 @@ export interface RootRouteChildren {
   DataDeletionRoute: typeof DataDeletionRoute
   GuideRoute: typeof GuideRouteWithChildren
   HelpRoute: typeof HelpRouteWithChildren
-  NoticeRoute: typeof NoticeRoute
+  NoticeRoute: typeof NoticeRouteWithChildren
   PartnersRoute: typeof PartnersRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
   ApiAdminRoute: typeof ApiAdminRouteWithChildren
   ApiIndustriesRoute: typeof ApiIndustriesRoute
+  ApiNoticesRoute: typeof ApiNoticesRouteWithChildren
+  ApiPartnersRoute: typeof ApiPartnersRouteWithChildren
   ApiPointsRoute: typeof ApiPointsRoute
   ApiAuthAccountRoute: typeof ApiAuthAccountRoute
   ApiAuthLoginRoute: typeof ApiAuthLoginRoute
@@ -830,6 +902,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiIndustriesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/notices': {
+      id: '/api/notices'
+      path: '/api/notices'
+      fullPath: '/api/notices'
+      preLoaderRoute: typeof ApiNoticesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/partners': {
+      id: '/api/partners'
+      path: '/api/partners'
+      fullPath: '/api/partners'
+      preLoaderRoute: typeof ApiPartnersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/points': {
       id: '/api/points'
       path: '/api/points'
@@ -906,6 +992,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/help/my'
       preLoaderRoute: typeof HelpMyRouteImport
       parentRoute: typeof HelpRoute
+    }
+    '/notice/': {
+      id: '/notice/'
+      path: '/'
+      fullPath: '/notice/'
+      preLoaderRoute: typeof NoticeIndexRouteImport
+      parentRoute: typeof NoticeRoute
+    }
+    '/notice/$id': {
+      id: '/notice/$id'
+      path: '/$id'
+      fullPath: '/notice/$id'
+      preLoaderRoute: typeof NoticeIdRouteImport
+      parentRoute: typeof NoticeRoute
     }
     '/api/admin/payments': {
       id: '/api/admin/payments'
@@ -1025,6 +1125,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/health/db'
       preLoaderRoute: typeof ApiHealthDbRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/notices/admin': {
+      id: '/api/notices/admin'
+      path: '/admin'
+      fullPath: '/api/notices/admin'
+      preLoaderRoute: typeof ApiNoticesAdminRouteImport
+      parentRoute: typeof ApiNoticesRoute
+    }
+    '/api/partners/admin': {
+      id: '/api/partners/admin'
+      path: '/admin'
+      fullPath: '/api/partners/admin'
+      preLoaderRoute: typeof ApiPartnersAdminRouteImport
+      parentRoute: typeof ApiPartnersRoute
     }
     '/api/post/quota': {
       id: '/api/post/quota'
@@ -1193,6 +1307,19 @@ const HelpRouteChildren: HelpRouteChildren = {
 
 const HelpRouteWithChildren = HelpRoute._addFileChildren(HelpRouteChildren)
 
+interface NoticeRouteChildren {
+  NoticeIdRoute: typeof NoticeIdRoute
+  NoticeIndexRoute: typeof NoticeIndexRoute
+}
+
+const NoticeRouteChildren: NoticeRouteChildren = {
+  NoticeIdRoute: NoticeIdRoute,
+  NoticeIndexRoute: NoticeIndexRoute,
+}
+
+const NoticeRouteWithChildren =
+  NoticeRoute._addFileChildren(NoticeRouteChildren)
+
 interface ApiAdminRouteChildren {
   ApiAdminPaymentsRoute: typeof ApiAdminPaymentsRoute
 }
@@ -1205,6 +1332,30 @@ const ApiAdminRouteWithChildren = ApiAdminRoute._addFileChildren(
   ApiAdminRouteChildren,
 )
 
+interface ApiNoticesRouteChildren {
+  ApiNoticesAdminRoute: typeof ApiNoticesAdminRoute
+}
+
+const ApiNoticesRouteChildren: ApiNoticesRouteChildren = {
+  ApiNoticesAdminRoute: ApiNoticesAdminRoute,
+}
+
+const ApiNoticesRouteWithChildren = ApiNoticesRoute._addFileChildren(
+  ApiNoticesRouteChildren,
+)
+
+interface ApiPartnersRouteChildren {
+  ApiPartnersAdminRoute: typeof ApiPartnersAdminRoute
+}
+
+const ApiPartnersRouteChildren: ApiPartnersRouteChildren = {
+  ApiPartnersAdminRoute: ApiPartnersAdminRoute,
+}
+
+const ApiPartnersRouteWithChildren = ApiPartnersRoute._addFileChildren(
+  ApiPartnersRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
@@ -1212,13 +1363,15 @@ const rootRouteChildren: RootRouteChildren = {
   DataDeletionRoute: DataDeletionRoute,
   GuideRoute: GuideRouteWithChildren,
   HelpRoute: HelpRouteWithChildren,
-  NoticeRoute: NoticeRoute,
+  NoticeRoute: NoticeRouteWithChildren,
   PartnersRoute: PartnersRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
   ApiAdminRoute: ApiAdminRouteWithChildren,
   ApiIndustriesRoute: ApiIndustriesRoute,
+  ApiNoticesRoute: ApiNoticesRouteWithChildren,
+  ApiPartnersRoute: ApiPartnersRouteWithChildren,
   ApiPointsRoute: ApiPointsRoute,
   ApiAuthAccountRoute: ApiAuthAccountRoute,
   ApiAuthLoginRoute: ApiAuthLoginRoute,

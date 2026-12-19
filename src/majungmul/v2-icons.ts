@@ -45,6 +45,7 @@ export const V2_ICON_PATHS: Record<string, string> = {
   "tag": "<path d=\"M4 4h7l9 9-7 7-9-9z\"/><circle cx=\"8.5\" cy=\"8.5\" r=\"1.3\"/>",
   "settings": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8\"/>",
   "book": "<path d=\"M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z\"/><path d=\"M5 17a3 3 0 0 1 3-3h9\"/>",
+  "bell": "<path d=\"M6 9a6 6 0 1 1 12 0c0 7 3 7 3 7H3s3 0 3-7\"/><path d=\"M10 19a2 2 0 0 0 4 0\"/>",
 };
 
 export function v2Icon(name: string, size = 22, strokeWidth = 1.9): string {
