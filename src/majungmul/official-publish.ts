@@ -56,6 +56,7 @@ type MediaCache = {
 type Flow = {
   officialReceipts?: Partial<Record<OfficialPlatform, Receipt>>;
   officialMediaCache?: MediaCache;
+  officialSubmitting?: boolean;
 };
 type Prepared = {
   title: string;
@@ -769,7 +770,7 @@ export class OfficialPanel {
   private drawSheet(host: HTMLElement) {
     const p = this.platform;
     const draft = this.context.getDraft(p);
-    const locked = this.sending || this.loading || !!this.receipt;
+    const locked = this.sending || this.loading || !!this.receipt || !!batch || !!(this.context.flow as Flow).officialSubmitting;
     const disabled = locked ? "disabled" : "";
     const info = this.info;
     const account = info?.accounts.find((item) => item.id === info.selectedAccountId);
@@ -834,7 +835,7 @@ export class OfficialPanel {
       ${this.error ? `<p class="mj-v2-hint" role="alert">${esc(this.error)}</p>` : ""}
       ${this.job ? `<p role="status"><b>${STATE[this.job.status]}</b> ${esc(this.job.message)}</p>` : ""}
       ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">게시된 콘텐츠 보기</a>` : ""}
-      ${!this.receipt ? `<button type="button" class="mj-v2-quiet" data-official="publish" ${this.previewOnly() ? "" : locked || !info?.configured || !info.connected || !info.selectedAccountId || (p === "youtube" && !this.videoAvailable()) ? "disabled" : ""}>이 채널에만 지금 올리기</button>` : ""}
+      <button type="button" class="mj-v2-quiet" data-act="v2SheetClose">채널 선택으로 돌아가기</button>
     </div>`;
     const accountSelect = host.querySelector<HTMLSelectElement>('[name="official-account"]');
     if (accountSelect)

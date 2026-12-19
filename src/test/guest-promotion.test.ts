@@ -560,11 +560,13 @@ it('stops an old media upload from publishing when the owner starts a new draft'
   await startGuest(); await uploadPhoto();
   fireEvent.click(el('[data-act=generate]')); await expectReview(); await openPublish();
   fireEvent.click(el('[data-act=v2Channel][data-v=threads]'));
-  await waitFor(() => expect(el('[data-official=publish]')).not.toBeDisabled());
+  await waitFor(() => expect(el('[data-official=mode][data-v=file]')).not.toBeDisabled());
   fireEvent.click(el('[data-official=mode][data-v=file]'));
   await waitFor(() => expect(el('[name=official-video]')).toBeInTheDocument());
   fireEvent.change(el('[name=official-video]'), { target:{files:[new File(['video'],'test.mp4',{type:'video/mp4'})]} });
-  fireEvent.click(el('[data-official=publish]'));
+  fireEvent.click(el('[data-act=v2SheetClose]'));
+  await setChannel('threads',true);
+  fireEvent.click(el('[data-act=approve]'));
   await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('action=media'))).toBe(true));
   vi.spyOn(window,'confirm').mockReturnValue(true);
   fireEvent.click(el('[data-act=v2Menu]'));
@@ -695,7 +697,7 @@ it.each(['available', 'missing', 'expired'])('restores the YouTube publishing sc
   } else {
     expect(el('[data-act=toggleSel][data-v=shorts]')).not.toBeDisabled();
     expect(el('[data-act=toggleSel][data-v=shorts]')).toHaveAttribute('aria-checked','true');
-    expect(el('[data-official=publish]')).toBeDisabled();
+    expect(document.querySelector('[data-official=publish]')).toBeNull();
     expect(document.body.textContent).toContain('올릴 쇼츠가 없어요');
     expect(posting()).toHaveLength(0);
     fireEvent.click(el('[data-official=disconnect]'));
@@ -763,12 +765,13 @@ it('loads all channel statuses when Google returns to account settings without a
 
 
 // Use the real app, draft persistence and official client; all network responses are fixtures.
-async function startSwitchDraft(mode: 'guest' | 'member', connected: boolean) {
+async function startSwitchDraft(mode: 'guest' | 'member', connected: boolean, receiptOnly = false) {
   const user = {id:'switch-member',email:'switch@example.invalid',name:'회원'};
   const state = {seenLanding:true,setupDone:true,accountEmail:user.email,
     profile:{industry:'cafe',industryPicked:true,name:'스위치 카페',area:'동네',hours:'',menu:[],strengths:[],tone:'warm',banned:[],extra:{},fields:{}},posts:[],
     draftFlow:{stage:'review',createStep:4,topic:'게시할 글',tab:'threads',drafts,orig:drafts,mats:[],selected:[],
-      officialMediaCache:{flowId:'switch-draft',platforms:{threads:{mode:'text'},facebook:{mode:'text'}}}}};
+      officialMediaCache:{flowId:'switch-draft',platforms:{threads:{mode:'text'},facebook:{mode:'text'}}},
+      ...(receiptOnly?{officialReceipts:{threads:{requestId:'saved-request',jobId:'saved-job',job:{id:'saved-job',platform:'threads',requestId:'saved-request',status:'done',message:'완료',url:'https://example.test/saved',createdAt:1,updatedAt:2}}}}:{})}};
   const guestKey = '8ed744ce-f84f-4ec6-b09d-83ed8d4ca00c';
   const saved: typeof state[] = [];
   if (mode === 'guest') {
@@ -787,6 +790,7 @@ async function startSwitchDraft(mode: 'guest' | 'member', connected: boolean) {
         if(published.length===1) await firstPost.promise;
         return Response.json({id:`${platform}-job`,platform,requestId:body.requestId,status:'done',message:'완료',url:`https://example.test/${platform}`,createdAt:1,updatedAt:2});
       }
+      if(query.get('action')==='lookup') return Response.json({error:'fixture unavailable'},{status:503});
       return Response.json({configured:true,connected,accounts:connected?[{id:'own-account',name:'내 계정'}]:[],selectedAccountId:connected?'own-account':undefined,jobs:[]});
     }
     if(path.includes('/api/shop/state') && init?.method==='PUT') saved.push(JSON.parse(String(init.body)).state);
@@ -828,7 +832,7 @@ it.each(['guest','member'] as const)('lets %s select every disconnected channel,
   expect(fixture.published).toHaveLength(0);
   fireEvent.click(el('[data-act=approve]'));
   await waitFor(()=>expect(document.querySelector('[role=dialog][aria-label="스레드 세부"]')).toBeInTheDocument());
-  expect(el('[data-official=connect]')).not.toBeDisabled();
+  await waitFor(()=>expect(el('[data-official=connect]')).not.toBeDisabled());
   expect(fixture.published).toHaveLength(0);
   const {resetOfficialPublish}=await import('@/majungmul/official-publish'); resetOfficialPublish();
 });
@@ -842,6 +846,11 @@ it.each(['guest','member'] as const)('publishes only the %s switch selection and
   expect(el('[data-act=approve]')).toHaveTextContent('게시 중');
   for(const button of document.querySelectorAll('[data-act=toggleSel]')) expect(button).toBeDisabled();
   fireEvent.click(el('[data-act=approve]'));
+  fireEvent.click(el('[data-act=v2Channel][data-v=insta]'));
+  await waitFor(()=>expect(document.querySelector('[role=dialog][aria-label="인스타그램 세부"]')).toBeInTheDocument());
+  expect(document.querySelector('[data-official=publish]')).toBeNull();
+  for(const button of document.querySelectorAll('[data-official=mode]')) expect(button).toBeDisabled();
+  fireEvent.click(el('[data-act=v2SheetClose]'));
   fixture.firstPost.resolve();
   await waitFor(()=>expect(fixture.published).toHaveLength(2));
   expect(fixture.published.map(post=>post.platform)).toEqual(['threads','facebook']);
@@ -861,4 +870,21 @@ it('starts a fresh guest publishing draft with all official switches off', async
   for(const button of document.querySelectorAll('[data-act=toggleSel]')) {
     expect(button).not.toBeDisabled(); expect(button).toHaveAttribute('aria-checked','false');
   }
+});
+
+it('keeps an unchecked channel settings sheet from publishing outside the switch selection', async () => {
+  const fixture = await startSwitchDraft('guest',true);
+  fireEvent.click(el('[data-act=v2Channel][data-v=threads]'));
+  await waitFor(()=>expect(el('[data-official=mode][data-v=text]')).not.toBeDisabled());
+  expect(el('[data-act=toggleSel][data-v=threads]')).toHaveAttribute('aria-checked','false');
+  expect(document.querySelector('[data-official=publish]')).toBeNull();
+  expect(fixture.published).toHaveLength(0);
+  const {resetOfficialPublish}=await import('@/majungmul/official-publish'); resetOfficialPublish();
+});
+
+it('shows a saved receipt result on the list even without the secondary job copy', async () => {
+  const fixture=await startSwitchDraft('member',true,true);
+  expect(el('[data-act=toggleSel][data-v=threads]').closest('.mj-v2-channel')).toHaveTextContent('게시 완료');
+  expect(fixture.published).toHaveLength(0);
+  const {resetOfficialPublish}=await import('@/majungmul/official-publish'); resetOfficialPublish();
 });

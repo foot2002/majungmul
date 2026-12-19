@@ -17,12 +17,12 @@
 
 ## Task 1: Switch selection and guided publishing
 
-Files: `src/majungmul/create-v2.ts`, `src/majungmul/app.ts`, `src/styles.css`; tests in `src/test/create-v2.test.ts`, `src/test/guest-promotion.test.ts`.
+Files: `src/majungmul/create-v2.ts`, `src/majungmul/app.ts`, `src/styles.css`, `src/majungmul/official-publish.ts`; tests in `src/test/create-v2.test.ts`, `src/test/guest-promotion.test.ts`, `src/test/official-publish.test.ts`.
 
 - [x] Add regressions for all four switches before connection, selected count/persistence, missing-media selection, settings-sheet routing and selected-only uploads for guest/member.
 - [x] Run focused tests and confirm failures from existing gates/markup.
 - [x] Preserve selection in v2ListChannel; render switches alongside connection help; save toggle choices; route validation failures to sheets; lock batch controls during submission.
-- [ ] Run focused/full tests and type checks. Review once, resolve findings, commit explicit paths.
+- [x] Run focused/full tests and type checks. Review once, resolve findings, commit explicit paths.
 - [ ] Run `npm run release:dev`, verify deployed commit and HTTP status, report actual credential limitations.
 
 ## Local verification
@@ -31,3 +31,11 @@ Files: `src/majungmul/create-v2.ts`, `src/majungmul/app.ts`, `src/styles.css`; t
 - Focused tests: 85 passed. Full suite: 551 passed, 2 skipped. TypeScript: passed.
 - Chrome at 320, 390 and 1280px: four switches, no horizontal overflow or overlapping controls. Switching on/off updates the count.
 - Official API responses in posting tests are fixtures; no live SNS post was sent.
+
+## Review corrections
+
+- V2 channel sheets return to the selection list; publishing is only through the bottom batch button. Sheet inputs are locked during a batch.
+- Row status reads the persisted official receipt, so a reload between persistence callbacks cannot hide a known publishing result.
+- Regression tests reproduced both findings before the corrections.
+
+After review corrections: 553 tests passed, 2 skipped; TypeScript passed.

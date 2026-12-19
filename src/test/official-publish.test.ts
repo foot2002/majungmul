@@ -159,7 +159,7 @@ it("propagates disconnect to the publishing list and disables posting until conn
   fireEvent.click(button!);
   await waitFor(() => expect(onConnection).toHaveBeenLastCalledWith("youtube",
     expect.objectContaining({ connected: false })));
-  expect(document.querySelector<HTMLButtonElement>('[data-official="publish"]')!.disabled).toBe(true);
+  expect(document.querySelector('[data-official="publish"]')).toBeNull();
   expect(document.querySelector<HTMLButtonElement>('[data-official="connect"]')!.disabled).toBe(false);
 });
 

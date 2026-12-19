@@ -1620,7 +1620,7 @@ function v2PublishChannels(f){
     else summary=`${mediaLabel}${limit?` · ${len}/${limit}자`:''}`;
     const gate=channelGate(c.id);
     const row=v2ListChannel({id:c.id,selected:!!(f.selected&&f.selected.includes(c.id)),gate,needsMedia:c.id==='insta'&&(gate==='ready'||gate==='example'||gate==='local')&&instaNeedsMedia(f),mediaPending:videoState==='pending',blocked:c.id==='shorts'&&videoState==='unavailable'?'올릴 쇼츠가 없어요 · MP4 파일 고르기':'',summary});
-    const job=f.officialJobs?.[OFFICIAL_PLATFORM[c.id]];
+    const job=f.officialReceipts?.[OFFICIAL_PLATFORM[c.id]]?.job;
     if(job)row.summary=officialJobLabel(job)||row.summary;
     const guide=row.connectLabel&&official?GUIDE_FOR[c.id]||'':'';
     const answerWarn=row.summary.indexOf('답할')>=0;
