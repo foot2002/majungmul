@@ -28,6 +28,7 @@ export function developmentEnvironment(directory: string): Record<string, string
           "SNS_GRAPH_VERSION",
           "INSTAGRAM_CLIENT_ID",
           "INSTAGRAM_CLIENT_SECRET",
+          "INSTAGRAM_CONFIG_ID",
           "THREADS_CLIENT_ID",
           "THREADS_CLIENT_SECRET",
           "FACEBOOK_CLIENT_ID",

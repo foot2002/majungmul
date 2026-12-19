@@ -12,6 +12,13 @@ function directory() {
 }
 afterEach(() => directories.splice(0).forEach((path) => rmSync(path, { recursive: true })));
 describe("development credential isolation", () => {
+  it("loads Instagram Unified Login configuration from .env_dev", () => {
+    const path = directory();
+    writeFileSync(join(path, ".env_dev"), "INSTAGRAM_CONFIG_ID=123456789");
+    expect(developmentEnvironment(path)).toEqual({
+      APP_ENV: "dev", INSTAGRAM_CONFIG_ID: "123456789",
+    });
+  });
   it("does not load production credentials when the development file is missing", () => {
     const path = directory();
     writeFileSync(
