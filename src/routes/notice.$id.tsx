@@ -1,5 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { NoticeDetailPage } from "@/site/notice-pages";
+
+const noticeRoute = getRouteApi("/notice");
 
 export const Route = createFileRoute("/notice/$id")({
   head: () => ({ meta: [{ title: "공지사항 · 마중물ON" }] }),
@@ -8,5 +10,6 @@ export const Route = createFileRoute("/notice/$id")({
 
 function NoticeDetailRoute() {
   const { id } = Route.useParams();
-  return <NoticeDetailPage id={id} />;
+  const search = noticeRoute.useSearch();
+  return <NoticeDetailPage id={id} fromApp={search.from === "app"} mode={search.mode} />;
 }

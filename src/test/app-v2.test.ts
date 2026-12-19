@@ -50,7 +50,7 @@ describe("v2 today", () => {
       weekCount: 0, weekGoal: 3, photoCount: 0, storyCount: 0, thumbs: [],
       notice: { id: "n1", categoryLabel: "점검", title: "새벽 점검이 있어요" },
     });
-    expect(withNotice).toContain('href="/notice/n1"');
+    expect(withNotice).toContain('href="/notice/n1?from=app"');
     expect(withNotice).toContain("새벽 점검이 있어요");
     expect(withNotice).toContain('data-act="noticeHide"');
     expect(html).not.toContain("mj-v2-home-notice");

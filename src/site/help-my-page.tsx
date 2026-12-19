@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { PublicFooter } from "./chrome";
-import { HelpBar, helpHomeHref, helpQuery } from "./help-chrome";
+import { InquirySwitch, TalkShell, talkHref } from "./talk-chrome";
 
 type Inquiry = {
   id: string;
@@ -57,10 +56,9 @@ export function HelpMyPage({ fromApp = false, mode }: { fromApp?: boolean; mode?
   }
 
   return (
-    <div className={fromApp ? "mj-help mj-help-app" : "mj-help"}>
-      <HelpBar title="내 문의" fromApp={fromApp} mode={mode} backHref={helpHomeHref(fromApp, mode)} />
+    <TalkShell fromApp={fromApp} mode={mode} tab="ask">
       <main className="mj-help-main">
-        {fromApp ? null : <h1>내 문의</h1>}
+        <InquirySwitch current="my" count={rows.length} fromApp={fromApp} mode={mode} />
         {error ? <p>{error}</p> : null}
         <section className="mj-help-card">
           {rows.length ? (
@@ -107,12 +105,11 @@ export function HelpMyPage({ fromApp = false, mode }: { fromApp?: boolean; mode?
                   {open.helpful ? "도움이 됐다고 남겨 두었어요" : "도움이 됐어요"}
                 </button>
               ) : null}
-              <a href={`/help/ask${helpQuery(fromApp, mode, { category: open.category })}`}>다시 문의하기</a>
+              <a href={talkHref("/help/ask", fromApp, mode, { category: open.category })}>다시 문의하기</a>
             </div>
           </div>
         </div>
       ) : null}
-      {fromApp ? null : <PublicFooter />}
-    </div>
+    </TalkShell>
   );
 }

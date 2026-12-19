@@ -57,6 +57,11 @@ export function postingBuckets(base: GrantBucket, services: GrantBucket[]): Gran
   return [{ ...base, grant: { ...base.grant, status: "inactive" as const } }, { ...trial, lifetime: true }];
 }
 
+/** A trial row saved as 0 still means the free member's five post sets. */
+export function freeTrialCreateLimit(createLimit: number) {
+  return createLimit > 0 ? createLimit : FREE_MEMBER_POSTS;
+}
+
 /** Old dev defaults used 1000/day or year. Free members keep 5 post sets in total, with no refill. */
 export function freePostGrant(grant: PostGrant, paid: boolean) {
   const freePeriod = grant.period === FREE_MEMBER_PERIOD || grant.period === "year";
@@ -339,6 +344,7 @@ async function loadServiceBuckets(db: Sql, userId: string): Promise<GrantBucket[
     const code = String(row["code"] || "");
     const plan = planByCode(code);
     const grant = asGrant(row as Record<string, unknown>);
+    if (code === "trial") grant.createLimit = freeTrialCreateLimit(grant.createLimit);
     const startsAt = row["starts_at"] ? new Date(row["starts_at"] as string | Date) : null;
     const endsAt = row["ends_at"] ? new Date(row["ends_at"] as string | Date) : null;
     const serviceStatus = row["service_status"] == null ? "active" : String(row["service_status"]);
