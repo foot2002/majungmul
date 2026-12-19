@@ -12,7 +12,7 @@ describe("help phase 1", () => {
     expect(html).toContain(COMPANY.businessCheckUrl);
     expect(html).toContain("개인정보처리방침");
     expect(html).toContain('class="mj-privacy-link"');
-    expect(html).toContain("/help");
+    expect(html).toContain("/notice");
     expect(html).not.toContain("카카오");
     expect(LEGAL_CONTACT.email).toBe(COMPANY.email);
     expect(companyInfoLines()).toHaveLength(6);

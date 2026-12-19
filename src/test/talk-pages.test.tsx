@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -33,6 +35,10 @@ describe("talk pages", () => {
     const ask = html(<HelpAskPage />);
     expect(ask).toContain("새 문의");
     expect(ask).toContain("내 문의");
+    expect(ask.indexOf("mj-ask-main")).toBeLessThan(ask.indexOf("mj-ask-foot"));
+    expect(ask.indexOf("mj-ask-foot")).toBeLessThan(ask.lastIndexOf("</main>"));
+    expect(readFileSync(path.resolve("src/styles.css"), "utf8")).toContain("@media (min-width:768px)");
+    expect(readFileSync(path.resolve("src/styles.css"), "utf8")).toContain(".mj-ask-foot{position:static");
 
     const partners = html(<PartnersPage />);
     expect(partners).toContain('type="tel"');

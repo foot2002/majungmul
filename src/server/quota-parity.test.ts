@@ -20,7 +20,7 @@ vi.mock("@/server/db", () => ({ getDb: () => state.db, hasDatabaseUrl: () => tru
 import { createPostgresUsageStore } from "./ai-usage";
 import { billingMe } from "./billing-http";
 import { GUEST_SHORTS_LIMIT } from "./guest-shorts";
-import { freeTrialCreateLimit, postingBuckets, readPostQuota } from "./post-quota";
+import { freeTrialCreateLimit, postingBuckets, readPostQuota, trialCreateLimitForRead } from "./post-quota";
 import { shortCount } from "./points";
 
 const USER = "11111111-1111-1111-1111-111111111111";
@@ -94,7 +94,12 @@ describe("free quota parity", () => {
     expect(GUEST_SHORTS_LIMIT).toBe(2);
   });
 
-  it("treats a zero trial post limit as the free member five", () => {
+  it("reads a zero as five only for an open free-trial grant", () => {
+    expect(trialCreateLimitForRead("trial", "active", "active", 0)).toBe(5);
+    expect(trialCreateLimitForRead("basic", "active", "active", 0)).toBe(0);
+    expect(trialCreateLimitForRead("pro", "active", "active", 0)).toBe(0);
+    expect(trialCreateLimitForRead("trial", "inactive", "active", 0)).toBe(0);
+    expect(trialCreateLimitForRead("trial", "active", "stopped", 0)).toBe(0);
     expect(freeTrialCreateLimit(0)).toBe(5);
     const base = { id: "base", grant: { status: "active" as const, period: "year" as const, createLimit: 5, editLimit: 3 }, lifetime: true };
     const trial = {

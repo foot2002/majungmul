@@ -9,7 +9,7 @@ function escapeHtml(value: string) {
 
 const FOOTER_LINKS = [
   { href: "/notice", label: "공지사항" },
-  { href: "/help", label: "소통하기" },
+  { href: "/notice", label: "소통하기" },
   { href: "/partners", label: "제휴·총판 문의" },
   { href: "/terms", label: "이용약관" },
   { href: "/privacy", label: "개인정보처리방침" },
