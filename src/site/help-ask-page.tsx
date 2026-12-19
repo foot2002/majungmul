@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { SUPPORT_CATEGORIES } from "@/majungmul/support-labels";
+import { SUPPORT_CATEGORIES, supportPlanLabel } from "@/majungmul/support-labels";
 import { v2Icon } from "@/majungmul/v2-icons";
 import { PublicFooter } from "./chrome";
 import { HelpBar, helpHomeHref, helpQuery } from "./help-chrome";
@@ -41,17 +41,18 @@ export function HelpAskPage({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
+  const [plan, setPlan] = useState(() => supportPlanLabel(readContext()?.["plan"]));
   const context = useMemo(() => {
     const saved = readContext() || {};
     return {
       shop: saved["shop"] || "",
-      plan: saved["plan"] || (mode === "guest" || mode === "example" ? "무료 체험" : ""),
+      plan,
       screen: saved["screen"] || "",
       draft: saved["draft"] || "",
       device: deviceLabel(),
       at: new Date().toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }),
     };
-  }, [mode]);
+  }, [plan]);
 
   useEffect(() => {
     fetch("/api/support/session", { credentials: "include" })
@@ -59,15 +60,17 @@ export function HelpAskPage({
       .then((data: Session & { ok?: boolean }) => {
         if (data?.email) setEmail(data.email);
         setMember(Boolean(data?.member));
+        if (!data?.member) setPlan("무료 체험");
       })
       .catch(() => undefined);
     fetch("/api/billing/me", { credentials: "include" })
       .then((res) => res.json())
-      .then((data: { plan?: { name?: string } | null }) => {
-        if (data?.plan?.name) {
-          const saved = readContext() || {};
-          sessionStorage.setItem("mj_help_context", JSON.stringify({ ...saved, plan: data.plan.name }));
-        }
+      .then((data: { ok?: boolean; plan?: { name?: string } | null }) => {
+        if (!data?.ok) return;
+        const next = supportPlanLabel(data.plan?.name);
+        setPlan(next);
+        const saved = readContext() || {};
+        sessionStorage.setItem("mj_help_context", JSON.stringify({ ...saved, plan: next }));
       })
       .catch(() => undefined);
   }, []);

@@ -3,6 +3,7 @@ import { COMPANY, companyInfoLines } from "@/majungmul/company-info";
 import { HELP_FAQ, helpFaqFor } from "@/majungmul/help-faq";
 import { publicFooterMarkup } from "@/site/footer";
 import { LEGAL_CONTACT } from "@/site/legal-info";
+import { supportPlanLabel } from "@/majungmul/support-labels";
 
 describe("help phase 1", () => {
   it("keeps company details in one place and on the footer", () => {
@@ -28,5 +29,12 @@ describe("help phase 1", () => {
     expect(HELP_FAQ.find((item) => item.id === "guest")?.answer).toContain("글 세트 5번");
     expect(HELP_FAQ.find((item) => item.id === "leave")?.answer).toContain("쇼츠");
     expect(HELP_FAQ.find((item) => item.id === "leave")?.answer).not.toContain("숏츠");
+  });
+
+  it("labels member plans for inquiry context", () => {
+    expect(supportPlanLabel("베이직")).toBe("베이직");
+    expect(supportPlanLabel("프로")).toBe("프로");
+    expect(supportPlanLabel(null)).toBe("무료 체험");
+    expect(supportPlanLabel("")).toBe("무료 체험");
   });
 });
