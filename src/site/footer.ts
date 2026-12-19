@@ -1,5 +1,4 @@
-import { KAKAO_CHANNEL_URL } from "@/guide/channels";
-import { LEGAL_CONTACT, LEGAL_LINKS } from "./legal-info";
+import { COMPANY, companyInfoLines } from "@/majungmul/company-info";
 
 function escapeHtml(value: string) {
   return value.replace(
@@ -8,22 +7,52 @@ function escapeHtml(value: string) {
   );
 }
 
+const FOOTER_LINKS = [
+  { href: "/notice", label: "공지사항" },
+  { href: "/help", label: "고객센터" },
+  { href: "/partners", label: "제휴·총판 문의" },
+  { href: "/terms", label: "이용약관" },
+  { href: "/privacy", label: "개인정보처리방침" },
+  { href: "/data-deletion", label: "사용자 데이터 삭제" },
+] as const;
+
+function companyLinesMarkup() {
+  const lines = companyInfoLines();
+  return lines
+    .map((line, index) => {
+      if (index === 2) {
+        return `<div>${escapeHtml(line)} · <a href="${escapeHtml(COMPANY.businessCheckUrl)}" target="_blank" rel="noopener noreferrer">사업자정보 확인</a></div>`;
+      }
+      return `<div>${escapeHtml(line)}</div>`;
+    })
+    .join("");
+}
+
+/** Company block used at the bottom of the help screen. */
+export function companyInfoMarkup() {
+  return `<section class="mj-company-info" aria-label="사업자 정보">${companyLinesMarkup()}</section>`;
+}
+
 /** Shared by the plain-DOM landing page and React public pages. */
 export function publicFooterMarkup() {
-  const links = [
-    { href: "/guide", label: "사용법" },
-    { href: "/guide/accounts", label: "채널 만들기" },
-    { href: "/pricing", label: "요금제" },
-    ...LEGAL_LINKS,
-    ...(KAKAO_CHANNEL_URL ? [{ href: KAKAO_CHANNEL_URL, label: "고객센터 (카카오톡)" }] : []),
-  ];
+  const links = FOOTER_LINKS.map(({ href, label }) => {
+    const privacy = href === "/privacy" ? ' class="mj-privacy-link"' : "";
+    return `<a href="${escapeHtml(href)}"${privacy}>${escapeHtml(label)}</a>`;
+  }).join("");
   return `<footer class="mj-public-footer">
     <div class="mj-public-footer-inner">
-      <a href="/?mode=landing" aria-label="마중물ON 첫 페이지"><img src="/brand/logo-horizontal-dark.svg" alt="마중물ON" width="150" height="30"></a>
-      <nav aria-label="서비스 안내 및 정책">${links.map(({ href, label }) => `<a href="${escapeHtml(href)}"${href === "/privacy" ? ' class="mj-privacy-link"' : ""}>${escapeHtml(label)}</a>`).join("")}</nav>
-      <p>마중물ON · 소상공인을 위한 AI 홍보 콘텐츠 서비스</p>
-      ${LEGAL_CONTACT.businessName ? `<p>운영: ${escapeHtml(LEGAL_CONTACT.businessName)}</p>` : ""}
-      ${LEGAL_CONTACT.email ? `<p>문의: <a href="mailto:${escapeHtml(LEGAL_CONTACT.email)}">${escapeHtml(LEGAL_CONTACT.email)}</a></p>` : ""}
+      <div class="mj-public-footer-brand">
+        <a href="/?mode=landing" aria-label="마중물ON 첫 페이지"><img src="/brand/logo-horizontal.svg" alt="마중물ON" width="150" height="30"></a>
+        <span>소상공인을 위한 AI 홍보 서비스</span>
+      </div>
+      <div class="mj-public-footer-body">
+        <nav aria-label="서비스 안내 및 정책">${links}</nav>
+        <details class="mj-public-footer-biz" open>
+          <summary>사업자 정보</summary>
+          <div class="mj-public-footer-lines">${companyLinesMarkup()}</div>
+        </details>
+        <p class="mj-public-footer-copy">© 2026 WiseIn Company. 모든 권리 보유.</p>
+      </div>
     </div>
   </footer>`;
 }

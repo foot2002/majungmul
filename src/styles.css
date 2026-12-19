@@ -1445,17 +1445,43 @@ body.mj-v2-guest .app-guest-auth a{color:#0B6E8A;text-decoration:none;font-weigh
 body.mj-v2-flow main{padding:0}
 
 /* Public policy links are shared by the landing page, guides, and legal pages. */
-.mj-public-footer{background:var(--mj-deep,#0A2A33);color:#CFE3E8;width:100%}
-.mj-public-footer-inner{max-width:1120px;margin:0 auto;padding:36px 24px;display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.8}
-.mj-public-footer-inner>a{align-self:flex-start}
-.mj-public-footer img{display:block;height:30px;width:auto;max-width:100%}
-.mj-public-footer nav{display:flex;flex-wrap:wrap;column-gap:22px;row-gap:4px}
-.mj-public-footer a{color:#fff;text-decoration:none;overflow-wrap:anywhere}
-.mj-public-footer nav a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;white-space:nowrap}
-.mj-public-footer nav .mj-privacy-link{font-weight:900;text-decoration:underline;text-underline-offset:4px}
-.mj-public-footer p{margin:0}
+.mj-public-footer{background:#fff;color:#5E6E76;width:100%;border-top:1px solid #E3E8EA}
+.mj-public-footer-inner{max-width:1120px;margin:0 auto;padding:28px 24px;display:flex;gap:48px;align-items:flex-start;font-size:13px;line-height:1.7}
+.mj-public-footer-brand{display:flex;flex-direction:column;gap:12px;flex:none}
+.mj-public-footer-brand span{font-size:13px;color:#5E6E76}
+.mj-public-footer img{display:block;height:26px;width:auto;max-width:100%}
+.mj-public-footer-body{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}
+.mj-public-footer nav{display:flex;flex-wrap:wrap;column-gap:14px;row-gap:4px}
+.mj-public-footer a{color:#33474F;text-decoration:none;overflow-wrap:anywhere}
+.mj-public-footer nav a{display:inline-flex;align-items:center;min-height:44px;font-weight:500;white-space:nowrap}
+.mj-public-footer nav .mj-privacy-link{font-weight:800}
+.mj-public-footer-biz summary{cursor:pointer;color:#33474F;font-weight:600;min-height:44px;display:flex;align-items:center}
+@media(min-width:601px){.mj-public-footer-biz summary{display:none}}
+.mj-public-footer-lines,.mj-company-info{font-size:13px;line-height:1.7;color:#5E6E76}
+.mj-public-footer-lines a,.mj-company-info a{color:#5E6E76;text-decoration:underline;text-underline-offset:3px}
+.mj-public-footer-copy{margin:0;font-size:12px;color:#9AA6AB}
 .mj-public-footer a:hover{text-decoration:underline;text-underline-offset:4px}
-.mj-public-footer a:focus-visible{outline:2px solid #fff;outline-offset:4px;border-radius:2px}
+.mj-public-footer a:focus-visible,.mj-help a:focus-visible,.mj-help button:focus-visible{outline:2px solid #0B6E8A;outline-offset:4px;border-radius:2px}
+.mj-company-info{padding:4px 2px 8px}
+.mj-help{min-height:100vh;display:flex;flex-direction:column;background:#F4F6F7;color:#0A2A33;font-family:Pretendard,'Noto Sans KR',system-ui,sans-serif}
+.mj-help-main{flex:1;width:100%;max-width:720px;margin:0 auto;padding:20px 16px 32px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px}
+.mj-help-main h1{margin:0;font-size:22px;font-weight:700}
+.mj-help-appbar{position:sticky;top:0;z-index:6;background:#fff}
+.mj-help-appbar h1{font-size:17px}
+.mj-help-card,.mj-help-list{background:#fff;border-radius:20px;padding:4px 16px}
+.mj-help-row{display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 0;color:#0A2A33;text-decoration:none;border-bottom:1px solid #E3E8EA}
+.mj-help-row:last-child{border-bottom:0}
+.mj-help-row b{display:block;font-size:16px}
+.mj-help-row span span{display:block;font-size:13px;color:#5E6E76;margin-top:2px}
+.mj-help-icon{color:#0B6E8A;display:flex}
+.mj-help-faq h2{margin:0 0 10px;font-size:18px}
+.mj-help-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.mj-help-chips button{border:1px solid #E3E8EA;background:#fff;color:#33474F;border-radius:999px;min-height:40px;padding:0 14px;font:inherit;font-size:14px}
+.mj-help-chips button.is-on{background:#0B6E8A;border-color:#0B6E8A;color:#fff;font-weight:700}
+.mj-help-list details{border-bottom:1px solid #E3E8EA;padding:12px 0}
+.mj-help-list details:last-child{border-bottom:0}
+.mj-help-list summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.mj-help-list p{margin:0 0 8px;font-size:14px;line-height:1.7;color:#33474F}
 .mj-legal{min-height:100vh;display:flex;flex-direction:column;background:#F7F8FA;color:#16181D;font-family:'Noto Sans KR',sans-serif}
 .mj-legal-main{display:block;flex:1;width:100%;max-width:880px;margin:0 auto;padding:48px 24px 72px;box-sizing:border-box;overflow-wrap:anywhere}
 .mj-legal-home{font-size:14px;font-weight:700;color:#0B6E8A;display:inline-flex;align-items:center;min-height:44px}
@@ -1475,8 +1501,8 @@ body.mj-v2-flow main{padding:0}
 .mj-legal-contact{padding:12px 20px;background:#E6F2F5;border-radius:12px;margin:18px 0}
 .mj-legal-main a:focus-visible{outline:2px solid #0B6E8A;outline-offset:4px;border-radius:2px}
 @media(max-width:600px){
-  .mj-public-footer-inner{padding:28px 20px}
-  .mj-public-footer nav{column-gap:18px}
+  .mj-public-footer-inner{padding:20px 16px;flex-direction:column;gap:12px}
+  .mj-public-footer nav{column-gap:12px}
   .mj-legal-main{padding:24px 20px 48px}
   .mj-legal-nav{column-gap:16px;font-size:14px}
   .mj-legal-section{padding:22px 0}

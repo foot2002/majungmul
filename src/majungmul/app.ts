@@ -41,6 +41,8 @@ const entryMode=new URLSearchParams(window.location.search).get('mode');
 syncUiVersion();
 const freeMode=entryMode==='guest';
 const exampleMode=entryMode==='example';
+function appHelpHref(){return '/help?from=app'+(entryMode==='guest'||entryMode==='example'?'&mode='+entryMode:'');}
+function openAskedStore(){if(new URLSearchParams(location.search).get('view')==='store') UI.view='store';}
 const guestMode=freeMode;
 function ensureFreeKey(){
   const name='mj_free_key';
@@ -942,7 +944,7 @@ function renderNav(){
   if(useCreateV2()&&!['landing','login','signup'].includes(UI.view)){
     const waiting=S.posts.filter(p=>Object.values(p.status||{}).some(v=>v.state==='wait'||v.state==='manual')).length||(S.inbox||[]).some(item=>item.type==='face');
     const quota=freeMode&&FREE_QUOTA?`글 세트 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회`:QUOTA?formatMemberQuota(QUOTA):'';
-    const nav=v2AppNav({view:UI.view,statusDot:!!waiting,shop:(S.profile&&S.profile.name)||(AUTH.user&&AUTH.user.name)||'',email:AUTH.user?AUTH.user.email:'',plan:quota,loggedIn:!!AUTH.user&&!guestMode,accountOpen:!!UI.v2Account});
+    const nav=v2AppNav({view:UI.view,statusDot:!!waiting,shop:(S.profile&&S.profile.name)||(AUTH.user&&AUTH.user.name)||'',email:AUTH.user?AUTH.user.email:'',plan:quota,loggedIn:!!AUTH.user&&!guestMode,accountOpen:!!UI.v2Account,helpHref:appHelpHref()});
     $('#sideNav').innerHTML=nav.side;
     $('#bottomNav').innerHTML=nav.bottom;
     const guestAuth=document.querySelector('.app-guest-auth');
@@ -999,7 +1001,7 @@ function viewLogin(){
     ${v2PassField('authPass','비밀번호','current-password','비밀번호')}
     <button type="button" class="mj-v2-flow-go" data-act="doLogin">로그인</button>
     <a class="mj-v2-textlink" href="/?mode=guest">가입 없이 무료로 써 보기</a>
-    <p class="mj-v2-helptext">아직 계정이 없나요? <button type="button" class="mj-v2-textlink" data-act="nav" data-v="signup">회원가입</button></p></div></div>`;
+    <p class="mj-v2-helptext">아직 계정이 없나요? <button type="button" class="mj-v2-textlink" data-act="nav" data-v="signup">회원가입</button></p></div>${publicFooterMarkup()}</div>`;
 }
 
 function viewSignup(){
@@ -1013,7 +1015,7 @@ function viewSignup(){
     <p class="mj-v2-rule" id="authRuleSame">비밀번호 확인이 같아야 해요</p>
     <label class="mj-v2-helptext"><input id="authTerms" type="checkbox"> <a href="/terms">이용약관</a>과 <a href="/privacy">개인정보 처리방침</a>에 동의해요</label>
     <button type="button" class="mj-v2-flow-go" data-act="doSignup" id="authSignupGo" disabled>가입하고 시작하기</button>
-    <p class="mj-v2-helptext">이미 계정이 있나요? <button type="button" class="mj-v2-textlink" data-act="nav" data-v="login">로그인</button></p></div></div>`;
+    <p class="mj-v2-helptext">이미 계정이 있나요? <button type="button" class="mj-v2-textlink" data-act="nav" data-v="login">로그인</button></p></div>${publicFooterMarkup()}</div>`;
 }
 
 function viewAccount(){
@@ -1248,6 +1250,7 @@ function viewV2StoreScreen(){
         {title:'가입 정보',detail:AUTH.user&&!guestMode?'이름, 이메일, 비밀번호':'로그인하면 볼 수 있어요',act:'nav',value:AUTH.user&&!guestMode?'account':'login',icon:'user'},
         {title:'글 쓰는 AI',detail:aiLabel,act:'v2Panel',value:'ai',icon:'sparkle'},
         {title:'사용법',detail:'',href:'/guide',act:'',icon:'book'},
+        {title:'고객센터',detail:'',href:appHelpHref(),act:'',icon:'help'},
       ]},
     ],
   });
@@ -3216,6 +3219,7 @@ if(freeMode){
   openHandDone();
   if(useCreateV2()) UI.view=v2DraftInProgress()?'create':'home';
   else if(!UI.flow||UI.view!=='create') UI.view='create';
+  openAskedStore();
   UI.sampleOff=true;UI.sampleKnown=false;
   resumeOfficialCallback();render();housekeeping();render();
   refreshAi().then(()=>loadFreeQuota().then(()=>render()));
@@ -3223,6 +3227,7 @@ if(freeMode){
   S=exampleState(); S.seenLanding=true; M=exampleMats(); S.posts=examplePosts(); seedExampleChecks();
   fixState(); upgradeExampleThumbs();
   if(!openDevV2Preview()){UI.flow=null; UI.view='home';}
+  openAskedStore();
   UI.sampleOff=false;
   render();
 }else{
@@ -3266,7 +3271,7 @@ if(freeMode){
         else openMemberCreate();
       }
     }
-    resumeOfficialCallback();housekeeping();render();runQueue();
+    resumeOfficialCallback();housekeeping();openAskedStore();render();runQueue();
   })();
   render();
 }

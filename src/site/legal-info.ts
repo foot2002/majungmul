@@ -1,9 +1,10 @@
+import { COMPANY } from "@/majungmul/company-info";
+
 // Public business/contact information only. Never put credentials in this file.
-// Fill these with the operator's confirmed details before submitting Meta review.
 export const LEGAL_CONTACT = {
-  businessName: "",
-  privacyOfficer: "",
-  email: "",
+  businessName: COMPANY.name,
+  privacyOfficer: COMPANY.privacyOfficer,
+  email: COMPANY.email,
 };
 
 export const LEGAL_LINKS = [
