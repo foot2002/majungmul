@@ -1399,6 +1399,10 @@ body.mj-v2-channels .mj-v2-home-card{background:#fff}
 .mj-v2-lock span{color:#0A2A33;font-size:15px;line-height:1.5}
 .mj-v2-channel{display:flex;gap:12px;align-items:flex-start}
 .mj-v2-channel>div{flex:1;display:flex;flex-direction:column;gap:8px}
+.mj-v2-channel-details{min-width:0}
+.mj-v2-channel-details .mj-v2-channel-main{width:100%;min-width:0;overflow-wrap:anywhere}
+.mj-v2-channel-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.mj-v2-channel-links .mj-v2-link,.mj-v2-channel-links .mj-v2-connect{white-space:nowrap}
 .mj-v2-channel span{font-size:14px;color:#5E6E76}
 .mj-v2-mark{width:36px;height:36px;border-radius:8px;color:#fff;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .mj-v2-chstate{font-style:normal;font-size:14px;font-weight:600;color:#0B6E8A;white-space:nowrap}

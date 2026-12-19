@@ -152,12 +152,12 @@ function progress(step: number) {
   return `<div class="mj-v2-progress"><div class="mj-v2-bars" aria-hidden="true">${bars}</div><span>${step}/4 ${STEP_LABEL[step] || ""}</span></div>`;
 }
 
-function bar(label: string, act: string, value: string, note: string, quiet = false, save = "") {
+function bar(label: string, act: string, value: string, note: string, quiet = false, save = "", disabled = false) {
   const data = value ? ` data-v="${esc(value)}"` : "";
   const line = note ? `<p class="mj-v2-note">${esc(note)}</p>` : "";
   const status = save ? `<p class="mj-v2-bar-save" id="mj-v2-save-bar">${esc(save)}</p>` : "";
   const tone = quiet ? " mj-v2-go-quiet" : "";
-  return `<div class="mj-v2-bar"><div class="mj-v2-bar-meta">${status}${line}</div><button type="button" class="mj-v2-go${tone}" data-act="${esc(act)}"${data}>${esc(label)}</button></div>`;
+  return `<div class="mj-v2-bar"><div class="mj-v2-bar-meta">${status}${line}</div><button type="button" class="mj-v2-go${tone}" data-act="${esc(act)}"${data}${disabled ? " disabled" : ""}>${esc(label)}</button></div>`;
 }
 
 const DEV_V2_STATES = ["shortsMaking", "shortsDone", "shortsFailed", "promoImage", "publishDone", "publishList", "handDone"] as const;
@@ -243,8 +243,7 @@ const APPROVE_OFFICIAL: Record<string, string> = {
   shorts: "youtube",
 };
 
-/** Channel list both publish buttons hand to doApprove. Blog stays in the list. */
-/** How one publish-list row should look. `drop` removes it from the counted selection. */
+/** Selection is the user's intent. Connection/media readiness is checked on publish. */
 export function v2ListChannel(input: {
   id: string;
   selected: boolean;
@@ -255,14 +254,15 @@ export function v2ListChannel(input: {
   mediaPending?: boolean;
 }): { on: boolean; enabled: boolean; summary: string; connectLabel: string; drop: boolean } {
   const usable = input.gate === "ready" || input.gate === "example" || input.gate === "local";
-  if (input.gate === "loading") return { on: false, enabled: false, summary: "연결 상태를 확인하고 있어요", connectLabel: "", drop: false };
-  if (input.gate === "error") return { on: false, enabled: false, summary: "연결 상태를 확인하지 못했어요", connectLabel: "", drop: false };
-  if (input.gate === "preparing") return { on: false, enabled: false, summary: "연결 준비 중이에요", connectLabel: "", drop: true };
-  if (input.gate === "connect") return { on: false, enabled: false, summary: "연결이 필요해요", connectLabel: "연결하기", drop: true };
-  if (usable && input.mediaPending) return { on: input.selected, enabled: false, summary: "영상을 불러오고 있어요", connectLabel: "", drop: false };
-  if (usable && input.blocked) return { on: false, enabled: false, summary: input.blocked, connectLabel: "", drop: true };
-  if (input.needsMedia) return { on: false, enabled: false, summary: "사진이나 영상이 필요해요", connectLabel: "", drop: true };
-  return { on: input.selected, enabled: true, summary: input.summary, connectLabel: "", drop: false };
+  const row = { on: input.selected, enabled: true, summary: input.summary, connectLabel: "", drop: false };
+  if (input.gate === "loading") return { ...row, summary: "연결 상태를 확인하고 있어요" };
+  if (input.gate === "error") return { ...row, summary: "연결 상태를 확인하지 못했어요" };
+  if (input.gate === "preparing") return { ...row, summary: "연결 준비 중이에요" };
+  if (input.gate === "connect") return { ...row, summary: "연결이 필요해요", connectLabel: "연결하기" };
+  if (usable && input.mediaPending) return { ...row, summary: "영상을 불러오고 있어요" };
+  if (usable && input.blocked) return { ...row, summary: input.blocked };
+  if (input.needsMedia) return { ...row, summary: "사진이나 영상이 필요해요" };
+  return row;
 }
 
 export function approveChannelList(selected: string[] = []) {
@@ -445,6 +445,7 @@ function v2SheetFrame(input: { label: string; title: string; closeAct: string; b
 
 export function createV2Publish(input: {
   channels: V2PublishChannel[];
+  submitting?: boolean;
   menuOpen: boolean;
   example: boolean;
   guest: boolean;
@@ -455,11 +456,10 @@ export function createV2Publish(input: {
   const copyOnly = selected === 0 && input.channels.some((channel) => channel.manual);
   const rows = input.channels.map((channel) => {
     const guide = channel.guideHref ? `<a class="mj-v2-link" href="${esc(channel.guideHref)}">연결 방법</a>` : "";
+    const connect = channel.connectLabel ? `<button type="button" class="mj-v2-connect" data-act="openChannelCred" data-v="${esc(channel.id)}"${input.submitting ? " disabled" : ""}>${esc(channel.connectLabel)}</button>` : "";
     const trailing = channel.manual
       ? `<button type="button" class="mj-v2-link" data-act="v2Channel" data-v="${esc(channel.id)}">열기 ›</button>`
-      : channel.connectLabel
-      ? `<button type="button" class="mj-v2-connect" data-act="openChannelCred" data-v="${esc(channel.id)}">${esc(channel.connectLabel)}</button>`
-      : `<button type="button" class="mj-v2-switch${channel.on ? " is-on" : ""}" role="switch" aria-checked="${channel.on}" data-act="toggleSel" data-v="${esc(channel.id)}" ${channel.enabled ? "" : "disabled"} aria-label="${esc(channel.name)} 올리기"></button>`;
+      : `<button type="button" class="mj-v2-switch${channel.on ? " is-on" : ""}" role="switch" aria-checked="${channel.on}" data-act="toggleSel" data-v="${esc(channel.id)}" ${channel.enabled && !input.submitting ? "" : "disabled"} aria-label="${esc(channel.name)} 올리기"></button>`;
     const fileMark = "MP4 파일 고르기";
     const filePick = !!(channel.filePick && channel.summary.includes(fileMark));
     const summary = filePick
@@ -469,8 +469,8 @@ export function createV2Publish(input: {
       ? `<div class="mj-v2-channel-copy"><button type="button" class="mj-v2-channel-main" data-act="v2Channel" data-v="${esc(channel.id)}"><b>${esc(channel.name)}</b></button><span class="${channel.warn ? "is-warn" : ""}">${summary}</span></div>`
       : `<button type="button" class="mj-v2-channel-main" data-act="v2Channel" data-v="${esc(channel.id)}"><b>${esc(channel.name)}</b><span class="${channel.warn ? "is-warn" : ""}">${summary}</span></button>`;
     return `<div class="mj-v2-channel">
-      ${main}
-      ${guide}${trailing}
+      <div class="mj-v2-channel-details">${main}${connect || guide ? `<div class="mj-v2-channel-links">${connect}${guide}</div>` : ""}</div>
+      ${trailing}
     </div>`;
   }).join("");
   const sheet = input.sheet ? (input.sheet.copy ? blogCopySheet(input.sheet) : v2SheetFrame({
@@ -488,13 +488,13 @@ export function createV2Publish(input: {
   return `<section class="mj-v2${input.sheet ? " has-sheet" : ""}" aria-label="올리기">
     ${head("어디에 올릴까요?", input.menuOpen, "createStep", 4, "3")}
     <div class="mj-v2-body">
-      <p class="mj-v2-lead">채널 이름을 누르면 올릴 사진·영상과 글을 볼 수 있어요.</p>
+      <p class="mj-v2-lead">스위치로 채널을 고른 뒤 아래 올리기 버튼을 눌러 주세요. 채널 이름을 누르면 올릴 사진·영상과 글을 볼 수 있어요.</p>
       ${input.example ? `<p class="mj-v2-hint">예시 가게에서는 실제로 올라가지 않아요.</p>` : ""}
       <div class="mj-v2-channels">${rows}</div>
       <div class="mj-v2-channel mj-v2-when"><b>지금 바로 공개로 올려요</b><span>예약은 아직 안 돼요.</span></div>
       ${input.guest ? `<p class="mj-v2-hint">계정 연결은 이 브라우저에서 2시간 동안 유지돼요.</p>` : ""}
     </div>
-    ${bar(copyOnly ? "블로그 글 복사하러 가기" : `${selected}곳에 지금 올리기`, copyOnly ? "v2Channel" : "approve", copyOnly ? "blog" : "", input.note)}
+    ${bar(input.submitting ? "게시 중…" : copyOnly ? "블로그 글 복사하러 가기" : `${selected}곳에 지금 올리기`, copyOnly ? "v2Channel" : "approve", copyOnly ? "blog" : "", input.note, false, "", !!input.submitting)}
     ${sheet}
   </section>`;
 }
