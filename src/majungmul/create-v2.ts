@@ -252,12 +252,14 @@ export function v2ListChannel(input: {
   needsMedia: boolean;
   summary: string;
   blocked?: string;
+  mediaPending?: boolean;
 }): { on: boolean; enabled: boolean; summary: string; connectLabel: string; drop: boolean } {
   const usable = input.gate === "ready" || input.gate === "example" || input.gate === "local";
   if (input.gate === "loading") return { on: false, enabled: false, summary: "연결 상태를 확인하고 있어요", connectLabel: "", drop: false };
   if (input.gate === "error") return { on: false, enabled: false, summary: "연결 상태를 확인하지 못했어요", connectLabel: "", drop: false };
   if (input.gate === "preparing") return { on: false, enabled: false, summary: "연결 준비 중이에요", connectLabel: "", drop: true };
   if (input.gate === "connect") return { on: false, enabled: false, summary: "연결이 필요해요", connectLabel: "연결하기", drop: true };
+  if (usable && input.mediaPending) return { on: input.selected, enabled: false, summary: "영상을 불러오고 있어요", connectLabel: "", drop: false };
   if (usable && input.blocked) return { on: false, enabled: false, summary: input.blocked, connectLabel: "", drop: true };
   if (input.needsMedia) return { on: false, enabled: false, summary: "사진이나 영상이 필요해요", connectLabel: "", drop: true };
   return { on: input.selected, enabled: true, summary: input.summary, connectLabel: "", drop: false };
