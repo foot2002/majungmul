@@ -1357,7 +1357,7 @@ function newFlow(topic,matIds,kind){
   const lastAud=spec?(S.lastAud||[]).filter(a=>(spec.aud||[]).includes(a)):[];
   const h=spec?spec.postHour:[14,0];const rec=new Date();rec.setHours(h[0],h[1],0,0);if(rec.getTime()<Date.now()+10*60e3)rec.setDate(rec.getDate()+1);
   return {stage:'input',topic:topic||'',industry:chosen,kind:kind||null,note:'',mats:matIds||[],photo:null,photoMat:null,drafts:null,orig:null,tab:'blog',
-    selected:UPLOAD_CH.filter(c=>S.conn[c]&&(exampleMode||useCreateV2()||c!=='blog')),whenMode:'rec',recAt:rec.getTime(),when:rec.getTime(),startedAt:null,busy:null,fellBack:false,aud:lastAud,why:[],whyDetail:''};
+    selected:useCreateV2()&&!exampleMode?[]:UPLOAD_CH.filter(c=>S.conn[c]&&(exampleMode||c!=='blog')),whenMode:'rec',recAt:rec.getTime(),when:rec.getTime(),startedAt:null,busy:null,fellBack:false,aud:lastAud,why:[],whyDetail:''};
 }
 function coverMaterial(){
   if(exampleMode||S.coverOff) return null;
@@ -1620,7 +1620,8 @@ function v2PublishChannels(f){
     else summary=`${mediaLabel}${limit?` · ${len}/${limit}자`:''}`;
     const gate=channelGate(c.id);
     const row=v2ListChannel({id:c.id,selected:!!(f.selected&&f.selected.includes(c.id)),gate,needsMedia:c.id==='insta'&&(gate==='ready'||gate==='example'||gate==='local')&&instaNeedsMedia(f),mediaPending:videoState==='pending',blocked:c.id==='shorts'&&videoState==='unavailable'?'올릴 쇼츠가 없어요 · MP4 파일 고르기':'',summary});
-    if(row.drop&&f.selected) f.selected=f.selected.filter(id=>id!==c.id);
+    const job=f.officialJobs?.[OFFICIAL_PLATFORM[c.id]];
+    if(job)row.summary=officialJobLabel(job)||row.summary;
     const guide=row.connectLabel&&official?GUIDE_FOR[c.id]||'':'';
     const answerWarn=row.summary.indexOf('답할')>=0;
     return {id:c.id,name:c.name,on:row.on,enabled:row.enabled,summary:row.summary,warn:answerWarn,connectLabel:row.connectLabel,guideHref:guide,manual:false,filePick:row.summary.indexOf('MP4 파일 고르기')>=0};
@@ -1655,7 +1656,7 @@ function viewV2Publish(f){
     photos:promotionPublishMedia(f,promotionBrief(f,M,S.profile)).photos.slice(0,4),
     notice:'',
   }):null;
-  return createV2Publish({channels,menuOpen:!!UI.v2Menu,example:!!exampleMode,guest:!!freeMode,note:v2QuotaNote(),sheet});
+  return createV2Publish({channels,submitting:!!f.officialSubmitting,menuOpen:!!UI.v2Menu,example:!!exampleMode,guest:!!freeMode,note:v2QuotaNote(),sheet});
 }
 function v2StepAllowance(){
   if(exampleMode) return '예시 가게는 샘플 글만 만들어요.';
@@ -2292,7 +2293,7 @@ function render(){
         queueMicrotask(()=>{if(officialAccount===(!guestMode&&AUTH.user?AUTH.user.email:'guest'))render();});
     },
     onMediaReady:()=>queueMicrotask(()=>{if(UI.flow===officialFlow&&officialAccount===(!guestMode&&AUTH.user?AUTH.user.email:'guest'))render();}),
-    onSelect:platform=>{if(UI.flow===officialFlow){officialFlow.tab=OFFICIAL_CHANNEL[platform];render();}},
+    onSelect:platform=>{if(UI.flow===officialFlow){officialFlow.tab=OFFICIAL_CHANNEL[platform];if(useCreateV2()&&!officialManage){UI.v2Sheet=officialFlow.tab;UI.v2ShortsUser=true;}render();}},
     onJob:(platform,job)=>{if(UI.flow===officialFlow&&officialAccount===(!guestMode&&AUTH.user?AUTH.user.email:'guest'))recordOfficialPost(officialFlow,platform,job);}
   }:null,officialManage||OFFICIAL_PLATFORM[officialFlow?.tab]||null,officialManage?'official-account-panel':'official-publish-panel');
   if(UI.v2Focus){const id=UI.v2Focus;UI.v2Focus='';const node=document.getElementById(id);if(node)node.scrollIntoView({block:'center'});}
@@ -2386,7 +2387,20 @@ document.addEventListener('change',e=>{
   if(el.dataset.kind&&M[el.dataset.kind]){const m=M[el.dataset.kind];m.kind=el.value;m.status='ready';m.summary=m.summary==='정리 전 자료 · 종류를 골라주세요'?el.value+' 자료':m.summary;saveMat(m);render();}
   if(el.id==='emKind'&&UI.modal==='editMat'){UI.editDraft=snapEditDraft();UI.editDraft.kind=el.value;render();setTimeout(()=>{const t=$('#emText');if(t)t.focus();},0);}
 });
-function toggleSel(c){const f=UI.flow;if(!f)return;const i=f.selected.indexOf(c);if(i>=0)f.selected.splice(i,1);else{if(paceBlocked(c,f.whenMode==='now'?Date.now():f.when)){toast(`${CHMAP[c].name}${eunNeun(CHMAP[c].name)} 그날 이미 올렸어요.`);render();return;}f.selected.push(c);}if(c==='blog')f.blogOptOut=!f.selected.includes('blog');if(c==='place'&&f.selected.includes('place')&&!f.selected.includes('blog'))toast('플레이스 소식은 블로그 글이 있어야 떠요');render();}
+function toggleSel(c){
+  const f=UI.flow;if(!f||f.officialSubmitting)return;
+  const officialV2=useCreateV2()&&!!OFFICIAL_PLATFORM[c];
+  const i=f.selected.indexOf(c);
+  if(i>=0)f.selected.splice(i,1);
+  else{
+    if(!officialV2&&paceBlocked(c,f.whenMode==='now'?Date.now():f.when)){toast(`${CHMAP[c].name}${eunNeun(CHMAP[c].name)} 그날 이미 올렸어요.`);render();return;}
+    f.selected.push(c);
+  }
+  if(c==='blog')f.blogOptOut=!f.selected.includes('blog');
+  if(c==='place'&&f.selected.includes('place')&&!f.selected.includes('blog'))toast('플레이스 소식은 블로그 글이 있어야 떠요');
+  if(officialV2)void persistFlow();
+  render();
+}
 function setPhotoFromMats(f){
   const photos=f.mats.map(id=>M[id]).filter(m=>m&&m.src==='photo'&&m.thumb&&!m.archived);
   const p=photos.find(m=>m.id===f.photoMat)||photos[0];
@@ -3001,6 +3015,7 @@ function recordOfficialPost(f,platform,job){
     if(S.posts.length>40)S.posts=S.posts.slice(-40);
   }
   void persistFlow(true);
+  if(useCreateV2())queueMicrotask(()=>{if(UI.flow===f&&UI.view==='create')render();});
 }
 function rememberHandBlog(f){
   if(!f) return;
@@ -3058,9 +3073,10 @@ async function doApprove(){
   if(!plan.official.length)return;
   if(f.officialSubmitting)return;
   f.officialSubmitting=true;
+  render();
   try{await publishOfficialSelected(plan.official);}
   catch(e){toast(e?.message||'SNS 연결과 게시 설정을 확인해 주세요.');}
-  finally{f.officialSubmitting=false;}
+  finally{f.officialSubmitting=false;if(UI.flow===f)render();}
 }
 
 /* 파일 입력 */
