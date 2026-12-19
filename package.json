@@ -25,7 +25,8 @@
     "sns:test": "npm --prefix tools/sns-connector test",
     "db:media:dev": "node --env-file=.env_dev scripts/migrate-media.mjs",
     "db:ai-usage:dev": "node --env-file=.env_dev scripts/migrate-ai-usage.mjs",
-    "db:billing:dev": "node --env-file=.env_dev scripts/migrate-billing.mjs"
+    "db:billing:dev": "node --env-file=.env_dev scripts/migrate-billing.mjs",
+    "db:cs:dev": "node --env-file=.env_dev scripts/migrate-cs-dev.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"

@@ -17,9 +17,10 @@ describe("help phase 1", () => {
     expect(companyInfoLines()).toHaveLength(6);
   });
 
-  it("hides inquiry and notice answers that the screen does not offer yet", () => {
+  it("points inquiry answers at the help form and keeps unused channels out", () => {
     const text = HELP_FAQ.map((item) => `${item.question} ${item.answer}`).join("\n");
-    expect(text).not.toContain("문의 남기기");
+    expect(HELP_FAQ.find((item) => item.id === "shorts-fail")?.answer).toContain("문의 남기기");
+    expect(HELP_FAQ.find((item) => item.id === "refund")?.answer).toContain("문의 남기기");
     expect(text).not.toContain("카카오");
     expect(helpFaqFor("자주 묻는").length).toBeGreaterThan(1);
     expect(HELP_FAQ.find((item) => item.id === "blog")?.answer).toContain("제목 복사");
