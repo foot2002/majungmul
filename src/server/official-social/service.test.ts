@@ -358,6 +358,21 @@ describe("configuration and journal safety", () => {
       }).providers.youtube,
     ).toBeUndefined();
   });
+  it("configures Unified Login only with a valid Instagram configuration ID", () => {
+    const env = {
+      SNS_OAUTH_ORIGIN: origin,
+      CHANNEL_CREDENTIAL_KEY: "key",
+      INSTAGRAM_CLIENT_ID: "meta-app",
+      INSTAGRAM_CLIENT_SECRET: "meta-secret",
+    };
+    expect(
+      officialConfig({ ...env, INSTAGRAM_CONFIG_ID: " 123456789 " }).providers.instagram,
+    ).toMatchObject({ clientId: "meta-app", instagramConfigId: "123456789" });
+    expect(
+      officialConfig({ ...env, INSTAGRAM_CONFIG_ID: "invalid" }).providers.instagram,
+    ).toBeUndefined();
+    expect(officialConfig(env).providers.instagram).not.toHaveProperty("instagramConfigId");
+  });
   it("does not erase an encrypted journal when a transaction fails or the key changes", async () => {
     const f = await fixture();
     const cookie = await f.connected();

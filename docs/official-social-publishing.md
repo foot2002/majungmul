@@ -13,9 +13,11 @@ Instagram, Threads, Facebook 페이지, YouTube는 `올리기`에서 공식 OAut
 SNS_OAUTH_ORIGIN=https://dev.maonai.co.kr
 SNS_GRAPH_VERSION=v27.0
 
-# Instagram API with Instagram Login 앱의 ID / Secret
+# Instagram Unified Login: Meta 앱 ID / Secret + Instagram 로그인 구성 ID
+# 같은 Meta 앱을 사용하면 Facebook의 앱 ID / Secret과 같다.
 INSTAGRAM_CLIENT_ID=
 INSTAGRAM_CLIENT_SECRET=
+INSTAGRAM_CONFIG_ID=
 # Threads 앱의 ID / Secret
 THREADS_CLIENT_ID=
 THREADS_CLIENT_SECRET=
@@ -36,11 +38,27 @@ S3_USE_INSTANCE_ROLE=1
 
 각 환경의 실제 접속 주소와 `SNS_OAUTH_ORIGIN`이 일치해야 한다. IP 주소나 다른 도메인으로 접속해 연결을 시작하면 잘못된 출처로 거절된다. 로컬 `.env_dev`를 수정한 뒤에는 개발 서버를 재시작한다. Meta의 로그인 설정이 localhost를 허용하지 않는 경우 개발 도메인에서 검증한다.
 
+로컬 환경파일은 배포 파일에 포함되지 않는다. 로컬에 입력한 앱 ID와 시크릿은 개발서버의 `/etc/majungmul/.env_dev`에도 별도로 설정하고 `majungmul-dev` 서비스를 재시작해야 한다. 기존 암호화 키와 다른 환경의 설정은 유지한다.
+
+### Instagram 통합 로그인 설정
+
+1. Meta 앱의 **이용 사례 → Instagram API → API setup with Unified login**에서 사용할 구성을 선택한다.
+2. **앱 설정 → 기본 설정**의 Meta 앱 ID와 앱 시크릿을 `INSTAGRAM_CLIENT_ID`, `INSTAGRAM_CLIENT_SECRET`에 입력한다.
+3. 선택한 **Instagram 로그인 호환** 구성의 숫자 **구성 ID**를 `INSTAGRAM_CONFIG_ID`에 입력한다. 앱 ID나 계정 ID와는 다른 값이다.
+4. 아래 Instagram 콜백 주소를 리디렉션 URL에 등록하고, 구성에 `instagram_basic`, `instagram_content_publish` 권한이 포함되어 있는지 확인한다. 콘솔에서 추가로 필수인 권한은 해당 구성 안내를 따른다.
+5. 사이트에서 계정을 연결한다. 승인한 Instagram 계정이 여러 개면 게시할 계정을 직접 선택한다. 회원마다 승인한 계정과 토큰을 따로 저장하며 서비스 운영자의 계정으로 대체하지 않는다.
+
+구성 ID가 있으면 Meta 통합 로그인과 `graph.facebook.com`을 사용한다. BISU 토큰의 유효성·앱 ID·게시 권한·만료 정보를 확인하고, `/me/assigned_instagram_accounts`에서 승인된 계정을 조회한다. `/me`의 시스템 사용자 ID를 Instagram 계정 ID로 사용하지 않는다. 만료된 BISU 토큰은 계정을 다시 연결하며, 기존 Instagram용 토큰 갱신 API에 보내지 않는다.
+
+기존 **Instagram Login** 앱을 계속 쓰는 환경은 `INSTAGRAM_CONFIG_ID`를 비우고 기존 Instagram 전용 앱 ID·시크릿을 사용한다. 이 경우 `instagram_business_basic`, `instagram_business_content_publish` 권한을 사용한다. 두 로그인 방식 사이에 설정을 변경하면 기존 연결은 다시 승인해야 한다.
+
+공식 문서: [Instagram Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started), [토큰 검증](https://developers.facebook.com/docs/graph-api/reference/debug_token/).
+
 앱마다 다음 Redirect URI를 정확히 등록한다. 운영 앱에는 `dev.maonai.co.kr` 대신 `maonai.co.kr`을 쓴다. 로컬 Google 테스트는 `http://localhost:5180`을 별도로 등록한다.
 
 | 채널 | 개발 콜백 주소 | 필요한 권한 / 계정 |
 | --- | --- | --- |
-| Instagram | `https://dev.maonai.co.kr/api/sns/official?callback=instagram` | `instagram_business_basic`, `instagram_business_content_publish`; 프로페셔널 계정 |
+| Instagram | `https://dev.maonai.co.kr/api/sns/official?callback=instagram` | 통합 로그인: `instagram_basic`, `instagram_content_publish`; 프로페셔널 계정 |
 | Threads | `https://dev.maonai.co.kr/api/sns/official?callback=threads` | `threads_basic`, `threads_content_publish` |
 | Facebook | `https://dev.maonai.co.kr/api/sns/official?callback=facebook` | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`; 게시 권한이 있는 페이지 |
 | YouTube | `https://dev.maonai.co.kr/api/sns/official?callback=youtube` | `youtube.upload`, `youtube.readonly`; 업로드할 YouTube 채널 |

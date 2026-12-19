@@ -10,7 +10,7 @@ import {
   type Publication,
 } from "./shared";
 
-// Official protocols checked 2026-12-16; this module runs only on the server.
+// Official protocols checked 2026-12-20; this module runs only on the server.
 const SCOPES: Record<Platform, string[]> = {
   instagram: ["instagram_business_basic", "instagram_business_content_publish"],
   threads: ["threads_basic", "threads_content_publish"],
@@ -52,7 +52,8 @@ function url(base: string, params: Record<string, string>): string {
 }
 function base(platform: Platform, config: ProviderConfig): string {
   if (platform === "threads") return "https://graph.threads.com/v1.0";
-  return `https://graph.${platform === "instagram" ? "instagram" : "facebook"}.com/${config.graphVersion}`;
+  const legacyInstagram = platform === "instagram" && !config.instagramConfigId;
+  return `https://graph.${legacyInstagram ? "instagram" : "facebook"}.com/${config.graphVersion}`;
 }
 const bearer = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}` });
 function post(values: Record<string, string>, token?: string): RequestInit {
@@ -124,9 +125,13 @@ async function json(
   }
   return data;
 }
-function checkScopes(platform: Platform, granted: unknown): void {
+function checkScopes(
+  platform: Platform,
+  granted: unknown,
+  requiredScopes = SCOPES[platform],
+): void {
   const values = Array.isArray(granted) ? granted : str(granted).split(/[ ,]+/);
-  if (!SCOPES[platform].every((scope) => values.includes(scope)))
+  if (!requiredScopes.every((scope) => values.includes(scope)))
     throw new SocialError("게시 권한을 모두 허용한 후 계정을 다시 연결해 주세요.", 403);
 }
 function tokenResult(data: Json, accounts: Account[], selectedAccountId?: string): Tokens {
@@ -148,6 +153,16 @@ export function authorizationUrl(
   state: string,
   verifier: string,
 ): string {
+  if (platform === "instagram" && config.instagramConfigId)
+    return url("https://www.facebook.com/dialog/oauth", {
+      client_id: config.clientId,
+      config_id: config.instagramConfigId,
+      redirect_uri: config.redirectUri,
+      response_type: "code",
+      override_default_response_type: "true",
+      state,
+      prompt: "login",
+    });
   const host = {
     instagram: "https://www.instagram.com/oauth/authorize",
     threads: "https://threads.com/oauth/authorize",
@@ -173,6 +188,101 @@ export function authorizationUrl(
   });
 }
 
+async function exchangeUnifiedInstagram(
+  config: ProviderConfig,
+  code: string,
+  fetcher: Fetcher,
+): Promise<Tokens> {
+  const endpoint = base("instagram", config);
+  const data = await json(
+    fetcher,
+    url(`${endpoint}/oauth/access_token`, {
+      client_id: config.clientId,
+      client_secret: config.clientSecret,
+      redirect_uri: config.redirectUri,
+      code: code.replace(/#_$/, ""),
+    }),
+  );
+  const accessToken = required(data["access_token"]);
+  const debug = object(
+    (
+      await json(fetcher, url(`${endpoint}/debug_token`, { input_token: accessToken }), {
+        headers: bearer(`${config.clientId}|${config.clientSecret}`),
+      })
+    )["data"],
+  );
+  if (debug["is_valid"] !== true || debug["app_id"] !== config.clientId)
+    throw new SocialError("Instagram 계정을 다시 연결해 주세요.", 401);
+  checkScopes("instagram", debug["scopes"], ["instagram_basic", "instagram_content_publish"]);
+  // BISU tokens may have no scheduled expiry (expires_at: 0). Keep a finite,
+  // JSON-safe value while still respecting any earlier data-access expiry.
+  const expiration = (value: unknown): number => {
+    if (
+      typeof value !== "number" ||
+      !Number.isSafeInteger(value) ||
+      value < 0 ||
+      value > Number.MAX_SAFE_INTEGER / 1000
+    )
+      throw new SocialError("SNS 토큰 만료 정보를 확인할 수 없습니다.", 502);
+    return value === 0 ? Number.MAX_SAFE_INTEGER : value * 1000;
+  };
+  const expiresAt = Math.min(
+    expiration(debug["expires_at"]),
+    debug["data_access_expires_at"] === undefined
+      ? Number.MAX_SAFE_INTEGER
+      : expiration(debug["data_access_expires_at"]),
+  );
+  if (expiresAt <= Date.now())
+    throw new SocialError("SNS 연결이 만료되었습니다. 다시 연결해 주세요.", 401);
+  const business = await json(fetcher, url(`${endpoint}/me`, { fields: "client_business_id" }), {
+    headers: bearer(accessToken),
+  });
+  const clientBusinessId = required(business["client_business_id"]);
+  const accounts: Account[] = [];
+  let after = "";
+  for (let page = 0; page < 10; page++) {
+    const result = await json(
+      fetcher,
+      url(`${endpoint}/me/assigned_instagram_accounts`, {
+        fields: "id,username",
+        limit: "100",
+        ...(after ? { after } : {}),
+      }),
+      { headers: bearer(accessToken) },
+    );
+    for (const entry of list(result["data"])) {
+      const account = { id: required(entry["id"]), name: required(entry["username"]) };
+      if (!accounts.some((item) => item.id === account.id)) accounts.push(account);
+    }
+    const paging = object(result["paging"]);
+    if (!paging["next"]) break;
+    after = required(object(paging["cursors"])["after"]);
+    if (page === 9)
+      throw new SocialError("계정 목록이 너무 많습니다. 연결할 계정 범위를 줄여 주세요.", 400);
+  }
+  if (!accounts.length)
+    throw new SocialError("연결할 Instagram 프로페셔널 계정을 선택하고 권한을 허용해 주세요.", 403);
+  return {
+    accessToken,
+    expiresAt,
+    accounts,
+    instagramLogin: "unified",
+    clientBusinessId,
+    ...(accounts.length === 1 ? { selectedAccountId: accounts[0]!.id } : {}),
+  };
+}
+
+function checkInstagramLogin(platform: Platform, config: ProviderConfig, tokens: Tokens): void {
+  if (
+    platform === "instagram" &&
+    Boolean(config.instagramConfigId) !== (tokens.instagramLogin === "unified")
+  )
+    throw new SocialError(
+      "Instagram 로그인 설정이 변경되었습니다. 계정을 다시 연결해 주세요.",
+      401,
+    );
+}
+
 export async function exchangeCode(
   platform: Platform,
   config: ProviderConfig,
@@ -180,6 +290,8 @@ export async function exchangeCode(
   verifier: string,
   fetcher: Fetcher = fetch,
 ): Promise<Tokens> {
+  if (platform === "instagram" && config.instagramConfigId)
+    return exchangeUnifiedInstagram(config, code, fetcher);
   const params = {
     client_id: config.clientId,
     client_secret: config.clientSecret,
@@ -325,9 +437,12 @@ export async function refreshTokens(
   tokens: Tokens,
   fetcher: Fetcher = fetch,
 ): Promise<Tokens> {
+  checkInstagramLogin(platform, config, tokens);
   if (platform !== "youtube" && tokens.expiresAt <= Date.now())
     throw new SocialError("SNS 연결이 만료되었습니다. 다시 연결해 주세요.", 401);
-  if (platform === "facebook") return tokens;
+  // BISU tokens do not use ig_refresh_token. Expired connections require OAuth again.
+  if (platform === "facebook" || (platform === "instagram" && config.instagramConfigId))
+    return tokens;
   let data: Json;
   if (platform === "youtube") {
     if (!tokens.refreshToken) throw new SocialError("YouTube 계정을 다시 연결해 주세요.", 401);
@@ -725,6 +840,7 @@ export async function publishOfficial(
   input: PublishInput,
   fetcher: Fetcher = fetch,
 ): Promise<Publication> {
+  checkInstagramLogin(platform, config, tokens);
   if (tokens.expiresAt <= Date.now())
     throw new SocialError("SNS 연결이 만료되었습니다. 다시 연결해 주세요.", 401);
   const account = tokens.accounts.find((candidate) => candidate.id === tokens.selectedAccountId);

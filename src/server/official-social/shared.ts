@@ -5,6 +5,7 @@ export type ProviderConfig = {
   clientSecret: string;
   redirectUri: string;
   graphVersion: string;
+  instagramConfigId?: string;
 };
 export type Account = { id: string; name: string; accessToken?: string };
 export type Tokens = {
@@ -13,6 +14,8 @@ export type Tokens = {
   expiresAt: number;
   accounts: Account[];
   selectedAccountId?: string;
+  instagramLogin?: "unified";
+  clientBusinessId?: string;
 };
 export type ProviderMedia = { url: string; mimeType: string; bytes?: Uint8Array };
 export type PublishInput = {
