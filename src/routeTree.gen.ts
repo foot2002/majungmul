@@ -14,6 +14,9 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BillingRouteImport } from './routes/billing'
 import { Route as DataDeletionRouteImport } from './routes/data-deletion'
 import { Route as GuideRouteImport } from './routes/guide'
+import { Route as HelpRouteImport } from './routes/help'
+import { Route as NoticeRouteImport } from './routes/notice'
+import { Route as PartnersRouteImport } from './routes/partners'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
@@ -79,6 +82,21 @@ const DataDeletionRoute = DataDeletionRouteImport.update({
 const GuideRoute = GuideRouteImport.update({
   id: '/guide',
   path: '/guide',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HelpRoute = HelpRouteImport.update({
+  id: '/help',
+  path: '/help',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NoticeRoute = NoticeRouteImport.update({
+  id: '/notice',
+  path: '/notice',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PartnersRoute = PartnersRouteImport.update({
+  id: '/partners',
+  path: '/partners',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PricingRoute = PricingRouteImport.update({
@@ -293,6 +311,9 @@ export interface FileRoutesByFullPath {
   '/billing': typeof BillingRouteWithChildren
   '/data-deletion': typeof DataDeletionRoute
   '/guide': typeof GuideRouteWithChildren
+  '/help': typeof HelpRoute
+  '/notice': typeof NoticeRoute
+  '/partners': typeof PartnersRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
@@ -339,6 +360,9 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/data-deletion': typeof DataDeletionRoute
+  '/help': typeof HelpRoute
+  '/notice': typeof NoticeRoute
+  '/partners': typeof PartnersRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
@@ -387,6 +411,9 @@ export interface FileRoutesById {
   '/billing': typeof BillingRouteWithChildren
   '/data-deletion': typeof DataDeletionRoute
   '/guide': typeof GuideRouteWithChildren
+  '/help': typeof HelpRoute
+  '/notice': typeof NoticeRoute
+  '/partners': typeof PartnersRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
@@ -437,6 +464,9 @@ export interface FileRouteTypes {
     | '/billing'
     | '/data-deletion'
     | '/guide'
+    | '/help'
+    | '/notice'
+    | '/partners'
     | '/pricing'
     | '/privacy'
     | '/terms'
@@ -483,6 +513,9 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/data-deletion'
+    | '/help'
+    | '/notice'
+    | '/partners'
     | '/pricing'
     | '/privacy'
     | '/terms'
@@ -530,6 +563,9 @@ export interface FileRouteTypes {
     | '/billing'
     | '/data-deletion'
     | '/guide'
+    | '/help'
+    | '/notice'
+    | '/partners'
     | '/pricing'
     | '/privacy'
     | '/terms'
@@ -579,6 +615,9 @@ export interface RootRouteChildren {
   BillingRoute: typeof BillingRouteWithChildren
   DataDeletionRoute: typeof DataDeletionRoute
   GuideRoute: typeof GuideRouteWithChildren
+  HelpRoute: typeof HelpRoute
+  NoticeRoute: typeof NoticeRoute
+  PartnersRoute: typeof PartnersRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
@@ -647,6 +686,27 @@ declare module '@tanstack/react-router' {
       path: '/guide'
       fullPath: '/guide'
       preLoaderRoute: typeof GuideRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/help': {
+      id: '/help'
+      path: '/help'
+      fullPath: '/help'
+      preLoaderRoute: typeof HelpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notice': {
+      id: '/notice'
+      path: '/notice'
+      fullPath: '/notice'
+      preLoaderRoute: typeof NoticeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/partners': {
+      id: '/partners'
+      path: '/partners'
+      fullPath: '/partners'
+      preLoaderRoute: typeof PartnersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pricing': {
@@ -1002,6 +1062,9 @@ const rootRouteChildren: RootRouteChildren = {
   BillingRoute: BillingRouteWithChildren,
   DataDeletionRoute: DataDeletionRoute,
   GuideRoute: GuideRouteWithChildren,
+  HelpRoute: HelpRoute,
+  NoticeRoute: NoticeRoute,
+  PartnersRoute: PartnersRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,

@@ -155,6 +155,7 @@ export function v2AppNav(input: {
   plan: string;
   loggedIn: boolean;
   accountOpen: boolean;
+  helpHref?: string;
 }) {
   const current = (id: string) => input.view === id ? ` aria-current="page"` : "";
   const sideItem = (id: string, label: string, icon: string) => `<button type="button" class="mj-v2-side-item" data-act="nav" data-v="${id}"${current(id)}>${v2Icon(icon, 22)}<span>${esc(label)}</span></button>`;
@@ -174,6 +175,7 @@ export function v2AppNav(input: {
     <div class="mj-v2-side-foot">
       <a href="${input.loggedIn ? "/billing" : "/pricing"}">${v2Icon("card", 22)}<span><b>요금제</b>${input.plan ? `<span>${esc(input.plan)}</span>` : ""}</span>${chev}</a>
       <a href="/guide">${v2Icon("book", 22)}<span><b>사용법</b></span>${chev}</a>
+      <a href="${esc(input.helpHref || "/help?from=app")}">${v2Icon("help", 22)}<span><b>고객센터</b></span>${chev}</a>
       ${account}
     </div>`;
   const bottom = NAV.map((item) => {

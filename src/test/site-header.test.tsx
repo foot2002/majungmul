@@ -96,9 +96,10 @@ describe("site header", () => {
   it("adds the guide links to the common footer and the signed-in shop button", () => {
     mount(html(<GuidePage />));
     const footer = document.querySelector("footer nav")!;
-    expect(footer.querySelector('a[href="/guide"]')?.textContent).toBe("사용법");
-    expect(footer.querySelector('a[href="/guide/accounts"]')?.textContent).toBe("채널 만들기");
-    expect(footer.querySelector('a[href="/pricing"]')?.textContent).toBe("요금제");
+    expect(footer.querySelector('a[href="/notice"]')?.textContent).toBe("공지사항");
+    expect(footer.querySelector('a[href="/help"]')?.textContent).toBe("고객센터");
+    expect(footer.querySelector('a[href="/partners"]')?.textContent).toBe("제휴·총판 문의");
+    expect(footer.querySelector('a[href="/privacy"]')?.textContent).toBe("개인정보처리방침");
     mount(publicHeaderMarkup({ current: "home", signedIn: true }));
     expect(document.body.textContent).toContain("내 가게로");
     expect(document.body.textContent).not.toContain("무료로 시작");
