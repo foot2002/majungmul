@@ -7,3 +7,7 @@ export const SUPPORT_CATEGORIES = [
 ] as const;
 
 export type SupportCategory = (typeof SUPPORT_CATEGORIES)[number]["id"];
+
+export function supportPlanLabel(planName?: string | null) {
+  return planName === "베이직" || planName === "프로" ? planName : "무료 체험";
+}

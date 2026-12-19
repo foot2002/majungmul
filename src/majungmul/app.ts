@@ -45,7 +45,7 @@ function saveHelpContext(){
   const views={home:'오늘',status:'현황',create:'새 글',store:'우리 가게',library:'자료함'};
   const step=UI.flow?flowCreateStep(UI.flow):0;
   const draft=UI.view==='create'&&step?`${step}/4 ${step===3?'쇼츠':step===4?'올리기':'글'}`:'';
-  const plan=freeMode||exampleMode?'무료 체험':'';
+  const plan='무료 체험';
   try{sessionStorage.setItem('mj_help_context',JSON.stringify({shop:(S.profile&&S.profile.name)||'',plan,screen:views[UI.view]||'',draft,device:window.matchMedia('(max-width: 960px)').matches?'휴대폰 화면':'PC 화면'}));}catch(_){}
 }
 function appHelpHref(){saveHelpContext();return '/help?from=app'+(entryMode==='guest'||entryMode==='example'?'&mode='+entryMode:'');}

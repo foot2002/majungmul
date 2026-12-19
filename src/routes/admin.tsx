@@ -359,7 +359,7 @@ function AdminPage() {
       <main className="admin-gate">
         <h1>마중물ON 관리</h1>
         <p>{error || "관리자만 들어올 수 있어요."}</p>
-        <a className="btn dark" href="/">가게 화면으로</a>
+        <a className="btn primary" href="/">가게 화면으로</a>
       </main>
     );
   }
