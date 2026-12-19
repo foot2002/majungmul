@@ -26,7 +26,7 @@ function backFromApp(mode?: string) {
   location.assign(`/?${query.toString()}`);
 }
 
-export function HelpPage({ fromApp = false, mode }: { fromApp?: boolean; mode?: string }) {
+export function HelpPage({ fromApp = false, mode }: { fromApp?: boolean; mode?: string | undefined }) {
   const [chip, setChip] = useState<(typeof HELP_FAQ_CHIPS)[number]>("자주 묻는");
   const items = useMemo(() => helpFaqFor(chip), [chip]);
   const hours = COMPANY.supportHours.trim();

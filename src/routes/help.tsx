@@ -3,8 +3,8 @@ import { HelpPage } from "@/site/help-page";
 
 export const Route = createFileRoute("/help")({
   validateSearch: (search: Record<string, unknown>) => ({
-    from: search.from === "app" ? ("app" as const) : undefined,
-    mode: search.mode === "guest" || search.mode === "example" ? search.mode : undefined,
+    from: search["from"] === "app" ? ("app" as const) : undefined,
+    mode: search["mode"] === "guest" || search["mode"] === "example" ? search["mode"] : undefined,
   }),
   head: () => ({
     meta: [
