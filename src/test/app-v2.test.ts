@@ -43,6 +43,19 @@ describe("v2 today", () => {
     expect(html).toContain('d="M4 8h3l2-3h6l2 3h3v11H4z"');
   });
 
+  it("shows one important notice line that opens the detail page", () => {
+    const withNotice = viewV2Home({
+      greeting: false, shop: "온기카페", quota: "", quotaHref: "/pricing",
+      draft: null, todos: [], topics: [], question: "질문", answer: "", showMic: false,
+      weekCount: 0, weekGoal: 3, photoCount: 0, storyCount: 0, thumbs: [],
+      notice: { id: "n1", categoryLabel: "점검", title: "새벽 점검이 있어요" },
+    });
+    expect(withNotice).toContain('href="/notice/n1"');
+    expect(withNotice).toContain("새벽 점검이 있어요");
+    expect(withNotice).toContain('data-act="noticeHide"');
+    expect(html).not.toContain("mj-v2-home-notice");
+  });
+
   it("keeps a draft without a photo in a square pencil slot", () => {
     const bare = viewV2Home({
       greeting: false, shop: "온기카페", quota: "", quotaHref: "/pricing",

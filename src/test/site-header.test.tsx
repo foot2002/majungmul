@@ -20,12 +20,13 @@ function mount(markup: string) {
 
 function expectNav(root: ParentNode, current: string | null) {
   const nav = root.querySelector('nav[aria-label="사이트 메뉴"]')!;
-  const links = [...nav.querySelectorAll("a")].map((anchor) => [anchor.textContent, anchor.getAttribute("href"), anchor.getAttribute("aria-current")]);
+  const links = [...nav.querySelectorAll(":scope > a")].map((anchor) => [anchor.textContent, anchor.getAttribute("href"), anchor.getAttribute("aria-current")]);
   expect(links).toEqual([
     ["사용법", "/guide", current === "사용법" ? "page" : null],
     ["채널 만들기", "/guide/accounts", current === "채널 만들기" ? "page" : null],
     ["요금제", "/pricing", current === "요금제" ? "page" : null],
   ]);
+  expect(nav.querySelector(".mj-site-talk-btn")?.textContent).toBe("소통하기 ▾");
 }
 
 describe("site header", () => {
@@ -97,7 +98,7 @@ describe("site header", () => {
     mount(html(<GuidePage />));
     const footer = document.querySelector("footer nav")!;
     expect(footer.querySelector('a[href="/notice"]')?.textContent).toBe("공지사항");
-    expect(footer.querySelector('a[href="/help"]')?.textContent).toBe("고객센터");
+    expect(footer.querySelector('a[href="/help"]')?.textContent).toBe("소통하기");
     expect(footer.querySelector('a[href="/partners"]')?.textContent).toBe("제휴·총판 문의");
     expect(footer.querySelector('a[href="/privacy"]')?.textContent).toBe("개인정보처리방침");
     mount(publicHeaderMarkup({ current: "home", signedIn: true }));
@@ -117,5 +118,29 @@ describe("site header", () => {
     mount(publicHeaderMarkup({ current: "pricing", signedIn: true }));
     expect(document.querySelector(".mj-site-actions")?.textContent).toContain("내 가게로");
     expect(document.querySelector(".mj-site-actions")?.textContent).not.toContain("무료로 시작");
+  });
+
+  it("opens the talk menu with the five support links", () => {
+    mount(publicHeaderMarkup({ current: "talk" }));
+    installPublicHeader();
+    const button = document.querySelector<HTMLButtonElement>(".mj-site-talk-btn")!;
+    expect(button.getAttribute("aria-haspopup")).toBe("true");
+    expect(button.classList.contains("is-current")).toBe(true);
+    button.click();
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    const menu = document.querySelector<HTMLElement>(".mj-site-talk-menu")!;
+    expect(menu.hidden).toBe(false);
+    expect([...menu.querySelectorAll("a")].map((anchor) => anchor.getAttribute("href"))).toEqual([
+      "/notice",
+      "/help#faq",
+      "/help/ask",
+      "/help/my",
+      "/partners",
+    ]);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(menu.hidden).toBe(true);
+    const drawer = document.querySelector(".mj-site-drawer")!;
+    expect(drawer.textContent).toContain("소통하기");
+    expect(drawer.querySelector('a[href="/?mode=guest"]')?.textContent).toBe("무료로 시작");
   });
 });

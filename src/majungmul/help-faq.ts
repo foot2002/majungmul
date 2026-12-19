@@ -83,7 +83,7 @@ export const HELP_FAQ: HelpFaq[] = [
     category: "요금·결제",
     frequent: false,
     question: "환불은 어떻게 하나요?",
-    answer: "고객센터 ‘문의 남기기’에서 결제·환불로 남겨 주세요.",
+    answer: "소통하기 ‘문의 남기기’에서 결제·환불로 남겨 주세요.",
   },
   {
     id: "password",
