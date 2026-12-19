@@ -64,24 +64,20 @@ beforeEach(() => {
   vi.resetModules();
   left = 2;
   window.history.replaceState(null, "", "/?mode=guest");
-  mocks.config
-    .mockReset()
-    .mockResolvedValue({
-      environment: "dev",
-      defaultProvider: "openai",
-      providers: [{ id: "openai", configured: true, label: "ChatGPT" }],
-    });
-  mocks.script
-    .mockReset()
-    .mockResolvedValue({
-      title: "오늘의 한 잔",
-      accent: "유자 라떼",
-      scenes: Array.from({ length: 3 }, () => ({
-        narration: "따뜻한 유자 라떼 한 잔 어때요?",
-        visual: "사진 속 음료를 가까이 보여준다",
-        photoIndex: 0,
-      })),
-    });
+  mocks.config.mockReset().mockResolvedValue({
+    environment: "dev",
+    defaultProvider: "openai",
+    providers: [{ id: "openai", configured: true, label: "ChatGPT" }],
+  });
+  mocks.script.mockReset().mockResolvedValue({
+    title: "오늘의 한 잔",
+    accent: "유자 라떼",
+    scenes: Array.from({ length: 3 }, () => ({
+      narration: "따뜻한 유자 라떼 한 잔 어때요?",
+      visual: "사진 속 음료를 가까이 보여준다",
+      photoIndex: 0,
+    })),
+  });
   mocks.charge.mockReset().mockResolvedValue({ ok: true });
   mocks.record.mockReset().mockImplementation(
     (_project, options) =>
@@ -288,3 +284,26 @@ it("shows a cancelled attempt as unfinished without charging or showing a comple
   expect(document.querySelector('video[aria-label="완성된 쇼츠"]')).toBeNull();
   expect(mocks.charge).not.toHaveBeenCalled();
 });
+
+it.each(["making", "done"])(
+  "does not resume cleared %s generation as an active job",
+  async (state) => {
+    const studio = await openSettings();
+    await startRecording();
+    if (state === "done") {
+      completeRecording(recording());
+      await expectDone();
+    }
+    fireEvent.click(el("[data-act=v2Menu]"));
+    await waitFor(() => expect(el("[data-act=v2Menu]")).toHaveAttribute("aria-expanded", "true"));
+    fireEvent.click(el("[data-act=v2Leave]"));
+    await waitFor(() => expect(el("[data-act=v2Resume][data-v=continue]")).toBeInTheDocument());
+    fireEvent.click(el("[data-act=v2Resume][data-v=continue]"));
+    await waitFor(() => expect(el("[data-act=v2Resume][data-v=continue]")).toBeNull());
+    expect(studio.shortsStudioSnapshot()).toMatchObject({ busy: false, resultUrl: "" });
+    expect(document.body.textContent).not.toContain("쇼츠를 만들고 있어요");
+    expect(el("[data-act=shortsGenerate]")).toBeInTheDocument();
+    expect(mocks.record).toHaveBeenCalledOnce();
+    expect(mocks.charge).toHaveBeenCalledTimes(state === "done" ? 1 : 0);
+  },
+);

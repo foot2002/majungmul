@@ -1483,6 +1483,8 @@ function viewV2Shorts(f){
   if(!exampleMode&&snap.busy) screen='making';
   else if(!exampleMode&&snap.error&&(UI.v2Shorts==='making'||UI.v2Shorts==='failed')) screen='failed';
   else if(!exampleMode&&snap.resultUrl&&(screen==='making'||screen==='done')) screen='done';
+  // Leaving the flow clears the studio; resuming must not show a job that no longer exists.
+  else if(!exampleMode&&UI.v2ShortsUser&&screen==='making') screen='settings';
   const left=snap.shortsLeft;
   const allowance=exampleMode?'쇼츠 1편을 써요 · 남은 2편 → 1편':freeMode?(snap.guestNote||(left==null?'무료 쇼츠 횟수를 확인하고 있어요':`무료 쇼츠 2편 중 ${left}편 남았어요`)):left==null?'쇼츠 1편은 영상이 다 만들어진 뒤에 빠져요':`쇼츠 1편을 써요 · 남은 ${left}편 → ${Math.max(0,left-1)}편`;
   if(exampleMode&&screen==='making') armExampleShortsSteps(!!UI.v2ShortsUser);
