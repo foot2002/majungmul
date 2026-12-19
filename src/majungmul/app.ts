@@ -2359,8 +2359,26 @@ function updateSetupNext(){
   const p=S.profile,ready=!!(p.name.trim()&&p.area.trim()&&p.hours.trim());
   next.disabled=!ready;next.classList.toggle('primary',ready);next.textContent=ready?'다음':'이름·동네·영업시간을 적어주세요';
 }
+function updateV2HourInput(el){
+  const field=el.dataset.v2hour;
+  if(!['open','close','breakStart','breakEnd'].includes(field))return;
+  const h=ensureV2Hours(); h[field]=el.value;
+  if(field==='open'||field==='close')h.custom=true;
+  UI.v2HoursFree=false; UI.v2HoursTouched=true;
+  // Native time inputs can emit change for each segment. Keep the input and
+  // picker mounted so the next hour/minute/AM-PM edit retains its focus.
+  const root=el.closest('.mj-v2-flow'); if(!root)return;
+  const free=root.querySelector('[data-v2hours-free]');if(free)free.hidden=true;
+  root.querySelectorAll('[data-act=v2HourPreset],[data-act=v2HourCustom]').forEach(button=>{
+    const on=button.dataset.act==='v2HourCustom'?h.custom:!h.custom&&button.dataset.v===`${h.open}|${h.close}`;
+    button.classList.toggle('is-on',on);button.setAttribute('aria-pressed',String(on));
+  });
+  const preview=root.querySelector('[data-v2hours-preview]');
+  if(preview)preview.textContent=v2HoursSentence(h)||'여는 날과 시간을 모두 골라 주세요';
+}
 document.addEventListener('input',e=>{
   const el=e.target;
+  if(el.dataset.v2hour){updateV2HourInput(el);return;}
   if(el.id==='authPass'||el.id==='authPass2'||el.id==='authTerms'){paintSignupRules();return;}
   if(el.id==='libQ'){UI.libQ=el.value;const pos=el.selectionStart;render();const n=$('#libQ');if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(_){}}return;}
   if(el.id==='qAsk'){UI.qAsk=el.value;return;}
@@ -2381,7 +2399,7 @@ document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='prepMore')UI.
 document.addEventListener('change',e=>{
   const el=e.target;
   if(el.id==='aiProvider'||el.id==='menuProvider'){cancelPhotoPreparation();generationGate.cancel();stopMenuImport();UI.menuError='';saveAiPreference(el.value);applyAiProvider(el.value);if(UI.flow)UI.flow.generateError='';S.topics=null;persist();render();runQueue();return;}
-  if(el.dataset.v2hour){const h=ensureV2Hours(); h[el.dataset.v2hour]=el.value; h.custom=true; UI.v2HoursFree=false; UI.v2HoursTouched=true; render(); return;}
+  if(el.dataset.v2hour){updateV2HourInput(el);return;}
   if(el.dataset.sel){toggleSel(el.dataset.sel);}
   if(el.dataset.mr&&UI.menuReview){UI.menuReview[Number(el.dataset.mr)].ok=el.checked;}
   if(el.dataset.kind&&M[el.dataset.kind]){const m=M[el.dataset.kind];m.kind=el.value;m.status='ready';m.summary=m.summary==='정리 전 자료 · 종류를 골라주세요'?el.value+' 자료':m.summary;saveMat(m);render();}

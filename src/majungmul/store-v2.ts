@@ -101,6 +101,7 @@ export function v2ParseHours(sentence: string): V2HoursDraft | null {
 export function v2HoursSentence(draft: V2HoursDraft) {
   const openDays = V2_DAYS.filter((day) => draft.days.includes(day));
   if (!openDays.length || !draft.open || !draft.close) return "";
+  if (draft.breakOn && (!draft.breakStart || !draft.breakEnd)) return "";
   const closed = V2_DAYS.filter((day) => !draft.days.includes(day));
   const range = compressDays(openDays);
   const br = draft.breakOn && draft.breakStart && draft.breakEnd ? ` · 브레이크 ${draft.breakStart}–${draft.breakEnd}` : "";
@@ -250,11 +251,11 @@ export function viewV2Fill(input: {
       <label class="mj-v2-field"><span>동네</span><input class="mj-v2-input" data-field="area" value="${esc(input.area)}" placeholder="예) 성수동"></label>
       ${edit ? `<button type="button" class="mj-v2-textlink" data-act="v2Edit" data-v="3">영업시간 고치기 · ${esc(input.hoursSaved || "아직 없어요")}</button>` : ""}`;
   } else if (input.step === 3) {
-    const sentence = input.hoursFree ? (input.hoursText || input.hoursSaved) : (v2HoursSentence(input.hours) || input.hoursSaved);
+    const sentence = input.hoursFree ? (input.hoursText || input.hoursSaved) : v2HoursSentence(input.hours);
     const presetOn = (open: string, close: string) => !input.hours.custom && input.hours.open === open && input.hours.close === close;
     const savedField = input.hoursFree ? `<label class="mj-v2-field"><span>지금 저장된 영업시간</span><input class="mj-v2-input" data-v2hoursfree value="${esc(input.hoursText || input.hoursSaved)}"></label><p class="mj-v2-helptext">이 문장은 칩으로 옮길 수 없어요. 아래를 고르면 새 영업시간으로 바뀌어요.</p>` : "";
     body = `<div><h1>언제 문을 여나요?</h1></div>
-      ${savedField}
+      ${savedField ? `<div data-v2hours-free>${savedField}</div>` : ""}
       <div><b class="mj-v2-label">여는 날 <span>· 쉬는 날은 눌러서 끄세요</span></b>
         <div class="mj-v2-days">${V2_DAYS.map((day) => chip(day, input.hours.days.includes(day), "v2HourDay", `data-v="${day}"`)).join("")}</div>
       </div>
@@ -268,7 +269,7 @@ export function viewV2Fill(input: {
       </div>
       <button type="button" class="mj-v2-switchrow" data-act="v2Break" role="switch" aria-checked="${input.hours.breakOn}"><span>브레이크 타임이 있어요</span><i class="${input.hours.breakOn ? "is-on" : ""}"></i></button>
       ${input.hours.breakOn ? `<div class="mj-v2-times"><label><span class="sr">브레이크 시작</span><input class="mj-v2-input" type="time" data-v2hour="breakStart" value="${esc(input.hours.breakStart)}"></label><span>~</span><label><span class="sr">브레이크 끝</span><input class="mj-v2-input" type="time" data-v2hour="breakEnd" value="${esc(input.hours.breakEnd)}"></label></div>` : ""}
-      <div class="mj-v2-preview"><span>글에는 이렇게 들어가요</span><b>${esc(sentence || "여는 날과 시간을 골라 주세요")}</b></div>`;
+      <div class="mj-v2-preview"><span>글에는 이렇게 들어가요</span><b data-v2hours-preview>${esc(sentence || "여는 날과 시간을 모두 골라 주세요")}</b></div>`;
   } else if (input.step === 4) {
     body = `<div><h1>우리 가게는 어떤 곳인가요?</h1></div>
       ${input.traits.map((group) => `<div><b class="mj-v2-label">${esc(group.label)}</b><div class="mj-v2-chips">${group.options.map((option) => chip(option, group.selected.includes(option), "fieldChip", `data-k="${esc(group.key)}" data-v="${esc(option)}"`)).join("")}</div></div>`).join("")}
