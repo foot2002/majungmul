@@ -85,11 +85,6 @@ export async function ensureBillingServices(db: Sql) {
     values (${plan.name}, '', 'active', ${plan.period}, ${plan.createLimit}, ${plan.editLimit}, ${plan.pointAmount}, 'trial', ${plan.pointPeriod}, ${plan.monthlyPosts}, ${plan.storageLabel}, ${plan.makePriority})
     on conflict (code) do nothing
   `;
-  await db`
-    update services
-    set create_limit = ${plan.createLimit}
-    where code = 'trial' and (create_limit is null or create_limit <= 0)
-  `;
 }
 
 export async function grantTrial(db: Sql, userId: string) {

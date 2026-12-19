@@ -78,20 +78,23 @@ async function openCycle(
   period: Period,
   pointAmount: number,
   now: Date,
+  write = true,
 ) {
   const start = periodStart(period, now);
-  await db`
-    insert into member_point_cycles (user_id, service_grant_id, period_start, charged, spent)
-    values (${userId}::uuid, ${grantId}::uuid, ${start}, ${pointAmount}, 0)
-    on conflict (service_grant_id, period_start) do nothing
-  `;
+  if (write) {
+    await db`
+      insert into member_point_cycles (user_id, service_grant_id, period_start, charged, spent)
+      values (${userId}::uuid, ${grantId}::uuid, ${start}, ${pointAmount}, 0)
+      on conflict (service_grant_id, period_start) do nothing
+    `;
+  }
   const rows = await db`
     select charged, spent
     from member_point_cycles
     where service_grant_id = ${grantId}::uuid and period_start = ${start}
     limit 1
   `;
-  const chargedRaw = Number(rows[0]?.["charged"] || 0);
+  const chargedRaw = Number(rows[0]?.["charged"] ?? (write ? 0 : pointAmount));
   const spentRaw = Number(rows[0]?.["spent"] || 0);
   const scale = shortScale(Math.max(chargedRaw, spentRaw));
   const charged = Math.floor(chargedRaw / scale);
@@ -99,7 +102,7 @@ async function openCycle(
   return { start, charged, spent, remaining: Math.max(0, charged - spent), scale };
 }
 
-export async function readPointBalance(db: Sql, userId: string, now = new Date()) {
+export async function readPointBalance(db: Sql, userId: string, now = new Date(), writeCycle = true) {
   const grants = await db`
     select g.id, g.status, g.period, g.point_period, g.point_amount, g.starts_at, g.ends_at, s.name, s.code, s.status as service_status
     from member_service_grants g
@@ -119,7 +122,7 @@ export async function readPointBalance(db: Sql, userId: string, now = new Date()
     const active = String(row["status"]) === "active" && serviceOpen && grantCovers(startsAt, endsAt, now);
     const lifetime = code === "trial";
     const cycle = active
-      ? await openCycle(db, userId, String(row["id"]), lifetime ? "year" : period, pointAmountRaw, lifetime ? TRIAL_CYCLE_AT : now)
+      ? await openCycle(db, userId, String(row["id"]), lifetime ? "year" : period, pointAmountRaw, lifetime ? TRIAL_CYCLE_AT : now, writeCycle)
       : { start: periodStart(lifetime ? "year" : period, lifetime ? TRIAL_CYCLE_AT : now), charged: 0, spent: 0, remaining: 0, scale: 1 };
     views.push({
       id: String(row["id"]),

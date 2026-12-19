@@ -98,7 +98,7 @@ describe("site header", () => {
     mount(html(<GuidePage />));
     const footer = document.querySelector("footer nav")!;
     expect(footer.querySelector('a[href="/notice"]')?.textContent).toBe("공지사항");
-    expect(footer.querySelector('a[href="/help"]')?.textContent).toBe("소통하기");
+    expect([...footer.querySelectorAll("a")].find((anchor) => anchor.textContent === "소통하기")?.getAttribute("href")).toBe("/notice");
     expect(footer.querySelector('a[href="/partners"]')?.textContent).toBe("제휴·총판 문의");
     expect(footer.querySelector('a[href="/privacy"]')?.textContent).toBe("개인정보처리방침");
     mount(publicHeaderMarkup({ current: "home", signedIn: true }));

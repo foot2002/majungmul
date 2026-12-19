@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { getUserFromRequest, isAdminGrade, json, type AuthUser } from "./auth";
-import { createPostgresBilling, ensureBillingServices, ensureFreePlan } from "./billing-db";
+import { createPostgresBilling, ensureBillingServices } from "./billing-db";
 import {
   cancelSubscription,
   changePlan,
@@ -51,13 +51,22 @@ function reply(result: { ok: boolean; status?: unknown; message?: string }) {
 }
 
 export async function billingMe(request: Request) {
-  const context = await member(request);
-  if (context instanceof Response) return context;
-  await ensureFreePlan(context.db, context.user.id);
+  const user = await getUserFromRequest(request);
+  if (!user) return json({ ok: false, error: "로그인해 주세요" }, { status: 401 });
+  if (!hasDatabaseUrl()) return json({ ok: false, error: "DATABASE_URL missing" }, { status: 503 });
+  const db = getDb();
+  const context = {
+    db,
+    user,
+    deps: {
+      store: createPostgresBilling(db),
+      toss: createToss({ secretKey: process.env["TOSS_SECRET_KEY"]?.trim() || "" }),
+    },
+  };
   const live = await context.deps.store.liveSubscription(context.user.id);
   const customer = await context.deps.store.customer(context.user.id);
   const payments = await context.deps.store.paymentsFor(context.user.id, 12);
-  const points = await readPointBalance(context.db, context.user.id);
+  const points = await readPointBalance(context.db, context.user.id, new Date(), false);
   const now = new Date();
   const today = periodStart("day", now);
   const month = periodStart("month", now);

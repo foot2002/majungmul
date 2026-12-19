@@ -200,13 +200,13 @@ export function HelpAskPage({
           <input tabIndex={-1} autoComplete="off" value={honeypot} onChange={(event) => setHoneypot(event.target.value)} />
         </label>
         {error ? <p className="mj-ask-error">{error}</p> : null}
+        <div className="mj-ask-foot">
+          <p>보통 하루 안에 답해요 · 주말·공휴일은 늦을 수 있어요</p>
+          <button type="button" disabled={busy} onClick={() => void submit()}>
+            보내기
+          </button>
+        </div>
       </main>
-      <div className="mj-ask-foot">
-        <p>보통 하루 안에 답해요 · 주말·공휴일은 늦을 수 있어요</p>
-        <button type="button" disabled={busy} onClick={() => void submit()}>
-          보내기
-        </button>
-      </div>
       {toast ? <div className="mj-ask-toast">{toast}</div> : null}
     </TalkShell>
   );

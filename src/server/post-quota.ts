@@ -62,6 +62,12 @@ export function freeTrialCreateLimit(createLimit: number) {
   return createLimit > 0 ? createLimit : FREE_MEMBER_POSTS;
 }
 
+/** Only an open free-trial grant may treat 0 as five. Paid or stopped rows stay as stored. */
+export function trialCreateLimitForRead(code: string, status: string, serviceStatus: string, createLimit: number) {
+  if (code !== "trial" || status !== "active" || serviceStatus !== "active") return createLimit;
+  return freeTrialCreateLimit(createLimit);
+}
+
 /** Old dev defaults used 1000/day or year. Free members keep 5 post sets in total, with no refill. */
 export function freePostGrant(grant: PostGrant, paid: boolean) {
   const freePeriod = grant.period === FREE_MEMBER_PERIOD || grant.period === "year";
@@ -344,10 +350,10 @@ async function loadServiceBuckets(db: Sql, userId: string): Promise<GrantBucket[
     const code = String(row["code"] || "");
     const plan = planByCode(code);
     const grant = asGrant(row as Record<string, unknown>);
-    if (code === "trial") grant.createLimit = freeTrialCreateLimit(grant.createLimit);
     const startsAt = row["starts_at"] ? new Date(row["starts_at"] as string | Date) : null;
     const endsAt = row["ends_at"] ? new Date(row["ends_at"] as string | Date) : null;
     const serviceStatus = row["service_status"] == null ? "active" : String(row["service_status"]);
+    grant.createLimit = trialCreateLimitForRead(code, grant.status, serviceStatus, grant.createLimit);
     const stopped = serviceStatus !== "active";
     if (grant.status === "active" && (stopped || !grantCovers(startsAt, endsAt, new Date()))) grant.status = "inactive";
     const rawMonthly = row["monthly_post_limit"];

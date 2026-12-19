@@ -74,4 +74,16 @@ describe("logged-in billing and points", () => {
     expect(sql.some((text) => text.includes("insert into member_service_grants"))).toBe(true);
     expect(sql.some((text) => /alter table/i.test(text))).toBe(false);
   });
+
+  it("does not write trial limits while reading billing me", async () => {
+    const { db, sql } = memberDb();
+    state.db = db;
+    const billing = await billingMe(new Request("https://dev.maonai.co.kr/api/billing/me"));
+    expect(billing.status).toBe(200);
+    await expect(billing.json()).resolves.toMatchObject({
+      ok: true,
+      usage: { postsLimit: 5, shortsLimit: 2 },
+    });
+    expect(sql.some((text) => /\b(insert|update|delete)\b/i.test(text))).toBe(false);
+  });
 });
