@@ -2785,7 +2785,30 @@ document.addEventListener('click',async e=>{
       render();
       break;
     }
-    case 'v2Shorts': UI.v2ShortsUser=true; if(UI.flow&&v==='use') UI.flow.shortsChosen=true; if(UI.flow&&v==='image') UI.flow.shortsChosen=false; UI.v2Shorts=v==='use'?'image':(v||'type'); if(v==='making'){clearTimeout(UI.v2ShortsT);UI.v2ExampleArmed=false;UI.v2ExampleDone=false;UI.v2ExampleStage='';} else {clearTimeout(UI.v2ShortsT);UI.v2ExampleArmed=false;} render(); break;
+    case 'v2Shorts': {
+      if(UI.flow?.officialSubmitting&&(v==='use'||v==='image')){toast('게시 중에는 올릴 사진·영상을 바꿀 수 없어요. 게시가 끝난 뒤 다시 선택해 주세요.');break;}
+      UI.v2ShortsUser=true;
+      if(UI.flow&&(v==='use'||v==='image')){
+        const f=UI.flow;
+        f.shortsChosen=v==='use';
+        if(v==='use') f.officialMediaCache||={flowId:crypto.randomUUID(),platforms:{}};
+        const media=f.officialMediaCache;
+        if(media) for(const platform of Object.values(OFFICIAL_PLATFORM)){
+          // Keep submitted requests intact; a later per-channel choice stays independent.
+          if(f.officialReceipts?.[platform]) continue;
+          const choice=media.platforms[platform];
+          if(v==='image'&&(platform==='youtube'||choice?.mode!=='generated')) continue;
+          const mode=v==='use'?'generated':'photos';
+          media.platforms[platform]={madeForKids:'',alteredContent:'',...choice,mode};
+          preferOfficialMedia(platform,mode);
+        }
+        persistFlow();
+      }
+      UI.v2Shorts=v==='use'?'image':(v||'type');
+      if(v==='making'){clearTimeout(UI.v2ShortsT);UI.v2ExampleArmed=false;UI.v2ExampleDone=false;UI.v2ExampleStage='';}
+      else {clearTimeout(UI.v2ShortsT);UI.v2ExampleArmed=false;}
+      render(); break;
+    }
     case 'v2Prep': UI.v2Prep=v==='idea'?'idea':'photo'; UI.v2Detail=false; render(); if(UI.v2Prep==='idea') void preparePhoto(); break;
     case 'v2Detail': UI.v2Detail=!UI.v2Detail; render(); break;
     case 'v2Note': UI.v2Note=!UI.v2Note; render(); break;
