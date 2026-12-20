@@ -1,7 +1,9 @@
 import { threadsTextLength } from "@/lib/sns/text-length";
+import type { OfficialOAuthErrorCode } from "@/lib/sns/official-oauth-errors";
 import { createHash } from "node:crypto";
 import {
   SocialError,
+  SocialOAuthError,
   type Account,
   type Platform,
   type ProviderConfig,
@@ -66,6 +68,19 @@ function post(values: Record<string, string>, token?: string): RequestInit {
     body: new URLSearchParams(values).toString(),
   };
 }
+function providerFailure(
+  data: unknown,
+  httpStatus: number,
+): NonNullable<SocialError["providerFailure"]> {
+  const error = object(object(data)["error"]);
+  const number = (value: unknown): value is number =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  return {
+    httpStatus,
+    ...(number(error["code"]) ? { code: error["code"] } : {}),
+    ...(number(error["error_subcode"]) ? { subcode: error["error_subcode"] } : {}),
+  };
+}
 async function response(
   fetcher: Fetcher,
   target: string,
@@ -80,13 +95,15 @@ async function response(
     });
     if (!res.ok) {
       const uncertain = irreversible && (res.status >= 500 || res.status === 408);
-      throw new SocialError(
+      const error = new SocialError(
         res.status === 401 || res.status === 403
           ? "SNS 권한이 만료되었거나 부족합니다. 계정을 다시 연결해 주세요."
           : "SNS 요청이 거절되었습니다. 계정과 콘텐츠 설정을 확인해 주세요.",
         res.status === 401 || res.status === 403 ? res.status : 502,
         uncertain,
       );
+      error.providerFailure = providerFailure(await res.json().catch(() => ({})), res.status);
+      throw error;
     }
     return res;
   } catch (error) {
@@ -115,13 +132,15 @@ async function json(
   if (data["error"] || data["error_type"]) {
     const code = object(data["error"])["code"];
     const auth = code === 190 || code === 102;
-    throw new SocialError(
+    const failure = new SocialError(
       auth
         ? "SNS 계정을 다시 연결해 주세요."
         : "SNS 요청이 거절되었습니다. 권한과 콘텐츠를 확인해 주세요.",
       auth ? 401 : 502,
       irreversible && !auth,
     );
+    failure.providerFailure = providerFailure(data, res.status);
+    throw failure;
   }
   return data;
 }
@@ -318,58 +337,74 @@ export async function exchangeCode(
     return tokenResult(data, [account], account.id);
   }
   if (platform === "facebook") {
-    const short = await json(fetcher, `${base(platform, config)}/oauth/access_token`, post(params));
-    const long = await json(
-      fetcher,
-      url(`${base(platform, config)}/oauth/access_token`, {
-        client_id: config.clientId,
-        client_secret: config.clientSecret,
-        grant_type: "fb_exchange_token",
-        fb_exchange_token: required(short["access_token"]),
-      }),
-    );
-    const accessToken = required(long["access_token"]);
-    const permissions = await json(fetcher, `${base(platform, config)}/me/permissions`, {
-      headers: bearer(accessToken),
-    });
-    checkScopes(
-      platform,
-      list(permissions["data"])
-        .filter((p) => p["status"] === "granted")
-        .map((p) => p["permission"]),
-    );
-    const accounts: Account[] = [];
-    let after = "";
-    for (let page = 0; page < 10; page++) {
-      const result = await json(
+    let stage: OfficialOAuthErrorCode = "facebook_code_exchange_failed";
+    try {
+      const short = await json(
         fetcher,
-        url(`${base(platform, config)}/me/accounts`, {
-          fields: "id,name,access_token,tasks",
-          limit: "100",
-          ...(after ? { after } : {}),
-        }),
-        { headers: bearer(accessToken) },
+        `${base(platform, config)}/oauth/access_token`,
+        post(params),
       );
-      for (const entry of list(result["data"])) {
-        if (Array.isArray(entry["tasks"]) && entry["tasks"].includes("CREATE_CONTENT"))
-          accounts.push({
-            id: required(entry["id"]),
-            name: required(entry["name"]),
-            accessToken: required(entry["access_token"]),
-          });
-      }
-      const paging = object(result["paging"]);
-      if (!paging["next"]) break;
-      after = required(object(paging["cursors"])["after"]);
-      if (page === 9)
-        throw new SocialError(
-          "페이지 목록이 너무 많습니다. 연결할 페이지 범위를 줄여 주세요.",
-          400,
+      const shortToken = required(short["access_token"]);
+      stage = "facebook_token_extension_failed";
+      const long = await json(
+        fetcher,
+        url(`${base(platform, config)}/oauth/access_token`, {
+          client_id: config.clientId,
+          client_secret: config.clientSecret,
+          grant_type: "fb_exchange_token",
+          fb_exchange_token: shortToken,
+        }),
+      );
+      const accessToken = required(long["access_token"]);
+      stage = "facebook_permissions_check_failed";
+      const permissions = await json(fetcher, `${base(platform, config)}/me/permissions`, {
+        headers: bearer(accessToken),
+      });
+      stage = "facebook_permissions_missing";
+      checkScopes(
+        platform,
+        list(permissions["data"])
+          .filter((p) => p["status"] === "granted")
+          .map((p) => p["permission"]),
+      );
+      stage = "facebook_pages_check_failed";
+      const accounts: Account[] = [];
+      let after = "";
+      for (let page = 0; page < 10; page++) {
+        const result = await json(
+          fetcher,
+          url(`${base(platform, config)}/me/accounts`, {
+            fields: "id,name,access_token,tasks",
+            limit: "100",
+            ...(after ? { after } : {}),
+          }),
+          { headers: bearer(accessToken) },
         );
+        for (const entry of list(result["data"])) {
+          if (Array.isArray(entry["tasks"]) && entry["tasks"].includes("CREATE_CONTENT"))
+            accounts.push({
+              id: required(entry["id"]),
+              name: required(entry["name"]),
+              accessToken: required(entry["access_token"]),
+            });
+        }
+        const paging = object(result["paging"]);
+        if (!paging["next"]) break;
+        after = required(object(paging["cursors"])["after"]);
+        if (page === 9)
+          throw new SocialError(
+            "페이지 목록이 너무 많습니다. 연결할 페이지 범위를 줄여 주세요.",
+            400,
+          );
+      }
+      if (!accounts.length)
+        throw new SocialOAuthError("facebook_no_pages", new SocialError("", 403));
+      stage = "facebook_token_details_failed";
+      return tokenResult(long, accounts); // Explicit selection is required even for one page.
+    } catch (error) {
+      if (error instanceof SocialOAuthError) throw error;
+      throw new SocialOAuthError(stage, error);
     }
-    if (!accounts.length)
-      throw new SocialError("게시 권한이 있는 Facebook 페이지가 없습니다.", 403);
-    return tokenResult(long, accounts); // Explicit selection is required even for one page.
   }
   const host =
     platform === "instagram" ? "https://graph.instagram.com" : "https://graph.threads.com";

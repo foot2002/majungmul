@@ -203,6 +203,18 @@ async function openSettings(mode = "narration") {
   return studio;
 }
 
+it.each([
+  ["facebook_no_pages", /Facebook 페이지.*선택/],
+  ["facebook_permissions_missing", /설정 수정.*게시 권한/],
+])("shows the recovery action after OAuth returns %s", async (reason, message) => {
+  window.history.replaceState(null, "", `/?mode=guest&sns_error=${reason}`);
+  document.body.innerHTML = SHELL_HTML;
+  const { startMajungmul } = await import("@/majungmul/app");
+  startMajungmul();
+  await waitFor(() => expect(document.body.textContent).toMatch(message));
+  expect(window.location.search).toBe("?mode=guest");
+});
+
 async function startRecording() {
   fireEvent.click(el("[data-act=shortsGenerate]"));
   const studio = await import("@/majungmul/shorts-studio");

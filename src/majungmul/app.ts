@@ -5,6 +5,7 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { mountNaverPublish } from './naver-publish';
 import { mountOfficialPublish, officialLinkMap, officialVideoAvailability, preferOfficialMedia, publishOfficialSelected, resetOfficialPublish, savedOfficialMode, youtubeAnswered } from './official-publish';
 import { isOfficialVideo } from '@/lib/sns/official-video';
+import { officialOAuthErrorMessage } from '@/lib/sns/official-oauth-errors';
 import { promotionImagesHtml, mountPromotionImages, hydratePromotionImages, handlePromotionImageAction, promotionPublishMedia, serializePromotionImages, promotionImageKey, currentPromotionImages } from './promotion-images';
 import { createAiSample, getAiConfiguration, resolveAiProvider, saveAiPreference } from '@/lib/ai/client';
 import { OWNER_PROMOTION_VOICE } from '@/lib/ai/promotion-voice';
@@ -3303,7 +3304,7 @@ function resumeOfficialCallback(){
   if(UI.flow?.drafts){UI.flow.stage='review';UI.flow.createStep=4;UI.flow.tab=OFFICIAL_CHANNEL[connected]||UI.flow.tab||'insta';UI.view='create';if(OFFICIAL_CHANNEL[connected])UI.v2Sheet=OFFICIAL_CHANNEL[connected];}
   else if(AUTH.user){UI.view='store';UI.v2Panel='channels';}
   url.searchParams.delete('sns_connected');url.searchParams.delete('sns_error');history.replaceState(null,'',url.pathname+url.search+url.hash);
-  if(error)toast(error==='access_denied'?'SNS 연결 권한을 허용하지 않았어요. 다시 연결할 수 있어요.':'SNS 연결을 완료하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.');
+  if(error)toast(officialOAuthErrorMessage(error));
 }
 function fixState(){if(S.profile.industry&&!IND[S.profile.industry])S.profile.industry='restaurant';S.profile.fields=S.profile.fields||{};S.profile.extra=S.profile.extra||{};S.profile.sns=Object.assign(emptySns(),S.profile.sns||{});if(S.example)S.setupDone=true;}
 function upgradeExampleThumbs(){

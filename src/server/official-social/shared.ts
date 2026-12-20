@@ -1,3 +1,8 @@
+import {
+  officialOAuthErrorMessage,
+  type OfficialOAuthErrorCode,
+} from "@/lib/sns/official-oauth-errors";
+
 export const PLATFORMS = ["instagram", "threads", "facebook", "youtube"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 export type ProviderConfig = {
@@ -27,11 +32,24 @@ export type PublishInput = {
 };
 export type Publication = { id: string; url: string };
 export class SocialError extends Error {
+  providerFailure?: { httpStatus: number; code?: number; subcode?: number };
   constructor(
     message: string,
     public status = 400,
     public uncertain = false,
   ) {
     super(message);
+  }
+}
+
+/** Contains only an allowlisted reason and numeric diagnostics, never the original error. */
+export class SocialOAuthError extends SocialError {
+  constructor(
+    public reason: OfficialOAuthErrorCode,
+    error?: unknown,
+  ) {
+    super(officialOAuthErrorMessage(reason), error instanceof SocialError ? error.status : 502);
+    if (error instanceof SocialError && error.providerFailure)
+      this.providerFailure = error.providerFailure;
   }
 }

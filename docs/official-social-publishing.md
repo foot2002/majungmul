@@ -82,6 +82,12 @@ Meta 앱은 먼저 테스트 역할 계정으로 연결하고, 일반 고객에�
 
 공식 문서: [Instagram Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login), [Instagram 게시](https://developers.facebook.com/documentation/instagram-platform/content-publishing), [Threads 권한](https://developers.facebook.com/documentation/threads/get-started/get-access-tokens-and-permissions), [Facebook Pages](https://developers.facebook.com/documentation/pages-api/getting-started), [Google OAuth](https://developers.google.com/identity/protocols/oauth2/web-server), [YouTube 업로드](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert).
 
+## Facebook 승인 후 연결 실패 확인
+
+Facebook 승인 화면의 ‘계속’ 이후 실패하면 앱은 원인에 따라 다시 허용할 게시 권한이나 선택할 페이지를 안내한다. `facebook_permissions_missing`은 요청한 페이지 권한이 전부 승인되지 않은 경우이고, `facebook_no_pages`는 조회 결과에 `CREATE_CONTENT` 권한을 가진 페이지가 없는 경우다. 페이지 조회 자체가 실패한 `facebook_pages_check_failed`와 구분한다. 승인 코드 교환, 장기 토큰 교환, 토큰 유효기간 확인 실패도 각각 다른 오류 코드로 전달한다.
+
+개발서버의 `journalctl -u majungmul-dev`에서 `[official oauth]` 로그를 확인한다. 로그에는 채널·처리 단계·정해진 오류 코드와 제공자의 숫자 HTTP/오류/하위 오류 코드만 남긴다. 요청 URL, 승인 코드, state, 토큰, 원본 오류 메시지·스택, 계정 정보는 남기지 않는다. 기존 실패 기록에는 세부 원인이 없으므로 이 진단이 배포된 뒤 마중물에서 새 연결을 시작해야 실제 원인을 확인할 수 있다. 테스트 통과는 실제 계정 연결이나 공개 게시 성공을 뜻하지 않는다.
+
 ## YouTube 운영자 설정 및 회원 연결
 
 1. Google Cloud에서 마중물 서비스의 프로젝트를 선택하고 **YouTube Data API v3**를 사용 설정한다.
