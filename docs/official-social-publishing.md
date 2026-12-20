@@ -18,6 +18,7 @@ SNS_GRAPH_VERSION=v27.0
 INSTAGRAM_CLIENT_ID=
 INSTAGRAM_CLIENT_SECRET=
 INSTAGRAM_CONFIG_ID=
+INSTAGRAM_WEBHOOK_VERIFY_TOKEN=
 # Threads 앱의 ID / Secret
 THREADS_CLIENT_ID=
 THREADS_CLIENT_SECRET=
@@ -53,6 +54,20 @@ S3_USE_INSTANCE_ROLE=1
 기존 **Instagram Login** 앱을 계속 쓰는 환경은 `INSTAGRAM_CONFIG_ID`를 비우고 기존 Instagram 전용 앱 ID·시크릿을 사용한다. 이 경우 `instagram_business_basic`, `instagram_business_content_publish` 권한을 사용한다. 두 로그인 방식 사이에 설정을 변경하면 기존 연결은 다시 승인해야 한다.
 
 공식 문서: [Instagram Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started), [토큰 검증](https://developers.facebook.com/docs/graph-api/reference/debug_token/).
+
+### Instagram 웹훅 확인 및 수신
+
+- 개발 콜백 URL: `https://dev.maonai.co.kr/api/sns/instagram/webhook`
+- Meta의 **인증 토큰 / Verify token**에는 서버의 `INSTAGRAM_WEBHOOK_VERIFY_TOKEN`과 같은 값을 입력한다. 별도로 생성한 긴 무작위 문자열을 사용하며, 계정 액세스 토큰이나 앱 시크릿을 입력하지 않는다.
+- 로컬 `.env_dev`와 개발서버 `/etc/majungmul/.env_dev`에 각각 설정하고 서버를 재시작한다. 실제 값은 Git에 올리지 않는다. 운영은 별도 토큰과 운영 배포가 필요하다.
+- **요청에 클라이언트 인증서를 첨부** 옵션은 끈 상태로 둔다. 이 엔드포인트는 HTTPS와 Meta 이벤트 서명으로 검증한다.
+- GET은 `hub.mode=subscribe` 및 확인 토큰을 검사한 뒤 `hub.challenge`를 JSON이나 HTML로 감싸지 않고 그대로 응답한다. 설정 누락은 503, 잘못된 확인 토큰은 403이다.
+- 개발용 Nginx 설정은 이 경로의 요청 로그를 끄므로 쿼리 문자열의 확인 토큰을 기록하지 않는다. 운영 배포 시에도 같은 로그 보호 설정이 필요하다.
+- POST는 `INSTAGRAM_CLIENT_SECRET`으로 원본 요청 본문의 `X-Hub-Signature-256`을 검증한다. 본문은 최대 1 MiB이며, 검증된 Instagram 알림에만 200을 응답한다. 로그인 쿠키는 필요하지 않다.
+- 현재는 확인 및 수신 응답만 제공하며 이벤트 본문을 저장하지 않는다. 댓글·DM 자동 처리, 계정별 이벤트 구독은 구현되어 있지 않으므로 해당 필드를 임의로 구독하지 않는다. 회원별 OAuth 연결과 게시 기능은 기존 경로를 사용한다.
+- OAuth 리디렉션 URL(`/api/sns/official?callback=instagram`)과 이 웹훅 콜백 URL은 다르다. 웹훅 검증 통과가 앱 검수 승인 또는 일반 회원 공개를 의미하지 않는다.
+
+공식 문서: [Meta 웹훅 검증 및 이벤트 서명](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/).
 
 앱마다 다음 Redirect URI를 정확히 등록한다. 운영 앱에는 `dev.maonai.co.kr` 대신 `maonai.co.kr`을 쓴다. 로컬 Google 테스트는 `http://localhost:5180`을 별도로 등록한다.
 
