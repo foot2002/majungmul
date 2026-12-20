@@ -10,33 +10,816 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
+import { Route as BillingRouteImport } from './routes/billing'
+import { Route as DataDeletionRouteImport } from './routes/data-deletion'
+import { Route as GuideRouteImport } from './routes/guide'
+import { Route as HelpRouteImport } from './routes/help'
+import { Route as NoticeRouteImport } from './routes/notice'
+import { Route as PartnersRouteImport } from './routes/partners'
+import { Route as PricingRouteImport } from './routes/pricing'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as ApiAdminRouteImport } from './routes/api/admin'
+import { Route as ApiIndustriesRouteImport } from './routes/api/industries'
+import { Route as ApiNoticesRouteImport } from './routes/api/notices'
+import { Route as ApiPartnersRouteImport } from './routes/api/partners'
+import { Route as ApiPointsRouteImport } from './routes/api/points'
+import { Route as BillingIndexRouteImport } from './routes/billing.index'
+import { Route as BillingCancelRouteImport } from './routes/billing.cancel'
+import { Route as BillingCheckoutRouteImport } from './routes/billing.checkout'
+import { Route as BillingFailRouteImport } from './routes/billing.fail'
+import { Route as BillingSuccessRouteImport } from './routes/billing.success'
+import { Route as GuideIndexRouteImport } from './routes/guide.index'
+import { Route as GuideAccountsRouteImport } from './routes/guide.accounts'
+import { Route as HelpIndexRouteImport } from './routes/help.index'
+import { Route as HelpAskRouteImport } from './routes/help.ask'
+import { Route as HelpMyRouteImport } from './routes/help.my'
+import { Route as NoticeIndexRouteImport } from './routes/notice.index'
+import { Route as NoticeIdRouteImport } from './routes/notice.$id'
+import { Route as ApiAdminPaymentsRouteImport } from './routes/api/admin.payments'
+import { Route as ApiAuthAccountRouteImport } from './routes/api/auth.account'
+import { Route as ApiAuthLoginRouteImport } from './routes/api/auth.login'
+import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth.logout'
+import { Route as ApiAuthMeRouteImport } from './routes/api/auth.me'
+import { Route as ApiAuthSignupRouteImport } from './routes/api/auth.signup'
+import { Route as ApiBillingCancelRouteImport } from './routes/api/billing.cancel'
+import { Route as ApiBillingChangePlanRouteImport } from './routes/api/billing.change-plan'
+import { Route as ApiBillingConfirmRouteImport } from './routes/api/billing.confirm'
+import { Route as ApiBillingIntentRouteImport } from './routes/api/billing.intent'
+import { Route as ApiBillingMeRouteImport } from './routes/api/billing.me'
+import { Route as ApiBillingRenewRouteImport } from './routes/api/billing.renew'
+import { Route as ApiBillingResumeRouteImport } from './routes/api/billing.resume'
+import { Route as ApiBillingTopupRouteImport } from './routes/api/billing.topup'
+import { Route as ApiChannelsCredentialsRouteImport } from './routes/api/channels.credentials'
+import { Route as ApiFreeQuotaRouteImport } from './routes/api/free.quota'
+import { Route as ApiHealthDbRouteImport } from './routes/api/health.db'
+import { Route as ApiNoticesAdminRouteImport } from './routes/api/notices.admin'
+import { Route as ApiPartnersAdminRouteImport } from './routes/api/partners.admin'
+import { Route as ApiPostQuotaRouteImport } from './routes/api/post.quota'
+import { Route as ApiShopMaterialsRouteImport } from './routes/api/shop.materials'
+import { Route as ApiShopMediaRouteImport } from './routes/api/shop.media'
+import { Route as ApiShopStateRouteImport } from './routes/api/shop.state'
+import { Route as ApiShortsVideoRouteImport } from './routes/api/shorts.video'
+import { Route as ApiSnsMemberTicketRouteImport } from './routes/api/sns.member-ticket'
+import { Route as ApiSnsNaverRouteImport } from './routes/api/sns.naver'
+import { Route as ApiSnsOfficialRouteImport } from './routes/api/sns.official'
+import { Route as ApiSnsSocialRouteImport } from './routes/api/sns.social'
+import { Route as ApiSupportAdminRouteImport } from './routes/api/support.admin'
+import { Route as ApiSupportInquiriesRouteImport } from './routes/api/support.inquiries'
+import { Route as ApiSupportPhotosRouteImport } from './routes/api/support.photos'
+import { Route as ApiSupportSessionRouteImport } from './routes/api/support.session'
+import { Route as GuideAccountsIndexRouteImport } from './routes/guide.accounts.index'
+import { Route as GuideAccountsChannelRouteImport } from './routes/guide.accounts.$channel'
+import { Route as ApiSnsInstagramWebhookRouteImport } from './routes/api/sns.instagram.webhook'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BillingRoute = BillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DataDeletionRoute = DataDeletionRouteImport.update({
+  id: '/data-deletion',
+  path: '/data-deletion',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuideRoute = GuideRouteImport.update({
+  id: '/guide',
+  path: '/guide',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HelpRoute = HelpRouteImport.update({
+  id: '/help',
+  path: '/help',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NoticeRoute = NoticeRouteImport.update({
+  id: '/notice',
+  path: '/notice',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PartnersRoute = PartnersRouteImport.update({
+  id: '/partners',
+  path: '/partners',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PricingRoute = PricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminRoute = ApiAdminRouteImport.update({
+  id: '/api/admin',
+  path: '/api/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiIndustriesRoute = ApiIndustriesRouteImport.update({
+  id: '/api/industries',
+  path: '/api/industries',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiNoticesRoute = ApiNoticesRouteImport.update({
+  id: '/api/notices',
+  path: '/api/notices',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPartnersRoute = ApiPartnersRouteImport.update({
+  id: '/api/partners',
+  path: '/api/partners',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPointsRoute = ApiPointsRouteImport.update({
+  id: '/api/points',
+  path: '/api/points',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BillingIndexRoute = BillingIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => BillingRoute,
+} as any)
+const BillingCancelRoute = BillingCancelRouteImport.update({
+  id: '/cancel',
+  path: '/cancel',
+  getParentRoute: () => BillingRoute,
+} as any)
+const BillingCheckoutRoute = BillingCheckoutRouteImport.update({
+  id: '/checkout',
+  path: '/checkout',
+  getParentRoute: () => BillingRoute,
+} as any)
+const BillingFailRoute = BillingFailRouteImport.update({
+  id: '/fail',
+  path: '/fail',
+  getParentRoute: () => BillingRoute,
+} as any)
+const BillingSuccessRoute = BillingSuccessRouteImport.update({
+  id: '/success',
+  path: '/success',
+  getParentRoute: () => BillingRoute,
+} as any)
+const GuideIndexRoute = GuideIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => GuideRoute,
+} as any)
+const GuideAccountsRoute = GuideAccountsRouteImport.update({
+  id: '/accounts',
+  path: '/accounts',
+  getParentRoute: () => GuideRoute,
+} as any)
+const HelpIndexRoute = HelpIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => HelpRoute,
+} as any)
+const HelpAskRoute = HelpAskRouteImport.update({
+  id: '/ask',
+  path: '/ask',
+  getParentRoute: () => HelpRoute,
+} as any)
+const HelpMyRoute = HelpMyRouteImport.update({
+  id: '/my',
+  path: '/my',
+  getParentRoute: () => HelpRoute,
+} as any)
+const NoticeIndexRoute = NoticeIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => NoticeRoute,
+} as any)
+const NoticeIdRoute = NoticeIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => NoticeRoute,
+} as any)
+const ApiAdminPaymentsRoute = ApiAdminPaymentsRouteImport.update({
+  id: '/payments',
+  path: '/payments',
+  getParentRoute: () => ApiAdminRoute,
+} as any)
+const ApiAuthAccountRoute = ApiAuthAccountRouteImport.update({
+  id: '/api/auth/account',
+  path: '/api/auth/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthLoginRoute = ApiAuthLoginRouteImport.update({
+  id: '/api/auth/login',
+  path: '/api/auth/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthLogoutRoute = ApiAuthLogoutRouteImport.update({
+  id: '/api/auth/logout',
+  path: '/api/auth/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthMeRoute = ApiAuthMeRouteImport.update({
+  id: '/api/auth/me',
+  path: '/api/auth/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthSignupRoute = ApiAuthSignupRouteImport.update({
+  id: '/api/auth/signup',
+  path: '/api/auth/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingCancelRoute = ApiBillingCancelRouteImport.update({
+  id: '/api/billing/cancel',
+  path: '/api/billing/cancel',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingChangePlanRoute = ApiBillingChangePlanRouteImport.update({
+  id: '/api/billing/change-plan',
+  path: '/api/billing/change-plan',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingConfirmRoute = ApiBillingConfirmRouteImport.update({
+  id: '/api/billing/confirm',
+  path: '/api/billing/confirm',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingIntentRoute = ApiBillingIntentRouteImport.update({
+  id: '/api/billing/intent',
+  path: '/api/billing/intent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingMeRoute = ApiBillingMeRouteImport.update({
+  id: '/api/billing/me',
+  path: '/api/billing/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingRenewRoute = ApiBillingRenewRouteImport.update({
+  id: '/api/billing/renew',
+  path: '/api/billing/renew',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingResumeRoute = ApiBillingResumeRouteImport.update({
+  id: '/api/billing/resume',
+  path: '/api/billing/resume',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingTopupRoute = ApiBillingTopupRouteImport.update({
+  id: '/api/billing/topup',
+  path: '/api/billing/topup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiChannelsCredentialsRoute = ApiChannelsCredentialsRouteImport.update({
+  id: '/api/channels/credentials',
+  path: '/api/channels/credentials',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFreeQuotaRoute = ApiFreeQuotaRouteImport.update({
+  id: '/api/free/quota',
+  path: '/api/free/quota',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthDbRoute = ApiHealthDbRouteImport.update({
+  id: '/api/health/db',
+  path: '/api/health/db',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiNoticesAdminRoute = ApiNoticesAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => ApiNoticesRoute,
+} as any)
+const ApiPartnersAdminRoute = ApiPartnersAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => ApiPartnersRoute,
+} as any)
+const ApiPostQuotaRoute = ApiPostQuotaRouteImport.update({
+  id: '/api/post/quota',
+  path: '/api/post/quota',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiShopMaterialsRoute = ApiShopMaterialsRouteImport.update({
+  id: '/api/shop/materials',
+  path: '/api/shop/materials',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiShopMediaRoute = ApiShopMediaRouteImport.update({
+  id: '/api/shop/media',
+  path: '/api/shop/media',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiShopStateRoute = ApiShopStateRouteImport.update({
+  id: '/api/shop/state',
+  path: '/api/shop/state',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiShortsVideoRoute = ApiShortsVideoRouteImport.update({
+  id: '/api/shorts/video',
+  path: '/api/shorts/video',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSnsMemberTicketRoute = ApiSnsMemberTicketRouteImport.update({
+  id: '/api/sns/member-ticket',
+  path: '/api/sns/member-ticket',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSnsNaverRoute = ApiSnsNaverRouteImport.update({
+  id: '/api/sns/naver',
+  path: '/api/sns/naver',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSnsOfficialRoute = ApiSnsOfficialRouteImport.update({
+  id: '/api/sns/official',
+  path: '/api/sns/official',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSnsSocialRoute = ApiSnsSocialRouteImport.update({
+  id: '/api/sns/social',
+  path: '/api/sns/social',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSupportAdminRoute = ApiSupportAdminRouteImport.update({
+  id: '/api/support/admin',
+  path: '/api/support/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSupportInquiriesRoute = ApiSupportInquiriesRouteImport.update({
+  id: '/api/support/inquiries',
+  path: '/api/support/inquiries',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSupportPhotosRoute = ApiSupportPhotosRouteImport.update({
+  id: '/api/support/photos',
+  path: '/api/support/photos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSupportSessionRoute = ApiSupportSessionRouteImport.update({
+  id: '/api/support/session',
+  path: '/api/support/session',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuideAccountsIndexRoute = GuideAccountsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => GuideAccountsRoute,
+} as any)
+const GuideAccountsChannelRoute = GuideAccountsChannelRouteImport.update({
+  id: '/$channel',
+  path: '/$channel',
+  getParentRoute: () => GuideAccountsRoute,
+} as any)
+const ApiSnsInstagramWebhookRoute = ApiSnsInstagramWebhookRouteImport.update({
+  id: '/api/sns/instagram/webhook',
+  path: '/api/sns/instagram/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/billing': typeof BillingRouteWithChildren
+  '/data-deletion': typeof DataDeletionRoute
+  '/guide': typeof GuideRouteWithChildren
+  '/help': typeof HelpRouteWithChildren
+  '/notice': typeof NoticeRouteWithChildren
+  '/partners': typeof PartnersRoute
+  '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
+  '/api/admin': typeof ApiAdminRouteWithChildren
+  '/api/industries': typeof ApiIndustriesRoute
+  '/api/notices': typeof ApiNoticesRouteWithChildren
+  '/api/partners': typeof ApiPartnersRouteWithChildren
+  '/api/points': typeof ApiPointsRoute
+  '/billing/cancel': typeof BillingCancelRoute
+  '/billing/checkout': typeof BillingCheckoutRoute
+  '/billing/fail': typeof BillingFailRoute
+  '/billing/success': typeof BillingSuccessRoute
+  '/guide/accounts': typeof GuideAccountsRouteWithChildren
+  '/help/ask': typeof HelpAskRoute
+  '/help/my': typeof HelpMyRoute
+  '/notice/$id': typeof NoticeIdRoute
+  '/billing/': typeof BillingIndexRoute
+  '/guide/': typeof GuideIndexRoute
+  '/help/': typeof HelpIndexRoute
+  '/notice/': typeof NoticeIndexRoute
+  '/api/admin/payments': typeof ApiAdminPaymentsRoute
+  '/api/auth/account': typeof ApiAuthAccountRoute
+  '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/logout': typeof ApiAuthLogoutRoute
+  '/api/auth/me': typeof ApiAuthMeRoute
+  '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
+  '/api/billing/confirm': typeof ApiBillingConfirmRoute
+  '/api/billing/intent': typeof ApiBillingIntentRoute
+  '/api/billing/me': typeof ApiBillingMeRoute
+  '/api/billing/renew': typeof ApiBillingRenewRoute
+  '/api/billing/resume': typeof ApiBillingResumeRoute
+  '/api/billing/topup': typeof ApiBillingTopupRoute
+  '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
+  '/api/free/quota': typeof ApiFreeQuotaRoute
+  '/api/health/db': typeof ApiHealthDbRoute
+  '/api/notices/admin': typeof ApiNoticesAdminRoute
+  '/api/partners/admin': typeof ApiPartnersAdminRoute
+  '/api/post/quota': typeof ApiPostQuotaRoute
+  '/api/shop/materials': typeof ApiShopMaterialsRoute
+  '/api/shop/media': typeof ApiShopMediaRoute
+  '/api/shop/state': typeof ApiShopStateRoute
+  '/api/shorts/video': typeof ApiShortsVideoRoute
+  '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
+  '/api/sns/naver': typeof ApiSnsNaverRoute
+  '/api/sns/official': typeof ApiSnsOfficialRoute
+  '/api/sns/social': typeof ApiSnsSocialRoute
+  '/api/support/admin': typeof ApiSupportAdminRoute
+  '/api/support/inquiries': typeof ApiSupportInquiriesRoute
+  '/api/support/photos': typeof ApiSupportPhotosRoute
+  '/api/support/session': typeof ApiSupportSessionRoute
+  '/guide/accounts/$channel': typeof GuideAccountsChannelRoute
+  '/guide/accounts/': typeof GuideAccountsIndexRoute
+  '/api/sns/instagram/webhook': typeof ApiSnsInstagramWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/data-deletion': typeof DataDeletionRoute
+  '/partners': typeof PartnersRoute
+  '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
+  '/api/admin': typeof ApiAdminRouteWithChildren
+  '/api/industries': typeof ApiIndustriesRoute
+  '/api/notices': typeof ApiNoticesRouteWithChildren
+  '/api/partners': typeof ApiPartnersRouteWithChildren
+  '/api/points': typeof ApiPointsRoute
+  '/billing/cancel': typeof BillingCancelRoute
+  '/billing/checkout': typeof BillingCheckoutRoute
+  '/billing/fail': typeof BillingFailRoute
+  '/billing/success': typeof BillingSuccessRoute
+  '/help/ask': typeof HelpAskRoute
+  '/help/my': typeof HelpMyRoute
+  '/notice/$id': typeof NoticeIdRoute
+  '/billing': typeof BillingIndexRoute
+  '/guide': typeof GuideIndexRoute
+  '/help': typeof HelpIndexRoute
+  '/notice': typeof NoticeIndexRoute
+  '/api/admin/payments': typeof ApiAdminPaymentsRoute
+  '/api/auth/account': typeof ApiAuthAccountRoute
+  '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/logout': typeof ApiAuthLogoutRoute
+  '/api/auth/me': typeof ApiAuthMeRoute
+  '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
+  '/api/billing/confirm': typeof ApiBillingConfirmRoute
+  '/api/billing/intent': typeof ApiBillingIntentRoute
+  '/api/billing/me': typeof ApiBillingMeRoute
+  '/api/billing/renew': typeof ApiBillingRenewRoute
+  '/api/billing/resume': typeof ApiBillingResumeRoute
+  '/api/billing/topup': typeof ApiBillingTopupRoute
+  '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
+  '/api/free/quota': typeof ApiFreeQuotaRoute
+  '/api/health/db': typeof ApiHealthDbRoute
+  '/api/notices/admin': typeof ApiNoticesAdminRoute
+  '/api/partners/admin': typeof ApiPartnersAdminRoute
+  '/api/post/quota': typeof ApiPostQuotaRoute
+  '/api/shop/materials': typeof ApiShopMaterialsRoute
+  '/api/shop/media': typeof ApiShopMediaRoute
+  '/api/shop/state': typeof ApiShopStateRoute
+  '/api/shorts/video': typeof ApiShortsVideoRoute
+  '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
+  '/api/sns/naver': typeof ApiSnsNaverRoute
+  '/api/sns/official': typeof ApiSnsOfficialRoute
+  '/api/sns/social': typeof ApiSnsSocialRoute
+  '/api/support/admin': typeof ApiSupportAdminRoute
+  '/api/support/inquiries': typeof ApiSupportInquiriesRoute
+  '/api/support/photos': typeof ApiSupportPhotosRoute
+  '/api/support/session': typeof ApiSupportSessionRoute
+  '/guide/accounts/$channel': typeof GuideAccountsChannelRoute
+  '/guide/accounts': typeof GuideAccountsIndexRoute
+  '/api/sns/instagram/webhook': typeof ApiSnsInstagramWebhookRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/billing': typeof BillingRouteWithChildren
+  '/data-deletion': typeof DataDeletionRoute
+  '/guide': typeof GuideRouteWithChildren
+  '/help': typeof HelpRouteWithChildren
+  '/notice': typeof NoticeRouteWithChildren
+  '/partners': typeof PartnersRoute
+  '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
+  '/api/admin': typeof ApiAdminRouteWithChildren
+  '/api/industries': typeof ApiIndustriesRoute
+  '/api/notices': typeof ApiNoticesRouteWithChildren
+  '/api/partners': typeof ApiPartnersRouteWithChildren
+  '/api/points': typeof ApiPointsRoute
+  '/billing/cancel': typeof BillingCancelRoute
+  '/billing/checkout': typeof BillingCheckoutRoute
+  '/billing/fail': typeof BillingFailRoute
+  '/billing/success': typeof BillingSuccessRoute
+  '/guide/accounts': typeof GuideAccountsRouteWithChildren
+  '/help/ask': typeof HelpAskRoute
+  '/help/my': typeof HelpMyRoute
+  '/notice/$id': typeof NoticeIdRoute
+  '/billing/': typeof BillingIndexRoute
+  '/guide/': typeof GuideIndexRoute
+  '/help/': typeof HelpIndexRoute
+  '/notice/': typeof NoticeIndexRoute
+  '/api/admin/payments': typeof ApiAdminPaymentsRoute
+  '/api/auth/account': typeof ApiAuthAccountRoute
+  '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/logout': typeof ApiAuthLogoutRoute
+  '/api/auth/me': typeof ApiAuthMeRoute
+  '/api/auth/signup': typeof ApiAuthSignupRoute
+  '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
+  '/api/billing/confirm': typeof ApiBillingConfirmRoute
+  '/api/billing/intent': typeof ApiBillingIntentRoute
+  '/api/billing/me': typeof ApiBillingMeRoute
+  '/api/billing/renew': typeof ApiBillingRenewRoute
+  '/api/billing/resume': typeof ApiBillingResumeRoute
+  '/api/billing/topup': typeof ApiBillingTopupRoute
+  '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
+  '/api/free/quota': typeof ApiFreeQuotaRoute
+  '/api/health/db': typeof ApiHealthDbRoute
+  '/api/notices/admin': typeof ApiNoticesAdminRoute
+  '/api/partners/admin': typeof ApiPartnersAdminRoute
+  '/api/post/quota': typeof ApiPostQuotaRoute
+  '/api/shop/materials': typeof ApiShopMaterialsRoute
+  '/api/shop/media': typeof ApiShopMediaRoute
+  '/api/shop/state': typeof ApiShopStateRoute
+  '/api/shorts/video': typeof ApiShortsVideoRoute
+  '/api/sns/member-ticket': typeof ApiSnsMemberTicketRoute
+  '/api/sns/naver': typeof ApiSnsNaverRoute
+  '/api/sns/official': typeof ApiSnsOfficialRoute
+  '/api/sns/social': typeof ApiSnsSocialRoute
+  '/api/support/admin': typeof ApiSupportAdminRoute
+  '/api/support/inquiries': typeof ApiSupportInquiriesRoute
+  '/api/support/photos': typeof ApiSupportPhotosRoute
+  '/api/support/session': typeof ApiSupportSessionRoute
+  '/guide/accounts/$channel': typeof GuideAccountsChannelRoute
+  '/guide/accounts/': typeof GuideAccountsIndexRoute
+  '/api/sns/instagram/webhook': typeof ApiSnsInstagramWebhookRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/billing'
+    | '/data-deletion'
+    | '/guide'
+    | '/help'
+    | '/notice'
+    | '/partners'
+    | '/pricing'
+    | '/privacy'
+    | '/terms'
+    | '/api/admin'
+    | '/api/industries'
+    | '/api/notices'
+    | '/api/partners'
+    | '/api/points'
+    | '/billing/cancel'
+    | '/billing/checkout'
+    | '/billing/fail'
+    | '/billing/success'
+    | '/guide/accounts'
+    | '/help/ask'
+    | '/help/my'
+    | '/notice/$id'
+    | '/billing/'
+    | '/guide/'
+    | '/help/'
+    | '/notice/'
+    | '/api/admin/payments'
+    | '/api/auth/account'
+    | '/api/auth/login'
+    | '/api/auth/logout'
+    | '/api/auth/me'
+    | '/api/auth/signup'
+    | '/api/billing/cancel'
+    | '/api/billing/change-plan'
+    | '/api/billing/confirm'
+    | '/api/billing/intent'
+    | '/api/billing/me'
+    | '/api/billing/renew'
+    | '/api/billing/resume'
+    | '/api/billing/topup'
+    | '/api/channels/credentials'
+    | '/api/free/quota'
+    | '/api/health/db'
+    | '/api/notices/admin'
+    | '/api/partners/admin'
+    | '/api/post/quota'
+    | '/api/shop/materials'
+    | '/api/shop/media'
+    | '/api/shop/state'
+    | '/api/shorts/video'
+    | '/api/sns/member-ticket'
+    | '/api/sns/naver'
+    | '/api/sns/official'
+    | '/api/sns/social'
+    | '/api/support/admin'
+    | '/api/support/inquiries'
+    | '/api/support/photos'
+    | '/api/support/session'
+    | '/guide/accounts/$channel'
+    | '/guide/accounts/'
+    | '/api/sns/instagram/webhook'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/admin'
+    | '/data-deletion'
+    | '/partners'
+    | '/pricing'
+    | '/privacy'
+    | '/terms'
+    | '/api/admin'
+    | '/api/industries'
+    | '/api/notices'
+    | '/api/partners'
+    | '/api/points'
+    | '/billing/cancel'
+    | '/billing/checkout'
+    | '/billing/fail'
+    | '/billing/success'
+    | '/help/ask'
+    | '/help/my'
+    | '/notice/$id'
+    | '/billing'
+    | '/guide'
+    | '/help'
+    | '/notice'
+    | '/api/admin/payments'
+    | '/api/auth/account'
+    | '/api/auth/login'
+    | '/api/auth/logout'
+    | '/api/auth/me'
+    | '/api/auth/signup'
+    | '/api/billing/cancel'
+    | '/api/billing/change-plan'
+    | '/api/billing/confirm'
+    | '/api/billing/intent'
+    | '/api/billing/me'
+    | '/api/billing/renew'
+    | '/api/billing/resume'
+    | '/api/billing/topup'
+    | '/api/channels/credentials'
+    | '/api/free/quota'
+    | '/api/health/db'
+    | '/api/notices/admin'
+    | '/api/partners/admin'
+    | '/api/post/quota'
+    | '/api/shop/materials'
+    | '/api/shop/media'
+    | '/api/shop/state'
+    | '/api/shorts/video'
+    | '/api/sns/member-ticket'
+    | '/api/sns/naver'
+    | '/api/sns/official'
+    | '/api/sns/social'
+    | '/api/support/admin'
+    | '/api/support/inquiries'
+    | '/api/support/photos'
+    | '/api/support/session'
+    | '/guide/accounts/$channel'
+    | '/guide/accounts'
+    | '/api/sns/instagram/webhook'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/billing'
+    | '/data-deletion'
+    | '/guide'
+    | '/help'
+    | '/notice'
+    | '/partners'
+    | '/pricing'
+    | '/privacy'
+    | '/terms'
+    | '/api/admin'
+    | '/api/industries'
+    | '/api/notices'
+    | '/api/partners'
+    | '/api/points'
+    | '/billing/cancel'
+    | '/billing/checkout'
+    | '/billing/fail'
+    | '/billing/success'
+    | '/guide/accounts'
+    | '/help/ask'
+    | '/help/my'
+    | '/notice/$id'
+    | '/billing/'
+    | '/guide/'
+    | '/help/'
+    | '/notice/'
+    | '/api/admin/payments'
+    | '/api/auth/account'
+    | '/api/auth/login'
+    | '/api/auth/logout'
+    | '/api/auth/me'
+    | '/api/auth/signup'
+    | '/api/billing/cancel'
+    | '/api/billing/change-plan'
+    | '/api/billing/confirm'
+    | '/api/billing/intent'
+    | '/api/billing/me'
+    | '/api/billing/renew'
+    | '/api/billing/resume'
+    | '/api/billing/topup'
+    | '/api/channels/credentials'
+    | '/api/free/quota'
+    | '/api/health/db'
+    | '/api/notices/admin'
+    | '/api/partners/admin'
+    | '/api/post/quota'
+    | '/api/shop/materials'
+    | '/api/shop/media'
+    | '/api/shop/state'
+    | '/api/shorts/video'
+    | '/api/sns/member-ticket'
+    | '/api/sns/naver'
+    | '/api/sns/official'
+    | '/api/sns/social'
+    | '/api/support/admin'
+    | '/api/support/inquiries'
+    | '/api/support/photos'
+    | '/api/support/session'
+    | '/guide/accounts/$channel'
+    | '/guide/accounts/'
+    | '/api/sns/instagram/webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRoute
+  BillingRoute: typeof BillingRouteWithChildren
+  DataDeletionRoute: typeof DataDeletionRoute
+  GuideRoute: typeof GuideRouteWithChildren
+  HelpRoute: typeof HelpRouteWithChildren
+  NoticeRoute: typeof NoticeRouteWithChildren
+  PartnersRoute: typeof PartnersRoute
+  PricingRoute: typeof PricingRoute
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
+  ApiAdminRoute: typeof ApiAdminRouteWithChildren
+  ApiIndustriesRoute: typeof ApiIndustriesRoute
+  ApiNoticesRoute: typeof ApiNoticesRouteWithChildren
+  ApiPartnersRoute: typeof ApiPartnersRouteWithChildren
+  ApiPointsRoute: typeof ApiPointsRoute
+  ApiAuthAccountRoute: typeof ApiAuthAccountRoute
+  ApiAuthLoginRoute: typeof ApiAuthLoginRoute
+  ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
+  ApiAuthMeRoute: typeof ApiAuthMeRoute
+  ApiAuthSignupRoute: typeof ApiAuthSignupRoute
+  ApiBillingCancelRoute: typeof ApiBillingCancelRoute
+  ApiBillingChangePlanRoute: typeof ApiBillingChangePlanRoute
+  ApiBillingConfirmRoute: typeof ApiBillingConfirmRoute
+  ApiBillingIntentRoute: typeof ApiBillingIntentRoute
+  ApiBillingMeRoute: typeof ApiBillingMeRoute
+  ApiBillingRenewRoute: typeof ApiBillingRenewRoute
+  ApiBillingResumeRoute: typeof ApiBillingResumeRoute
+  ApiBillingTopupRoute: typeof ApiBillingTopupRoute
+  ApiChannelsCredentialsRoute: typeof ApiChannelsCredentialsRoute
+  ApiFreeQuotaRoute: typeof ApiFreeQuotaRoute
+  ApiHealthDbRoute: typeof ApiHealthDbRoute
+  ApiPostQuotaRoute: typeof ApiPostQuotaRoute
+  ApiShopMaterialsRoute: typeof ApiShopMaterialsRoute
+  ApiShopMediaRoute: typeof ApiShopMediaRoute
+  ApiShopStateRoute: typeof ApiShopStateRoute
+  ApiShortsVideoRoute: typeof ApiShortsVideoRoute
+  ApiSnsMemberTicketRoute: typeof ApiSnsMemberTicketRoute
+  ApiSnsNaverRoute: typeof ApiSnsNaverRoute
+  ApiSnsOfficialRoute: typeof ApiSnsOfficialRoute
+  ApiSnsSocialRoute: typeof ApiSnsSocialRoute
+  ApiSupportAdminRoute: typeof ApiSupportAdminRoute
+  ApiSupportInquiriesRoute: typeof ApiSupportInquiriesRoute
+  ApiSupportPhotosRoute: typeof ApiSupportPhotosRoute
+  ApiSupportSessionRoute: typeof ApiSupportSessionRoute
+  ApiSnsInstagramWebhookRoute: typeof ApiSnsInstagramWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +831,598 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/billing': {
+      id: '/billing'
+      path: '/billing'
+      fullPath: '/billing'
+      preLoaderRoute: typeof BillingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/data-deletion': {
+      id: '/data-deletion'
+      path: '/data-deletion'
+      fullPath: '/data-deletion'
+      preLoaderRoute: typeof DataDeletionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guide': {
+      id: '/guide'
+      path: '/guide'
+      fullPath: '/guide'
+      preLoaderRoute: typeof GuideRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/help': {
+      id: '/help'
+      path: '/help'
+      fullPath: '/help'
+      preLoaderRoute: typeof HelpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notice': {
+      id: '/notice'
+      path: '/notice'
+      fullPath: '/notice'
+      preLoaderRoute: typeof NoticeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/partners': {
+      id: '/partners'
+      path: '/partners'
+      fullPath: '/partners'
+      preLoaderRoute: typeof PartnersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pricing': {
+      id: '/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof PricingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin': {
+      id: '/api/admin'
+      path: '/api/admin'
+      fullPath: '/api/admin'
+      preLoaderRoute: typeof ApiAdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/industries': {
+      id: '/api/industries'
+      path: '/api/industries'
+      fullPath: '/api/industries'
+      preLoaderRoute: typeof ApiIndustriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/notices': {
+      id: '/api/notices'
+      path: '/api/notices'
+      fullPath: '/api/notices'
+      preLoaderRoute: typeof ApiNoticesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/partners': {
+      id: '/api/partners'
+      path: '/api/partners'
+      fullPath: '/api/partners'
+      preLoaderRoute: typeof ApiPartnersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/points': {
+      id: '/api/points'
+      path: '/api/points'
+      fullPath: '/api/points'
+      preLoaderRoute: typeof ApiPointsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/billing/': {
+      id: '/billing/'
+      path: '/'
+      fullPath: '/billing/'
+      preLoaderRoute: typeof BillingIndexRouteImport
+      parentRoute: typeof BillingRoute
+    }
+    '/billing/cancel': {
+      id: '/billing/cancel'
+      path: '/cancel'
+      fullPath: '/billing/cancel'
+      preLoaderRoute: typeof BillingCancelRouteImport
+      parentRoute: typeof BillingRoute
+    }
+    '/billing/checkout': {
+      id: '/billing/checkout'
+      path: '/checkout'
+      fullPath: '/billing/checkout'
+      preLoaderRoute: typeof BillingCheckoutRouteImport
+      parentRoute: typeof BillingRoute
+    }
+    '/billing/fail': {
+      id: '/billing/fail'
+      path: '/fail'
+      fullPath: '/billing/fail'
+      preLoaderRoute: typeof BillingFailRouteImport
+      parentRoute: typeof BillingRoute
+    }
+    '/billing/success': {
+      id: '/billing/success'
+      path: '/success'
+      fullPath: '/billing/success'
+      preLoaderRoute: typeof BillingSuccessRouteImport
+      parentRoute: typeof BillingRoute
+    }
+    '/guide/': {
+      id: '/guide/'
+      path: '/'
+      fullPath: '/guide/'
+      preLoaderRoute: typeof GuideIndexRouteImport
+      parentRoute: typeof GuideRoute
+    }
+    '/guide/accounts': {
+      id: '/guide/accounts'
+      path: '/accounts'
+      fullPath: '/guide/accounts'
+      preLoaderRoute: typeof GuideAccountsRouteImport
+      parentRoute: typeof GuideRoute
+    }
+    '/help/': {
+      id: '/help/'
+      path: '/'
+      fullPath: '/help/'
+      preLoaderRoute: typeof HelpIndexRouteImport
+      parentRoute: typeof HelpRoute
+    }
+    '/help/ask': {
+      id: '/help/ask'
+      path: '/ask'
+      fullPath: '/help/ask'
+      preLoaderRoute: typeof HelpAskRouteImport
+      parentRoute: typeof HelpRoute
+    }
+    '/help/my': {
+      id: '/help/my'
+      path: '/my'
+      fullPath: '/help/my'
+      preLoaderRoute: typeof HelpMyRouteImport
+      parentRoute: typeof HelpRoute
+    }
+    '/notice/': {
+      id: '/notice/'
+      path: '/'
+      fullPath: '/notice/'
+      preLoaderRoute: typeof NoticeIndexRouteImport
+      parentRoute: typeof NoticeRoute
+    }
+    '/notice/$id': {
+      id: '/notice/$id'
+      path: '/$id'
+      fullPath: '/notice/$id'
+      preLoaderRoute: typeof NoticeIdRouteImport
+      parentRoute: typeof NoticeRoute
+    }
+    '/api/admin/payments': {
+      id: '/api/admin/payments'
+      path: '/payments'
+      fullPath: '/api/admin/payments'
+      preLoaderRoute: typeof ApiAdminPaymentsRouteImport
+      parentRoute: typeof ApiAdminRoute
+    }
+    '/api/auth/account': {
+      id: '/api/auth/account'
+      path: '/api/auth/account'
+      fullPath: '/api/auth/account'
+      preLoaderRoute: typeof ApiAuthAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/login': {
+      id: '/api/auth/login'
+      path: '/api/auth/login'
+      fullPath: '/api/auth/login'
+      preLoaderRoute: typeof ApiAuthLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/logout': {
+      id: '/api/auth/logout'
+      path: '/api/auth/logout'
+      fullPath: '/api/auth/logout'
+      preLoaderRoute: typeof ApiAuthLogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/me': {
+      id: '/api/auth/me'
+      path: '/api/auth/me'
+      fullPath: '/api/auth/me'
+      preLoaderRoute: typeof ApiAuthMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/signup': {
+      id: '/api/auth/signup'
+      path: '/api/auth/signup'
+      fullPath: '/api/auth/signup'
+      preLoaderRoute: typeof ApiAuthSignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/cancel': {
+      id: '/api/billing/cancel'
+      path: '/api/billing/cancel'
+      fullPath: '/api/billing/cancel'
+      preLoaderRoute: typeof ApiBillingCancelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/change-plan': {
+      id: '/api/billing/change-plan'
+      path: '/api/billing/change-plan'
+      fullPath: '/api/billing/change-plan'
+      preLoaderRoute: typeof ApiBillingChangePlanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/confirm': {
+      id: '/api/billing/confirm'
+      path: '/api/billing/confirm'
+      fullPath: '/api/billing/confirm'
+      preLoaderRoute: typeof ApiBillingConfirmRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/intent': {
+      id: '/api/billing/intent'
+      path: '/api/billing/intent'
+      fullPath: '/api/billing/intent'
+      preLoaderRoute: typeof ApiBillingIntentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/me': {
+      id: '/api/billing/me'
+      path: '/api/billing/me'
+      fullPath: '/api/billing/me'
+      preLoaderRoute: typeof ApiBillingMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/renew': {
+      id: '/api/billing/renew'
+      path: '/api/billing/renew'
+      fullPath: '/api/billing/renew'
+      preLoaderRoute: typeof ApiBillingRenewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/resume': {
+      id: '/api/billing/resume'
+      path: '/api/billing/resume'
+      fullPath: '/api/billing/resume'
+      preLoaderRoute: typeof ApiBillingResumeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/topup': {
+      id: '/api/billing/topup'
+      path: '/api/billing/topup'
+      fullPath: '/api/billing/topup'
+      preLoaderRoute: typeof ApiBillingTopupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/channels/credentials': {
+      id: '/api/channels/credentials'
+      path: '/api/channels/credentials'
+      fullPath: '/api/channels/credentials'
+      preLoaderRoute: typeof ApiChannelsCredentialsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/free/quota': {
+      id: '/api/free/quota'
+      path: '/api/free/quota'
+      fullPath: '/api/free/quota'
+      preLoaderRoute: typeof ApiFreeQuotaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health/db': {
+      id: '/api/health/db'
+      path: '/api/health/db'
+      fullPath: '/api/health/db'
+      preLoaderRoute: typeof ApiHealthDbRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/notices/admin': {
+      id: '/api/notices/admin'
+      path: '/admin'
+      fullPath: '/api/notices/admin'
+      preLoaderRoute: typeof ApiNoticesAdminRouteImport
+      parentRoute: typeof ApiNoticesRoute
+    }
+    '/api/partners/admin': {
+      id: '/api/partners/admin'
+      path: '/admin'
+      fullPath: '/api/partners/admin'
+      preLoaderRoute: typeof ApiPartnersAdminRouteImport
+      parentRoute: typeof ApiPartnersRoute
+    }
+    '/api/post/quota': {
+      id: '/api/post/quota'
+      path: '/api/post/quota'
+      fullPath: '/api/post/quota'
+      preLoaderRoute: typeof ApiPostQuotaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/shop/materials': {
+      id: '/api/shop/materials'
+      path: '/api/shop/materials'
+      fullPath: '/api/shop/materials'
+      preLoaderRoute: typeof ApiShopMaterialsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/shop/media': {
+      id: '/api/shop/media'
+      path: '/api/shop/media'
+      fullPath: '/api/shop/media'
+      preLoaderRoute: typeof ApiShopMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/shop/state': {
+      id: '/api/shop/state'
+      path: '/api/shop/state'
+      fullPath: '/api/shop/state'
+      preLoaderRoute: typeof ApiShopStateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/shorts/video': {
+      id: '/api/shorts/video'
+      path: '/api/shorts/video'
+      fullPath: '/api/shorts/video'
+      preLoaderRoute: typeof ApiShortsVideoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sns/member-ticket': {
+      id: '/api/sns/member-ticket'
+      path: '/api/sns/member-ticket'
+      fullPath: '/api/sns/member-ticket'
+      preLoaderRoute: typeof ApiSnsMemberTicketRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sns/naver': {
+      id: '/api/sns/naver'
+      path: '/api/sns/naver'
+      fullPath: '/api/sns/naver'
+      preLoaderRoute: typeof ApiSnsNaverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sns/official': {
+      id: '/api/sns/official'
+      path: '/api/sns/official'
+      fullPath: '/api/sns/official'
+      preLoaderRoute: typeof ApiSnsOfficialRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sns/social': {
+      id: '/api/sns/social'
+      path: '/api/sns/social'
+      fullPath: '/api/sns/social'
+      preLoaderRoute: typeof ApiSnsSocialRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/support/admin': {
+      id: '/api/support/admin'
+      path: '/api/support/admin'
+      fullPath: '/api/support/admin'
+      preLoaderRoute: typeof ApiSupportAdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/support/inquiries': {
+      id: '/api/support/inquiries'
+      path: '/api/support/inquiries'
+      fullPath: '/api/support/inquiries'
+      preLoaderRoute: typeof ApiSupportInquiriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/support/photos': {
+      id: '/api/support/photos'
+      path: '/api/support/photos'
+      fullPath: '/api/support/photos'
+      preLoaderRoute: typeof ApiSupportPhotosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/support/session': {
+      id: '/api/support/session'
+      path: '/api/support/session'
+      fullPath: '/api/support/session'
+      preLoaderRoute: typeof ApiSupportSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guide/accounts/': {
+      id: '/guide/accounts/'
+      path: '/'
+      fullPath: '/guide/accounts/'
+      preLoaderRoute: typeof GuideAccountsIndexRouteImport
+      parentRoute: typeof GuideAccountsRoute
+    }
+    '/guide/accounts/$channel': {
+      id: '/guide/accounts/$channel'
+      path: '/$channel'
+      fullPath: '/guide/accounts/$channel'
+      preLoaderRoute: typeof GuideAccountsChannelRouteImport
+      parentRoute: typeof GuideAccountsRoute
+    }
+    '/api/sns/instagram/webhook': {
+      id: '/api/sns/instagram/webhook'
+      path: '/api/sns/instagram/webhook'
+      fullPath: '/api/sns/instagram/webhook'
+      preLoaderRoute: typeof ApiSnsInstagramWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
+interface BillingRouteChildren {
+  BillingCancelRoute: typeof BillingCancelRoute
+  BillingCheckoutRoute: typeof BillingCheckoutRoute
+  BillingFailRoute: typeof BillingFailRoute
+  BillingSuccessRoute: typeof BillingSuccessRoute
+  BillingIndexRoute: typeof BillingIndexRoute
+}
+
+const BillingRouteChildren: BillingRouteChildren = {
+  BillingCancelRoute: BillingCancelRoute,
+  BillingCheckoutRoute: BillingCheckoutRoute,
+  BillingFailRoute: BillingFailRoute,
+  BillingSuccessRoute: BillingSuccessRoute,
+  BillingIndexRoute: BillingIndexRoute,
+}
+
+const BillingRouteWithChildren =
+  BillingRoute._addFileChildren(BillingRouteChildren)
+
+interface GuideAccountsRouteChildren {
+  GuideAccountsChannelRoute: typeof GuideAccountsChannelRoute
+  GuideAccountsIndexRoute: typeof GuideAccountsIndexRoute
+}
+
+const GuideAccountsRouteChildren: GuideAccountsRouteChildren = {
+  GuideAccountsChannelRoute: GuideAccountsChannelRoute,
+  GuideAccountsIndexRoute: GuideAccountsIndexRoute,
+}
+
+const GuideAccountsRouteWithChildren = GuideAccountsRoute._addFileChildren(
+  GuideAccountsRouteChildren,
+)
+
+interface GuideRouteChildren {
+  GuideAccountsRoute: typeof GuideAccountsRouteWithChildren
+  GuideIndexRoute: typeof GuideIndexRoute
+}
+
+const GuideRouteChildren: GuideRouteChildren = {
+  GuideAccountsRoute: GuideAccountsRouteWithChildren,
+  GuideIndexRoute: GuideIndexRoute,
+}
+
+const GuideRouteWithChildren = GuideRoute._addFileChildren(GuideRouteChildren)
+
+interface HelpRouteChildren {
+  HelpAskRoute: typeof HelpAskRoute
+  HelpMyRoute: typeof HelpMyRoute
+  HelpIndexRoute: typeof HelpIndexRoute
+}
+
+const HelpRouteChildren: HelpRouteChildren = {
+  HelpAskRoute: HelpAskRoute,
+  HelpMyRoute: HelpMyRoute,
+  HelpIndexRoute: HelpIndexRoute,
+}
+
+const HelpRouteWithChildren = HelpRoute._addFileChildren(HelpRouteChildren)
+
+interface NoticeRouteChildren {
+  NoticeIdRoute: typeof NoticeIdRoute
+  NoticeIndexRoute: typeof NoticeIndexRoute
+}
+
+const NoticeRouteChildren: NoticeRouteChildren = {
+  NoticeIdRoute: NoticeIdRoute,
+  NoticeIndexRoute: NoticeIndexRoute,
+}
+
+const NoticeRouteWithChildren =
+  NoticeRoute._addFileChildren(NoticeRouteChildren)
+
+interface ApiAdminRouteChildren {
+  ApiAdminPaymentsRoute: typeof ApiAdminPaymentsRoute
+}
+
+const ApiAdminRouteChildren: ApiAdminRouteChildren = {
+  ApiAdminPaymentsRoute: ApiAdminPaymentsRoute,
+}
+
+const ApiAdminRouteWithChildren = ApiAdminRoute._addFileChildren(
+  ApiAdminRouteChildren,
+)
+
+interface ApiNoticesRouteChildren {
+  ApiNoticesAdminRoute: typeof ApiNoticesAdminRoute
+}
+
+const ApiNoticesRouteChildren: ApiNoticesRouteChildren = {
+  ApiNoticesAdminRoute: ApiNoticesAdminRoute,
+}
+
+const ApiNoticesRouteWithChildren = ApiNoticesRoute._addFileChildren(
+  ApiNoticesRouteChildren,
+)
+
+interface ApiPartnersRouteChildren {
+  ApiPartnersAdminRoute: typeof ApiPartnersAdminRoute
+}
+
+const ApiPartnersRouteChildren: ApiPartnersRouteChildren = {
+  ApiPartnersAdminRoute: ApiPartnersAdminRoute,
+}
+
+const ApiPartnersRouteWithChildren = ApiPartnersRoute._addFileChildren(
+  ApiPartnersRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRoute,
+  BillingRoute: BillingRouteWithChildren,
+  DataDeletionRoute: DataDeletionRoute,
+  GuideRoute: GuideRouteWithChildren,
+  HelpRoute: HelpRouteWithChildren,
+  NoticeRoute: NoticeRouteWithChildren,
+  PartnersRoute: PartnersRoute,
+  PricingRoute: PricingRoute,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
+  ApiAdminRoute: ApiAdminRouteWithChildren,
+  ApiIndustriesRoute: ApiIndustriesRoute,
+  ApiNoticesRoute: ApiNoticesRouteWithChildren,
+  ApiPartnersRoute: ApiPartnersRouteWithChildren,
+  ApiPointsRoute: ApiPointsRoute,
+  ApiAuthAccountRoute: ApiAuthAccountRoute,
+  ApiAuthLoginRoute: ApiAuthLoginRoute,
+  ApiAuthLogoutRoute: ApiAuthLogoutRoute,
+  ApiAuthMeRoute: ApiAuthMeRoute,
+  ApiAuthSignupRoute: ApiAuthSignupRoute,
+  ApiBillingCancelRoute: ApiBillingCancelRoute,
+  ApiBillingChangePlanRoute: ApiBillingChangePlanRoute,
+  ApiBillingConfirmRoute: ApiBillingConfirmRoute,
+  ApiBillingIntentRoute: ApiBillingIntentRoute,
+  ApiBillingMeRoute: ApiBillingMeRoute,
+  ApiBillingRenewRoute: ApiBillingRenewRoute,
+  ApiBillingResumeRoute: ApiBillingResumeRoute,
+  ApiBillingTopupRoute: ApiBillingTopupRoute,
+  ApiChannelsCredentialsRoute: ApiChannelsCredentialsRoute,
+  ApiFreeQuotaRoute: ApiFreeQuotaRoute,
+  ApiHealthDbRoute: ApiHealthDbRoute,
+  ApiPostQuotaRoute: ApiPostQuotaRoute,
+  ApiShopMaterialsRoute: ApiShopMaterialsRoute,
+  ApiShopMediaRoute: ApiShopMediaRoute,
+  ApiShopStateRoute: ApiShopStateRoute,
+  ApiShortsVideoRoute: ApiShortsVideoRoute,
+  ApiSnsMemberTicketRoute: ApiSnsMemberTicketRoute,
+  ApiSnsNaverRoute: ApiSnsNaverRoute,
+  ApiSnsOfficialRoute: ApiSnsOfficialRoute,
+  ApiSnsSocialRoute: ApiSnsSocialRoute,
+  ApiSupportAdminRoute: ApiSupportAdminRoute,
+  ApiSupportInquiriesRoute: ApiSupportInquiriesRoute,
+  ApiSupportPhotosRoute: ApiSupportPhotosRoute,
+  ApiSupportSessionRoute: ApiSupportSessionRoute,
+  ApiSnsInstagramWebhookRoute: ApiSnsInstagramWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

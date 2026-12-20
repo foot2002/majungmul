@@ -8,11 +8,42 @@
 // hosting already compresses at the edge.
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { type ConfigEnv, type Plugin } from "vite";
+import { developmentEnvironment } from "./src/lib/ai/environment.server";
 
-export default defineConfig({
+function localClientAddress(): Plugin {
+  return {
+    name: "local-client-address",
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (!req.headers["x-real-ip"] && req.socket?.remoteAddress) {
+          req.headers["x-real-ip"] = req.socket.remoteAddress.replace(/^::ffff:/, "");
+        }
+        next();
+      });
+    },
+  };
+}
+
+const config = defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  vite: {
+    plugins: [localClientAddress()],
+  },
 });
+
+export default (env: ConfigEnv) => {
+  if (env.command === "serve") {
+    // .env is reserved for production; custom .env_dev is server-only.
+    // These values are copied when the dev server starts, so restart after editing .env_dev.
+    const local = developmentEnvironment(process.cwd());
+    for (const [key, value] of Object.entries(local)) {
+      process.env[key] = value;
+    }
+  }
+  return config(env);
+};

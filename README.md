@@ -1,5 +1,23 @@
 # Majungmul
 
+로컬 작업 브랜치에서 개발하고 `dev`로 통합한 뒤 개발서버에 배포한다.
+`npm run dev`로 앱과 서버용 SNS 실행기를 함께 실행한다. 기본 주소는
+`http://localhost:5180`이며, 네이버 인증은 개발서버와 같은 앱 내부 인증 화면을 사용한다.
+작업을 커밋한 후 `npm run release:dev`로 검증·머지·푸시·개발 배포를 진행한다.
+자세한 명령과 검증 범위는 [개발·배포 절차](deploy/ec2/README.md#개발과-배포-순서)를 참고한다.
+
+## AI API 연결
+
+Claude·ChatGPT 연동 구조와 설정은 [AI 연결 안내](docs/ai-integration.md)를 참고한다.
+아래 시안 이관 기록의 외부 API 제외 조건은 초기 버전에 해당한다.
+현재는 서버 환경 설정 후 **우리 가게 → AI 글쓰기 연결**에서 공급자를 선택할 수 있다.
+
+참고 영상 형태의 제목·이미지·한국어 내레이션·자막·배경음악 영상은
+[30초 홍보 숏츠 안내](docs/reference-shorts.md)를 참고한다. 대본은 ChatGPT/Claude,
+이미지와 음성은 OpenAI를 사용하며 FAL 키 없이 MP4로 만들 수 있다.
+
+## 초기 시안 이관 기록
+
 첨부한 majungmul-app.html 은 완성된 시안이고, LOVABLE_HANDOFF.md 는 안내서야.
 
 먼저 두 파일을 프로젝트의 reference/ 폴더에 그대로 저장해줘(작업 중에 계속 다시 볼 수 있게). 그다음 둘 다 끝까지 읽어줘.

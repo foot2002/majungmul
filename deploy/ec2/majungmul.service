@@ -1,0 +1,26 @@
+[Unit]
+Description=Majungmul web application
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/srv/majungmul/current
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+# Create /etc/majungmul/env with DATABASE_URL=postgresql://... (mode 600)
+EnvironmentFile=-/etc/majungmul/env
+EnvironmentFile=-/etc/majungmul/ai.env
+ExecStart=/usr/bin/node /srv/majungmul/current/server/index.mjs
+Restart=always
+RestartSec=3
+TimeoutStopSec=35
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
