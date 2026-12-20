@@ -29,6 +29,7 @@ export function developmentEnvironment(directory: string): Record<string, string
           "INSTAGRAM_CLIENT_ID",
           "INSTAGRAM_CLIENT_SECRET",
           "INSTAGRAM_CONFIG_ID",
+          "INSTAGRAM_WEBHOOK_VERIFY_TOKEN",
           "THREADS_CLIENT_ID",
           "THREADS_CLIENT_SECRET",
           "FACEBOOK_CLIENT_ID",
