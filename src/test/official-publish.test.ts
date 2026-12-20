@@ -610,6 +610,63 @@ it("preserves the generated video while connecting Instagram in photo mode and r
   expect((await restored.panel.prepare()).blobs).toEqual([blob]);
 });
 
+it.each(["guest", "member@example.invalid"])(
+  "uploads the selected shorts for %s after returning from Threads login",
+  async (account) => {
+    const assign = vi.fn();
+    vi.spyOn(window, "location", "get").mockReturnValue({
+      ...window.location,
+      assign,
+    });
+    const blob = new Blob(["completed shorts"], { type: "video/mp4" });
+    const ctx = context({
+      account,
+      getVideo: () => blob,
+      videoSourceKey: () => "current-draft",
+      flow: {
+        officialMediaCache: {
+          flowId: crypto.randomUUID(),
+          platforms: {
+            threads: { mode: "generated", madeForKids: "", alteredContent: "" },
+          },
+        },
+      },
+    });
+    const originalHandler = handler;
+    handler = (call) =>
+      Response.json(
+        call.action === "connect"
+          ? { url: "https://www.threads.com/oauth/authorize" }
+          : { ...connected(), connected: false },
+      );
+    const first = await mount("threads", ctx);
+    click("connect");
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    first.panel.invalidate();
+    handler = originalHandler;
+    calls = [];
+    const restored = await mount(
+      "threads",
+      context({
+        account,
+        flow: JSON.parse(JSON.stringify(ctx.flow)),
+        getVideo: () => null,
+        videoSourceKey: () => "current-draft",
+      }),
+    );
+    await restored.panel.publish();
+    expect(calls.filter((call) => call.action === "media")).toHaveLength(1);
+    expect(calls.find((call) => call.action === "media")!.init.body).toBe(blob);
+    const published = calls.find((call) => call.action === "publish")!;
+    expect(published.query.get("mode")).toBe(
+      account === "guest" ? "guest" : "member",
+    );
+    expect(JSON.parse(String(published.init.body))).toMatchObject({
+      mediaIds: ["media-1"],
+    });
+  },
+);
+
 it("stays on the page when a prepared video cannot be cached before OAuth", async () => {
   const assign = vi.fn();
   vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign });

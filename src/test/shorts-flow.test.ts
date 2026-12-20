@@ -179,6 +179,8 @@ beforeEach(() => {
 afterEach(async () => {
   const studio = await import("@/majungmul/shorts-studio");
   studio.clearShortsStudio();
+  const publishing = await import("@/majungmul/official-publish");
+  publishing.resetOfficialPublish();
   removeListeners();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -236,6 +238,197 @@ it.each(["narration", "video"])(
     expect(mocks.record).toHaveBeenCalledOnce();
   },
 );
+
+it.each(["instagram", "threads", "facebook", "youtube"] as const)(
+  'uploads the completed MP4 to %s after "use this shorts" without a second media selection',
+  async (platform) => {
+    await openSettings();
+    await startRecording();
+    const finished = recording();
+    completeRecording(finished);
+    await expectDone();
+    const previousFetch = globalThis.fetch;
+    const requests: { action: string; init: RequestInit }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input, init = {}) => {
+        const url = new URL(String(input), window.location.origin);
+        if (url.pathname !== "/api/sns/official")
+          return previousFetch(input, init);
+        const action = url.searchParams.get("action")!;
+        requests.push({ action, init });
+        if (action === "media")
+          return Response.json({ id: "completed-shorts-upload" });
+        if (action === "publish")
+          return Response.json({
+            id: "completed-shorts-job",
+            requestId: JSON.parse(String(init.body)).requestId,
+            platform,
+            status: "queued",
+            message: "게시 대기",
+            createdAt: 1,
+            updatedAt: 1,
+          });
+        return Response.json({
+          configured: true,
+          connected: true,
+          accounts: [{ id: "my-account", name: "내 계정" }],
+          selectedAccountId: "my-account",
+          jobs: [],
+        });
+      }),
+    );
+    fireEvent.click(el("[data-act=v2Shorts][data-v=use]"));
+    await waitFor(() =>
+      expect(el("[data-act=createStep][data-v='4']")).toBeInTheDocument(),
+    );
+    fireEvent.click(el("[data-act=createStep][data-v='4']"));
+    const channel =
+      platform === "instagram"
+        ? "insta"
+        : platform === "youtube"
+          ? "shorts"
+          : platform;
+    await waitFor(() =>
+      expect(el(`[data-act=v2Channel][data-v=${channel}]`)).toBeInTheDocument(),
+    );
+    fireEvent.click(el(`[data-act=v2Channel][data-v=${channel}]`));
+    await waitFor(() =>
+      expect(el("[data-official=mode][data-v=generated]")).toHaveAttribute(
+        "aria-checked",
+        "true",
+      ),
+    );
+    if (platform === "youtube") {
+      await waitFor(() =>
+        expect(el("[data-official=kids][data-v=false]")).not.toBeDisabled(),
+      );
+      fireEvent.click(el("[data-official=kids][data-v=false]"));
+      fireEvent.click(el("[data-official=altered][data-v=true]"));
+    }
+
+    const { publishOfficialSelected } =
+      await import("@/majungmul/official-publish");
+    await publishOfficialSelected([platform]);
+    const uploads = requests.filter((request) => request.action === "media");
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]!.init.body).toBe(finished.blob);
+    expect(uploads[0]!.init.headers).toEqual({ "Content-Type": "video/mp4" });
+    expect(
+      JSON.parse(
+        String(
+          requests.find((request) => request.action === "publish")!.init.body,
+        ),
+      ),
+    ).toMatchObject({ mediaIds: ["completed-shorts-upload"] });
+    expect(mocks.record).toHaveBeenCalledOnce();
+  },
+);
+
+it("keeps the selected video while its upload is still pending", async () => {
+  await openSettings();
+  await startRecording();
+  completeRecording(recording());
+  await expectDone();
+  const previousFetch = globalThis.fetch;
+  let finishUpload: (value: Response) => void = () => {};
+  const requests: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input, init = {}) => {
+      const url = new URL(String(input), window.location.origin);
+      if (url.pathname !== "/api/sns/official")
+        return previousFetch(input, init);
+      const action = url.searchParams.get("action")!;
+      requests.push(action);
+      if (action === "media")
+        return new Promise<Response>((resolve) => {
+          finishUpload = resolve;
+        });
+      if (action === "publish")
+        return Response.json({
+          id: "pending-upload-job",
+          requestId: JSON.parse(String(init.body)).requestId,
+          platform: "instagram",
+          status: "queued",
+          message: "게시 대기",
+          createdAt: 1,
+          updatedAt: 1,
+        });
+      return Response.json({
+        configured: true,
+        connected: true,
+        accounts: [{ id: "my-account", name: "내 계정" }],
+        selectedAccountId: "my-account",
+        jobs: [],
+      });
+    }),
+  );
+  fireEvent.click(el("[data-act=v2Shorts][data-v=use]"));
+  await waitFor(() =>
+    expect(el("[data-act=createStep][data-v='4']")).toBeInTheDocument(),
+  );
+  fireEvent.click(el("[data-act=createStep][data-v='4']"));
+  await waitFor(() => expect(el("[data-act=approve]")).not.toBeDisabled());
+  fireEvent.click(el("[data-act=approve]"));
+  await waitFor(() => expect(requests).toContain("media"));
+  try {
+    fireEvent.click(el("[data-act=createStep][data-v='3']"));
+    await waitFor(() =>
+      expect(el("[data-act=v2Shorts][data-v=type]")).toBeInTheDocument(),
+    );
+    fireEvent.click(el("[data-act=v2Shorts][data-v=type]"));
+    await waitFor(() =>
+      expect(el("[data-act=v2Shorts][data-v=image]")).toBeInTheDocument(),
+    );
+    fireEvent.click(el("[data-act=v2Shorts][data-v=image]"));
+    await waitFor(() => expect(el("#toast")).toHaveTextContent("게시 중에는"));
+    const saved = JSON.parse(localStorage.getItem(`gk2-free:${key}:state`)!);
+    expect(saved.draftFlow.officialMediaCache.platforms.instagram.mode).toBe(
+      "generated",
+    );
+    expect(saved.draftFlow.shortsChosen).toBe(true);
+  } finally {
+    finishUpload(Response.json({ id: "completed-video" }));
+    await waitFor(() => expect(requests).toContain("publish"));
+  }
+});
+
+it('returns to photos when "skip shorts" is chosen after using a completed video', async () => {
+  await openSettings();
+  await startRecording();
+  completeRecording(recording());
+  await expectDone();
+  fireEvent.click(el("[data-act=v2Shorts][data-v=use]"));
+  await waitFor(() =>
+    expect(el("[data-act=v2Shorts][data-v=type]")).toBeInTheDocument(),
+  );
+  fireEvent.click(el("[data-act=v2Shorts][data-v=type]"));
+  await waitFor(() =>
+    expect(el("[data-act=v2Shorts][data-v=image]")).toBeInTheDocument(),
+  );
+  fireEvent.click(el("[data-act=v2Shorts][data-v=image]"));
+  await waitFor(() =>
+    expect(el("[data-act=createStep][data-v='4']")).toBeInTheDocument(),
+  );
+  fireEvent.click(el("[data-act=createStep][data-v='4']"));
+  await waitFor(() =>
+    expect(el("[data-act=v2Channel][data-v=threads]")).toBeInTheDocument(),
+  );
+  fireEvent.click(el("[data-act=v2Channel][data-v=threads]"));
+  await waitFor(() =>
+    expect(el("[data-official=mode][data-v=photos]")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    ),
+  );
+  expect(el("[data-official=mode][data-v=generated]")).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+  const studio = await import("@/majungmul/shorts-studio");
+  expect(studio.completedShorts()?.blob.size).toBeGreaterThan(0);
+});
 
 it("allows explicit settings edits after completion and shows the regenerated result", async () => {
   await openSettings();
