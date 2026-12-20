@@ -301,6 +301,71 @@ describe("official authorization", () => {
     expect(result.accounts).toEqual([{ id: "a", name: "Cafe", accessToken: "page-a" }]);
     expect(f.calls[3]?.url.pathname).toBe("/v27.0/me/accounts");
   });
+  it.each([
+    {
+      reason: "facebook_permissions_missing",
+      permissions: [{ permission: "pages_show_list", status: "granted" }],
+      pages: [],
+    },
+    {
+      reason: "facebook_no_pages",
+      permissions: scopes.facebook.map((permission) => ({ permission, status: "granted" })),
+      pages: [{ id: "a", name: "Read only", access_token: "private-page", tasks: ["ANALYZE"] }],
+    },
+  ])("distinguishes $reason after Facebook approval", async ({ reason, permissions, pages }) => {
+    const f = fixture(
+      { access_token: "private-short", expires_in: 3600 },
+      { access_token: "private-long", expires_in: 5_184_000 },
+      { data: permissions },
+      { data: pages },
+    );
+    await expect(
+      exchangeCode("facebook", config, "private-code", "v", f.fetcher),
+    ).rejects.toMatchObject({ reason });
+  });
+  it("retains only numeric provider diagnostics when Facebook rejects an authorization code", async () => {
+    const f = fixture(
+      Response.json(
+        {
+          error: {
+            message: "secret-token secret-code secret-app-key",
+            type: "OAuthException",
+            code: 190,
+            error_subcode: 460,
+            fbtrace_id: "private-trace",
+          },
+        },
+        { status: 400 },
+      ),
+    );
+    const error = await exchangeCode("facebook", config, "private-code", "v", f.fetcher).catch(
+      (e) => e,
+    );
+    expect(error).toMatchObject({
+      reason: "facebook_code_exchange_failed",
+      providerFailure: { httpStatus: 400, code: 190, subcode: 460 },
+    });
+    expect(JSON.stringify(error) + String(error)).not.toMatch(/secret-|private-trace|private-code/);
+  });
+  it("attributes a missing short token to code exchange before attempting extension", async () => {
+    const f = fixture({ expires_in: 3600 });
+    await expect(exchangeCode("facebook", config, "code", "v", f.fetcher)).rejects.toMatchObject({
+      reason: "facebook_code_exchange_failed",
+    });
+    expect(f.calls).toHaveLength(1);
+  });
+  it("reports a failed page lookup separately from an empty authorized page list", async () => {
+    const f = fixture(
+      { access_token: "short" },
+      { access_token: "long", expires_in: 5_184_000 },
+      { data: scopes.facebook.map((permission) => ({ permission, status: "granted" })) },
+      Response.json({ error: { code: 10, message: "private provider body" } }, { status: 403 }),
+    );
+    await expect(exchangeCode("facebook", config, "code", "v", f.fetcher)).rejects.toMatchObject({
+      reason: "facebook_pages_check_failed",
+      providerFailure: { httpStatus: 403, code: 10 },
+    });
+  });
   it("validates YouTube scopes and resolves the token-bound channel", async () => {
     const f = fixture(
       {

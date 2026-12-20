@@ -7,6 +7,7 @@ import { createOfficialSocialService } from "./service";
 import { officialConfig } from "./config";
 import { OfficialStore, ignoreDirectorySyncError } from "./store";
 import { SocialError, type Tokens } from "./shared";
+import { exchangeCode } from "./providers";
 
 const origin = "https://app.example";
 const directories: string[] = [];
@@ -137,6 +138,71 @@ async function fixture(options: { pages?: number; key?: boolean } = {}) {
 }
 
 describe("official OAuth session and encrypted state", () => {
+  it("returns an actionable Facebook failure and logs no OAuth secrets", async () => {
+    const f = await fixture();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      f.adapter.exchangeCode = () =>
+        exchangeCode("facebook", f.config.providers.facebook!, "private-code", "v", (async () =>
+          Response.json(
+            {
+              error: {
+                message: "private-access-token private-code client-secret",
+                code: 190,
+                error_subcode: 460,
+              },
+            },
+            { status: 400 },
+          )) as typeof fetch);
+      const login = await f.connect();
+      const result = await f.callback(login.state, login.cookie);
+      expect(result.headers.get("location")).toContain("sns_error=facebook_code_exchange_failed");
+      expect(log.mock.calls).toContainEqual([
+        "[official oauth]",
+        {
+          platform: "facebook",
+          stage: "exchange",
+          reason: "facebook_code_exchange_failed",
+          httpStatus: 400,
+          code: 190,
+          subcode: 460,
+        },
+      ]);
+      expect(JSON.stringify(log.mock.calls) + result.headers.get("location")).not.toMatch(
+        /private-access-token|private-code|client-secret|official-code/,
+      );
+      expect(await (await f.request("status", undefined, login.cookie)).json()).toMatchObject({
+        connected: false,
+      });
+    } finally {
+      log.mockRestore();
+    }
+  });
+  it("does not expose unexpected callback errors in the redirect or diagnostic log", async () => {
+    const f = await fixture();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      f.adapter.exchangeCode = async () => {
+        throw new Error("private-token private-code");
+      };
+      const login = await f.connect();
+      const result = await f.callback(login.state, login.cookie);
+      expect(result.headers.get("location")).toContain("sns_error=connection_failed");
+      expect(log.mock.calls).toContainEqual([
+        "[official oauth]",
+        {
+          platform: "facebook",
+          stage: "exchange",
+          reason: "connection_failed",
+        },
+      ]);
+      expect(JSON.stringify(log.mock.calls) + result.headers.get("location")).not.toContain(
+        "private-",
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
   it("reports missing encryption configuration without touching disk or crashing", async () => {
     const f = await fixture({ key: false });
     const response = await f.request("status");

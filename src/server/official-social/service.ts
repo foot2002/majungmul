@@ -12,6 +12,7 @@ import {
 import {
   PLATFORMS,
   SocialError,
+  SocialOAuthError,
   type Platform,
   type ProviderConfig,
   type ProviderMedia,
@@ -270,8 +271,11 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
 
   async function callback(request: Request, url: URL, config: OfficialConfig) {
     let returnPath = "/";
+    let callbackPlatform: Platform | undefined;
+    let stage = "state";
     try {
       const platform = platformOf(url.searchParams.get("callback"));
+      callbackPlatform = platform;
       const settings = config.providers[platform];
       if (!settings || !config.key || !config.origin)
         return redirect(returnPath, "sns_error", "setup_required");
@@ -283,6 +287,7 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
       if (!saved || saved.platform !== platform)
         return redirect(returnPath, "sns_error", "invalid_state");
       returnPath = saved.returnPath;
+      stage = "session";
       const who = await identity(request, saved.mode, config);
       if (!who || who.owner !== saved.owner || who.binding !== saved.binding)
         return redirect(returnPath, "sns_error", "session_mismatch");
@@ -302,6 +307,7 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
       if (url.searchParams.has("error")) return redirect(returnPath, "sns_error", "access_denied");
       const code = url.searchParams.get("code");
       if (!code || code.length > 8192) return redirect(returnPath, "sns_error", "missing_code");
+      stage = "exchange";
       const adapter = await providers();
       const tokens = await adapter.exchangeCode(platform, settings, code, accepted.verifier);
       if (
@@ -314,6 +320,7 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
       if (platform !== "facebook" && tokens.accounts.length === 1)
         tokens.selectedAccountId = tokens.accounts[0]!.id;
       else delete tokens.selectedAccountId;
+      stage = "save_connection";
       const connected = await store!.transaction((state) => {
         const owner = state.owners[who.owner];
         if (!owner || owner.generations[platform] !== accepted.generation) return false;
@@ -326,8 +333,23 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
         connected ? "sns_connected" : "sns_error",
         connected ? platform : "connection_changed",
       );
-    } catch {
-      return redirect(returnPath, "sns_error", "connection_failed");
+    } catch (error) {
+      const reason = error instanceof SocialOAuthError ? error.reason : "connection_failed";
+      const failure = error instanceof SocialError ? error.providerFailure : undefined;
+      // Never log the request URL, original message, stack, tokens, or account details.
+      console.error("[official oauth]", {
+        platform: callbackPlatform || "unknown",
+        stage,
+        reason,
+        ...(failure
+          ? {
+              httpStatus: failure.httpStatus,
+              ...(failure.code !== undefined ? { code: failure.code } : {}),
+              ...(failure.subcode !== undefined ? { subcode: failure.subcode } : {}),
+            }
+          : {}),
+      });
+      return redirect(returnPath, "sns_error", reason);
     }
   }
 
