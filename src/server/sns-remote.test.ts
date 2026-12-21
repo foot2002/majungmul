@@ -178,3 +178,24 @@ it("social uploads stream video with ownership, reject unsupported types and ove
   expect((await handleRemoteSocial(upload({ Origin: "https://evil.test" }))).status).toBe(403);
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it("forwards only authenticated POSTs for Naver connections with the signed session expiry", async () => {
+  const cookie = await connect();
+  const path = "/naver/connections";
+  expect((await handleRemoteNaver(request({ path }, "GET", cookie))).status).toBe(404);
+  expect((await handleRemoteNaver(request({ path }, "POST"))).status).toBe(401);
+  expect((await handleRemoteNaver(request({ path }, "POST", cookie))).status).toBe(200);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const [target, init] = vi.mocked(fetch).mock.calls[0]!;
+  expect(target).toBe("http://127.0.0.1:43128/naver/connections");
+  expect(new Headers(init!.headers).get("X-SNS-Expires")).toBe(cookie.split(".")[1]);
+});
+
+
+it("rejects a stale member tab before accessing another member's worker profile", async () => {
+  for(const [method,path] of [["GET","/naver/status"],["POST","/naver/connections"],["POST","/naver/jobs"],["DELETE","/naver/account"]]) {
+    const response=await handleRemoteNaver(request({mode:"member",path:path!,expectedUserId:"previous-member"},method!));
+    expect(response.status).toBe(409);
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});

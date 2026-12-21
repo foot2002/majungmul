@@ -351,3 +351,18 @@ it("social login masks temporary input and sends each field without an automatic
   view.stop();
   expect(view.element.querySelector("img")!.hasAttribute("src")).toBe(false);
 });
+
+
+it("masks manual login input and directs the user to the provider login button", async () => {
+  const client = {screen:vi.fn().mockResolvedValue(frame),input:vi.fn()};
+  view = new NaverRemoteAuth(client as unknown as NaverClient,"login-job","네이버","인증 후 연결해요.","manual_login");
+  document.body.append(view.element);
+  const field = view.element.querySelector<HTMLInputElement>("input")!;
+  expect(field.type).toBe("password");
+  expect(view.element.querySelector<HTMLButtonElement>('[data-confirm]')!.hidden).toBe(true);
+  expect(view.element.textContent).toContain("아이디와 비밀번호를 각각");
+  field.value="fixture-password";
+  view.setStep("captcha");
+  expect(field.value).toBe("");
+  expect(view.element.querySelector<HTMLButtonElement>('[data-confirm]')!.hidden).toBe(false);
+});

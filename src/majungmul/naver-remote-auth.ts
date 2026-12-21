@@ -12,16 +12,19 @@ export class NaverRemoteAuth {
   private image: HTMLImageElement;
   private field: HTMLInputElement;
   private notice: HTMLElement;
+  private loginEntry = false;
   constructor(
     private client: NaverClient,
     readonly jobId: string,
     private label = "네이버",
+    completionMessage = "인증이 끝나면 서버가 자동으로 글을 발행해요.",
+    authStep = "",
   ) {
     this.element.className = "naver-remote-auth stack";
     this.element.innerHTML = `
       <h3>${this.label} 로그인·추가 인증</h3>
       <p class="small">인증 내용을 아래에 적고 ‘${this.label} 확인’을 누르면 입력하고 확인해요. 입력만 하려면 ‘입력 전송’을 누르세요. ${this.label} 입력칸이 여러 개면 먼저 화면에서 원하는 칸을 선택하세요.</p>
-      <p class="xs muted">앱 승인 요청은 ${this.label} 앱에서 직접 승인해 주세요. 인증이 끝나면 서버가 자동으로 글을 발행해요. 화면은 이 작업을 요청한 사용자에게만 보여요.</p>
+      <p class="xs muted">앱 승인 요청은 ${this.label} 앱에서 직접 승인해 주세요. ${completionMessage} 화면은 이 작업을 요청한 사용자에게만 보여요.</p>
       <p class="small" role="alert" data-auth-connection hidden></p>
       <p class="small" role="status" data-auth-notice>인증 화면을 불러오고 있어요…</p>
       <div class="naver-auth-display">
@@ -94,7 +97,23 @@ export class NaverRemoteAuth {
       // its own visible button; the Naver-only helper cannot confirm that page.
       this.element.querySelector<HTMLButtonElement>("[data-confirm]")!.remove();
     }
+    this.setStep(authStep);
     void this.refresh();
+  }
+  setStep(step: string) {
+    if (this.label !== "네이버") return;
+    const login = step === "manual_login" || step === "login_rejected";
+    if (login === this.loginEntry) return;
+    this.loginEntry = login;
+    this.field.value = "";
+    this.field.type = login ? "password" : "text";
+    const reveal = this.element.querySelector<HTMLButtonElement>("[data-reveal]")!;
+    reveal.setAttribute("aria-pressed", String(!login));
+    reveal.textContent = login ? "입력 내용 보기" : "입력 내용 숨기기";
+    this.element.querySelector<HTMLButtonElement>("[data-confirm]")!.hidden = login;
+    this.element.querySelector("p")!.textContent = login
+      ? "네이버 화면에서 아이디와 비밀번호 입력칸을 각각 선택하고, 아래에서 아이디와 비밀번호를 각각 입력 전송해 주세요. 두 칸을 채운 뒤 화면 안의 로그인 버튼을 직접 눌러 주세요."
+      : "네이버 화면에서 인증 입력칸을 선택하고 아래에 인증 내용을 적은 뒤 ‘네이버 확인’을 눌러 주세요. 앱 승인 요청은 네이버 앱에서 직접 완료해 주세요.";
   }
   stop() {
     this.stopped = true;

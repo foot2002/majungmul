@@ -225,3 +225,36 @@ it("server publish network failure is never replayed or switched to the PC", asy
   ).rejects.toThrow("서버의 네이버");
   expect(posts).toBe(1);
 });
+
+it("submits credentials only to the account connection and never replays a lost response", async () => {
+  const input = {
+    requestId: "connect-1234567890",
+    credentials: { username: "tester", password: "fixture-password" },
+  };
+  const calls = network(({ path }) => {
+    if (path === "/health") return reply(health);
+    if (path === "/auth/connect") return reply({ token: "guest", expires: Date.now() + 7200000 });
+    if (path === "/naver/connections") throw new Error("lost");
+    return reply({ kind: "connect", requestId: input.requestId, status: "done" });
+  });
+  const client = new NaverClient(false, false);
+  await expect(client.connectAccount(input)).rejects.toBeInstanceOf(ConnectorError);
+  await expect(client.lookup(input.requestId)).resolves.toMatchObject({ kind: "connect" });
+  expect(calls.filter((c) => c.method === "POST" && c.path.startsWith("/naver/"))).toEqual([
+    { path: "/naver/connections", method: "POST", token: "Bearer guest", body: input },
+  ]);
+  expect(JSON.stringify(sessionStorage)).not.toContain(input.credentials.password);
+});
+
+
+it("binds every scoped member request to the initiating member even after transport setup", async () => {
+  const requests: URL[]=[];
+  vi.stubGlobal("fetch",vi.fn(async (url:string)=>{
+    const parsed=new URL(url,location.origin); requests.push(parsed);
+    return reply(parsed.searchParams.get("op")==="config"?{enabled:true}:parsed.searchParams.get("op")==="connect"?{expires:Date.now()+7200000}:status);
+  }));
+  const client=new NaverClient(true,true,"/api/sns/naver",true,"initiating-member");
+  await client.status(); await client.connectAccount({requestId:"manual-connect-12345"}); await client.forget();
+  expect(requests.length).toBeGreaterThanOrEqual(5);
+  for(const url of requests) expect(url.searchParams.get("expectedUserId")).toBe("initiating-member");
+});

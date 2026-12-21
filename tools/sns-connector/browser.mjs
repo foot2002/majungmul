@@ -193,6 +193,7 @@ export class SeleniumBrowser {
     this.factory = factory;
     this.authTimeout = authTimeout;
     this.drivers = new Map();
+    this.memberCookies = new Map();
   }
   async buildDriver(profile, headless) {
     const options = new chrome.Options().addArguments(
@@ -205,6 +206,13 @@ export class SeleniumBrowser {
       // headless Linux Chrome, including existing member profiles.
       "intl.accept_languages": "ko-KR,ko,en-US,en",
       "intl.selected_languages": "ko-KR,ko",
+      "credentials_enable_service": false,
+      "profile.password_manager_enabled": false,
+      // Chrome's leak warning is a separate, tab-modal native dialog even when
+      // saving passwords is disabled. It is invisible to page screenshots and
+      // blocks all page input. Configure only our headless worker's dedicated
+      // profile; the user's personal Chrome profile is never used or modified.
+      ...(headless ? { "profile.password_manager_leak_detection": false } : {}),
     });
     if (headless) options.addArguments("--headless=new");
     const driver = this.factory
@@ -219,12 +227,9 @@ export class SeleniumBrowser {
       throw error;
     }
   }
-  async changeMode(context, headless) {
-    if (context.headless === headless) return;
-    // Session cookies may disappear on a normal Chrome restart. Transfer them only in memory
-    // between browsers using this same job/member profile, never to the app or job logs.
+  async transferableCookies(context, sessionsOnly = false) {
     const { cookies } = await context.driver.sendAndGetDevToolsCommand("Storage.getCookies", {});
-    const transfer = cookies.map((cookie) => ({
+    return cookies.filter(cookie => !sessionsOnly || cookie.session).map((cookie) => ({
       name: cookie.name,
       value: cookie.value,
       domain: cookie.domain,
@@ -235,6 +240,12 @@ export class SeleniumBrowser {
       ...(!cookie.session && cookie.expires > 0 ? { expires: cookie.expires } : {}),
       ...(cookie.partitionKey ? { partitionKey: cookie.partitionKey } : {}),
     }));
+  }
+  async changeMode(context, headless) {
+    if (context.headless === headless) return;
+    // Session cookies may disappear on a normal Chrome restart. Transfer them only in memory
+    // between browsers using this same job/member profile, never to the app or job logs.
+    const transfer = await this.transferableCookies(context);
     // Release the profile lock before opening its replacement. Never run both together.
     await context.driver.quit();
     context.driver = await this.buildDriver(context.profile, headless);
@@ -301,11 +312,22 @@ export class SeleniumBrowser {
         this.drivers.delete(key);
       }
     }
-    const profile = join(this.root, remember ? "profiles" : "guest-profiles", key);
+    const profile = join(this.root, remember ? "profiles" : "guest-profiles", job.guestProfile?.id || key);
     await mkdir(profile, { recursive: true, mode: 0o700 });
     const driver = await this.buildDriver(profile, true);
     const context = { driver, key, profile, remember, blogId: null, headless: true };
     this.drivers.set(key, context);
+    const cookies = remember ? this.memberCookies.get(job.owner) : job.guestProfile?.cookies;
+    if (cookies?.length) {
+      try {
+        await driver.sendDevToolsCommand("Network.setCookies", { cookies });
+      } catch (error) {
+        await quitDriver(driver);
+        this.drivers.delete(key);
+        this.memberCookies.delete(job.owner);
+        throw error;
+      }
+    }
     return context;
   }
   async editor(context) {
@@ -375,6 +397,11 @@ export class SeleniumBrowser {
                 return false;
               }
               if (!attempted && challenge === "form") {
+                if (!login.password) {
+                  attempted = true;
+                  await announce("manual_login");
+                  return false;
+                }
                 const id = await find(d, "#id"),
                   password = await find(d, "#pw");
                 if (id && password) {
@@ -651,6 +678,7 @@ export class SeleniumBrowser {
     await removeTree(context.profile);
   }
   async forget(owner) {
+    this.memberCookies.delete(owner);
     const context = this.drivers.get(owner);
     if (context) {
       await quitDriver(context.driver);
@@ -658,11 +686,31 @@ export class SeleniumBrowser {
     }
     await removeTree(join(this.root, "profiles", owner));
   }
-  async release(job, remember) {
+  async release(job, remember, guestProfile) {
+    if (guestProfile) {
+      const context = this.drivers.get(job.id);
+      if (!context) throw new UserError("네이버 연결을 유지하지 못했어요.");
+      try {
+        guestProfile.cookies = await this.transferableCookies(context, true);
+      } finally {
+        await quitDriver(context.driver);
+        this.drivers.delete(job.id);
+      }
+      return;
+    }
     if (!remember) return this.close(job);
     const context = this.drivers.get(job.owner);
-    // Keep a member's background session, but do not leave a cancelled/failed auth window open.
-    if (context?.headless === false) {
+    // Visible local authentication is parked; remote workers park every member job.
+    if (context?.headless === false) await this.parkMember(job);
+  }
+  async parkMember(job) {
+    const context = this.drivers.get(job.owner);
+    this.memberCookies.delete(job.owner);
+    if (!context) return;
+    try {
+      if (context.blogId && !["failed", "cancelled", "interrupted"].includes(job.status))
+        this.memberCookies.set(job.owner, await this.transferableCookies(context, true));
+    } finally {
       await quitDriver(context.driver);
       this.drivers.delete(job.owner);
     }
@@ -670,5 +718,6 @@ export class SeleniumBrowser {
   async shutdown() {
     await Promise.allSettled([...this.drivers.values()].map((c) => quitDriver(c.driver)));
     this.drivers.clear();
+    this.memberCookies.clear();
   }
 }

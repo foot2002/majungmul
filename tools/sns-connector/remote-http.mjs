@@ -78,9 +78,15 @@ export function remoteHandler(connector, browser, secret, log = console.info, { 
         return reply(200, service.byRequest(session, url.searchParams.get("id")));
       if (req.method === "DELETE" && url.pathname === "/naver/account")
         return reply(200, await service.forget(session));
-      if (req.method === "POST" && url.pathname === "/naver/jobs") {
+      const connecting = !platform && url.pathname === "/naver/connections";
+      if (req.method === "POST" && (connecting || url.pathname === "/naver/jobs")) {
         const existing = [...service.jobs.values()].some(job => job.owner === session.owner && job.requestId === body.requestId);
         if (!existing && active() >= 1) throw new UserError("다른 SNS 발행 작업을 처리하고 있어요.", 429);
+        if (connecting) {
+          const expires = Number(req.headers["x-sns-expires"]);
+          if (Number.isFinite(expires)) session.expires = expires;
+          return reply(202, await connector.connect(session, body));
+        }
         return reply(202, await service.create(session, body));
       }
       const match = /^\/naver\/jobs\/([\w-]{1,100})(?:\/(cancel|retry|screen|input))?$/.exec(

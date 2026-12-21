@@ -430,7 +430,6 @@ export type V2PublishChannel = {
   warn: boolean;
   connectLabel: string;
   guideHref: string;
-  manual?: boolean;
   filePick?: boolean;
 };
 
@@ -450,16 +449,13 @@ export function createV2Publish(input: {
   example: boolean;
   guest: boolean;
   note: string;
-  sheet: null | { id: string; name: string; official: boolean; title: string; text: string; photos: string[]; notice: string; copy?: boolean; posted?: boolean };
+  sheet: null | { id: string; name: string; official: boolean; title: string; text: string; photos: string[]; photoNotice?: string; notice: string };
 }): string {
-  const selected = input.channels.filter((channel) => channel.on && !channel.manual).length;
-  const copyOnly = selected === 0 && input.channels.some((channel) => channel.manual);
+  const selected = input.channels.filter((channel) => channel.on).length;
   const rows = input.channels.map((channel) => {
     const guide = channel.guideHref ? `<a class="mj-v2-link" href="${esc(channel.guideHref)}">연결 방법</a>` : "";
     const connect = channel.connectLabel ? `<button type="button" class="mj-v2-connect" data-act="openChannelCred" data-v="${esc(channel.id)}"${input.submitting ? " disabled" : ""}>${esc(channel.connectLabel)}</button>` : "";
-    const trailing = channel.manual
-      ? `<button type="button" class="mj-v2-link" data-act="v2Channel" data-v="${esc(channel.id)}">열기 ›</button>`
-      : `<button type="button" class="mj-v2-switch${channel.on ? " is-on" : ""}" role="switch" aria-checked="${channel.on}" data-act="toggleSel" data-v="${esc(channel.id)}" ${channel.enabled && !input.submitting ? "" : "disabled"} aria-label="${esc(channel.name)} 올리기"></button>`;
+    const trailing = `<button type="button" class="mj-v2-switch${channel.on ? " is-on" : ""}" role="switch" aria-checked="${channel.on}" data-act="toggleSel" data-v="${esc(channel.id)}" ${channel.enabled && !input.submitting ? "" : "disabled"} aria-label="${esc(channel.name)} 올리기"></button>`;
     const fileMark = "MP4 파일 고르기";
     const filePick = !!(channel.filePick && channel.summary.includes(fileMark));
     const summary = filePick
@@ -468,23 +464,24 @@ export function createV2Publish(input: {
     const main = filePick
       ? `<div class="mj-v2-channel-copy"><button type="button" class="mj-v2-channel-main" data-act="v2Channel" data-v="${esc(channel.id)}"><b>${esc(channel.name)}</b></button><span class="${channel.warn ? "is-warn" : ""}">${summary}</span></div>`
       : `<button type="button" class="mj-v2-channel-main" data-act="v2Channel" data-v="${esc(channel.id)}"><b>${esc(channel.name)}</b><span class="${channel.warn ? "is-warn" : ""}">${summary}</span></button>`;
-    return `<div class="mj-v2-channel">
+    return `<div class="mj-v2-channel" data-channel-row="${esc(channel.id)}">
       <div class="mj-v2-channel-details">${main}${connect || guide ? `<div class="mj-v2-channel-links">${connect}${guide}</div>` : ""}</div>
       ${trailing}
     </div>`;
   }).join("");
-  const sheet = input.sheet ? (input.sheet.copy ? blogCopySheet(input.sheet) : v2SheetFrame({
+  const sheet = input.sheet ? v2SheetFrame({
     label: `${input.sheet.name} 세부`,
     title: input.sheet.name,
     closeAct: "v2SheetClose",
     body: input.sheet.official
       ? `<section id="official-publish-panel" data-sheet="v2" class="mj-v2-official" aria-label="채널 게시 설정"></section>`
+      : input.sheet.id === "blog" ? naverConnectedSheetBody()
       : `${input.sheet.notice ? `<p class="mj-v2-hint">${esc(input.sheet.notice)}</p>` : ""}
       ${input.sheet.photos.length ? `<div class="mj-v2-photos">${input.sheet.photos.map((src) => `<img src="${esc(src)}" alt="">`).join("")}</div>` : ""}
       ${input.sheet.title ? `<p class="mj-v2-title">${esc(input.sheet.title)}</p>` : ""}
       ${input.sheet.text ? `<p class="mj-v2-copy">${esc(input.sheet.text)}</p>` : ""}
       <button type="button" class="mj-v2-quiet" data-act="v2PublishOne" data-v="${esc(input.sheet.id)}">이 채널에만 지금 올리기</button>`,
-  })) : "";
+  }) : "";
   return `<section class="mj-v2${input.sheet ? " has-sheet" : ""}" aria-label="올리기">
     ${head("어디에 올릴까요?", input.menuOpen, "createStep", 4, "3")}
     <div class="mj-v2-body">
@@ -494,26 +491,13 @@ export function createV2Publish(input: {
       <div class="mj-v2-channel mj-v2-when"><b>지금 바로 공개로 올려요</b><span>예약은 아직 안 돼요.</span></div>
       ${input.guest ? `<p class="mj-v2-hint">계정 연결은 이 브라우저에서 2시간 동안 유지돼요.</p>` : ""}
     </div>
-    ${bar(input.submitting ? "게시 중…" : copyOnly ? "블로그 글 복사하러 가기" : `${selected}곳에 지금 올리기`, copyOnly ? "v2Channel" : "approve", copyOnly ? "blog" : "", input.note, false, "", !!input.submitting)}
+    ${bar(input.submitting ? "게시 중…" : `${selected}곳에 지금 올리기`, "approve", "", input.note, false, "", !!input.submitting)}
     ${sheet}
   </section>`;
 }
 
-function blogCopySheet(sheet: { title: string; text: string; photos: string[]; posted?: boolean }) {
-  const photos = sheet.photos.map((src, index) => `<figure class="mj-v2-save"><img src="${esc(src)}" alt=""><button type="button" data-act="v2SavePhoto" data-v="${index}">사진 저장</button></figure>`).join("");
-  return v2SheetFrame({
-    label: "네이버 블로그 복사",
-    title: "네이버 블로그",
-    closeAct: "v2SheetClose",
-    body: `<p class="mj-v2-hint">복사한 글을 네이버 블로그에 직접 붙여넣어요.</p>
-      <p class="mj-v2-title">${esc(sheet.title || "제목 없음")}</p>
-      <button type="button" class="mj-v2-quiet" data-act="v2Copy" data-v="title">제목 복사</button>
-      <p class="mj-v2-copy">${esc(sheet.text || "본문 없음")}</p>
-      <button type="button" class="mj-v2-quiet" data-act="v2Copy" data-v="body">본문 복사</button>
-      ${photos ? `<div class="mj-v2-saves">${photos}</div>` : ""}
-      <a class="mj-v2-quiet mj-v2-open" href="https://blog.naver.com/GoBlogWrite.naver" target="_blank" rel="noopener noreferrer">네이버 블로그 열기</a>`,
-    foot: `<button type="button" class="mj-v2-go" data-act="v2BlogPosted">${sheet.posted ? "직접 올렸어요" : "네이버에 올렸어요"}</button>`,
-  });
+function naverConnectedSheetBody() {
+  return `<section id="naver-channel-panel" aria-label="네이버 연결과 게시"></section>`;
 }
 
 function stageMark(kind: "done" | "now" | "fail" | "wait") {
@@ -524,29 +508,30 @@ function stageMark(kind: "done" | "now" | "fail" | "wait") {
 }
 
 export function createV2Done(input: {
-  posted: { id: string; name: string; mark: string; color: string; status: "done" | "sched" | "failed" | "copy" | "copied"; url?: string }[];
+  posted: { id: string; name: string; mark: string; color: string; status: "done" | "sched" | "failed" | "pending"; url?: string }[];
   pending: { id: string; name: string; mark: string; color: string }[];
   ideas: string[];
   menuOpen: boolean;
   example: boolean;
-  sheet?: { title: string; text: string; photos: string[]; posted?: boolean } | null;
+  sheet?: { title: string; text: string; photos: string[]; photoNotice?: string } | null;
 }): string {
-  const statusText = { done: "올렸어요", sched: "예약됨", failed: "", copy: "직접 올리기 남음", copied: "직접 올렸어요" };
+  const statusText = { done: "올렸어요", sched: "예약됨", failed: "", pending: "게시 상태 확인" };
   const rows = input.posted.map((channel) => {
     const icon = `<i class="mj-v2-ch" style="background:${esc(channel.color)}">${esc(channel.mark)}</i>`;
-    const state = channel.status === "failed"
+    const state = channel.status === "pending" || (channel.id === "blog" && channel.status === "failed")
+      ? `<button type="button" class="mj-v2-link" data-act="v2Channel" data-v="${esc(channel.id)}">게시 상태 확인</button>`
+      : channel.status === "failed"
       ? `<button type="button" class="mj-v2-link" data-act="v2Retry" data-v="${esc(channel.id)}">다시 올리기</button>`
-      : channel.status === "copy"
-      ? `<span>직접 올리기 남음</span><button type="button" class="mj-v2-link" data-act="v2Channel" data-v="blog">복사하기</button>`
+
       : `<span>${statusText[channel.status]}</span>`;
     const view = channel.url ? `<a href="${esc(channel.url)}" target="_blank" rel="noopener noreferrer">보기</a>` : "";
     return `<li>${icon}<b>${esc(channel.name)}</b>${state}${view}</li>`;
   }).join("");
-  const pending = input.pending.map((channel) => `<li class="is-pending"><i class="mj-v2-ch" style="background:${esc(channel.color)}">${esc(channel.mark)}</i><span><b>${esc(channel.name)}</b><span>연결하면 다음부터 같이 올라가요</span></span><button type="button" class="mj-v2-connect" data-act="openChannelCred" data-v="${esc(channel.id)}">연결하기</button></li>`).join("");
+  const pending = input.pending.map((channel) => `<li class="is-pending"><i class="mj-v2-ch" style="background:${esc(channel.color)}">${esc(channel.mark)}</i><span><b>${esc(channel.name)}</b><span>연결 후 스위치를 켜서 선택해 주세요</span></span><button type="button" class="mj-v2-connect" data-act="openChannelCred" data-v="${esc(channel.id)}">연결하기</button></li>`).join("");
   const ideas = input.ideas.map((idea, index) => `<button type="button" class="mj-v2-chip" data-act="pickTopic" data-i="${index}">${esc(idea)}</button>`).join("");
   const sent = input.posted.filter((channel) => channel.status === "done" || channel.status === "sched").length;
-  const title = sent ? `${sent}곳에 올렸어요` : input.posted.some((channel) => channel.status === "copied") ? "직접 올렸어요" : "직접 올리기 남음";
-  const sheet = input.sheet ? blogCopySheet(input.sheet) : "";
+  const title = sent ? `${sent}곳에 올렸어요` : input.posted.some((channel) => channel.status === "pending" || channel.status === "failed") ? "게시 상태를 확인해 주세요" : "게시할 채널을 선택해 주세요";
+  const sheet = input.sheet ? v2SheetFrame({label:"네이버 게시 상태",title:"네이버 블로그",closeAct:"v2SheetClose",body:naverConnectedSheetBody()}) : "";
   return `<section class="mj-v2${input.sheet ? " has-sheet" : ""}" aria-label="올리기 끝">
     ${head(title, input.menuOpen, "nav", 4, "home")}
     <div class="mj-v2-body">

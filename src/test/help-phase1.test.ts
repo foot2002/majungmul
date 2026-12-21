@@ -24,7 +24,7 @@ describe("help phase 1", () => {
     expect(HELP_FAQ.find((item) => item.id === "refund")?.answer).toContain("문의 남기기");
     expect(text).not.toContain("카카오");
     expect(helpFaqFor("자주 묻는").length).toBeGreaterThan(1);
-    expect(HELP_FAQ.find((item) => item.id === "blog")?.answer).toContain("제목 복사");
+    expect(HELP_FAQ.find((item) => item.id === "blog")?.answer).toContain("스위치를 켜고 올리기");
     expect(HELP_FAQ.find((item) => item.id === "password")?.answer).toContain("가입한 이메일");
     expect(HELP_FAQ.find((item) => item.id === "guest")?.answer).toContain("글 세트 5번");
     expect(HELP_FAQ.find((item) => item.id === "leave")?.answer).toContain("쇼츠");
