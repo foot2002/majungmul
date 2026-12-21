@@ -110,10 +110,16 @@ test("a stuck browser command is detected without awaiting the command", async (
   await Promise.all(s.c.operations.values());
 });
 test("cancellation has a hard deadline even when Selenium never returns", async (t) => {
-  const pending = deferred(),
-    s = await setup(t, browser({ login: () => pending.promise }));
+  const pending = deferred(), entered = deferred(),
+    s = await setup(t, browser({ login: () => {
+      entered.resolve();
+      return pending.promise;
+    } }));
   const job = await s.c.create(session, post);
-  await waitFor(() => s.c.get(session, job.id).status === "logging_in");
+  // logging_in is assigned before persistence finishes and before login starts.
+  // Cancel only after the fake WebDriver is actually stuck, otherwise normal
+  // cancellation can finish without requiring watchdog recovery.
+  await entered.promise;
   await s.c.cancel(session, job.id);
   s.advance(11000);
   await s.watchdog.tick();

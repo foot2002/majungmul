@@ -293,9 +293,22 @@ it("preflights every selected channel before publishing any of them", async () =
   const onSelect = vi.fn();
   const ctx = context({ onSelect });
   mountOfficialPublish(ctx, "threads");
-  await expect(publishOfficialSelected(["threads", "youtube"])).rejects.toThrow("영상");
+  const naverPublish = vi.fn();
+  await expect(publishOfficialSelected(["threads", "youtube"], naverPublish)).rejects.toThrow("영상");
+  expect(naverPublish).not.toHaveBeenCalled();
   expect(onSelect).toHaveBeenCalledWith("youtube");
   expect(calls.filter((call) => ["publish", "media"].includes(call.action))).toHaveLength(0);
+});
+
+it("publishes the prepared Naver request only after every selected official channel is ready", async () => {
+  mountOfficialPublish(context(), "threads");
+  const naverPublish = vi.fn(async () => {
+    expect(calls.some(call => call.action === "status")).toBe(true);
+    expect(calls.filter(call => call.action === "publish")).toHaveLength(0);
+  });
+  await publishOfficialSelected(["threads"], naverPublish);
+  expect(naverPublish).toHaveBeenCalledTimes(1);
+  expect(calls.filter(call => call.action === "publish")).toHaveLength(1);
 });
 
 it("requires a real MP4 and both YouTube choices then sends the completed video", async () => {

@@ -32,8 +32,8 @@ describe("v2 store", () => {
       channels: [{ id: "insta", name: "인스타그램", mark: "IG", color: "#C13584", detail: "공식 로그인으로 연결 · 바로 올려요", state: "연결하기" }],
       ai: "off", aiBusy: false, aiNote: "",
     });
-    expect(html).toContain("비밀번호는 받지 않아요");
-    expect(html).toContain('data-sns="blog"');
+    expect(html).toContain("보안인증을 완료하면 연결돼요");
+    expect(html).not.toContain("복사해서");
     expect(html).toContain("연결해 두었어요");
     expect(html).toContain("/guide/accounts/smartplace");
     expect(html).not.toContain("비밀번호 저장");

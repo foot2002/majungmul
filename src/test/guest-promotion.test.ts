@@ -765,7 +765,7 @@ it('loads all channel statuses when Google returns to account settings without a
 
 
 // Use the real app, draft persistence and official client; all network responses are fixtures.
-async function startSwitchDraft(mode: 'guest' | 'member', connected: boolean, receiptOnly = false) {
+async function startSwitchDraft(mode: 'guest' | 'member', connected: boolean, receiptOnly = false, naver?: (url: string, init?: RequestInit) => Response) {
   const user = {id:'switch-member',email:'switch@example.invalid',name:'회원'};
   const state = {seenLanding:true,setupDone:true,accountEmail:user.email,
     profile:{industry:'cafe',industryPicked:true,name:'스위치 카페',area:'동네',hours:'',menu:[],strengths:[],tone:'warm',banned:[],extra:{},fields:{}},posts:[],
@@ -782,6 +782,7 @@ async function startSwitchDraft(mode: 'guest' | 'member', connected: boolean, re
   const firstPost = deferred<void>();
   vi.mocked(fetch).mockImplementation(async (url,init) => {
     const path=String(url);
+    if(path.includes('/api/sns/naver') && naver) return naver(path, init);
     if(path.includes('/api/sns/official')) {
       const query=new URL(path,location.origin).searchParams;
       if(query.get('action')==='publish') {
@@ -820,13 +821,13 @@ async function setChannel(id: string, on: boolean) {
 
 it.each(['guest','member'] as const)('lets %s select every disconnected channel, saves switches, and opens connection settings only on publish', async mode => {
   const fixture = await startSwitchDraft(mode,false);
-  expect(document.querySelectorAll('[role=switch][data-act=toggleSel]')).toHaveLength(4);
-  for(const [index,id] of ['insta','shorts','threads','facebook'].entries()) {
+  expect(document.querySelectorAll('[role=switch][data-act=toggleSel]')).toHaveLength(5);
+  for(const [index,id] of ['blog','insta','shorts','threads','facebook'].entries()) {
     await setChannel(id,true);
     expect(el('[data-act=approve]')).toHaveTextContent(`${index+1}곳에 지금 올리기`);
   }
-  await waitFor(()=>expect(fixture.selection()).toEqual(['insta','shorts','threads','facebook']));
-  for(const id of ['insta','shorts','facebook']) await setChannel(id,false);
+  await waitFor(()=>expect(fixture.selection()).toEqual(['blog','insta','shorts','threads','facebook']));
+  for(const id of ['blog','insta','shorts','facebook']) await setChannel(id,false);
   await waitFor(()=>expect(fixture.selection()).toEqual(['threads']));
   expect(el('[data-act=approve]')).toHaveTextContent('1곳에 지금 올리기');
   expect(fixture.published).toHaveLength(0);
@@ -863,10 +864,10 @@ it.each(['guest','member'] as const)('publishes only the %s switch selection and
   const {resetOfficialPublish}=await import('@/majungmul/official-publish'); resetOfficialPublish();
 });
 
-it('starts a fresh guest publishing draft with all official switches off', async () => {
+it('starts a fresh guest publishing draft with every channel switch off', async () => {
   await startGuest(); await uploadPhoto();
   fireEvent.click(el('[data-act=generate]')); await expectReview(); await openPublish();
-  expect(document.querySelectorAll('[data-act=toggleSel]')).toHaveLength(4);
+  expect(document.querySelectorAll('[data-act=toggleSel]')).toHaveLength(5);
   for(const button of document.querySelectorAll('[data-act=toggleSel]')) {
     expect(button).not.toBeDisabled(); expect(button).toHaveAttribute('aria-checked','false');
   }
@@ -887,4 +888,49 @@ it('shows a saved receipt result on the list even without the secondary job copy
   expect(el('[data-act=toggleSel][data-v=threads]').closest('.mj-v2-channel')).toHaveTextContent('게시 완료');
   expect(fixture.published).toHaveLength(0);
   const {resetOfficialPublish}=await import('@/majungmul/official-publish'); resetOfficialPublish();
+});
+
+
+it.each(['guest','member'] as const)('connects Naver in one click for %s, waits for auth, then posts only via switch and common button', async mode => {
+  let authenticated = false;
+  let connected = false;
+  let connection: Record<string, unknown> | undefined;
+  let published: Record<string, unknown> | undefined;
+  let connectCount = 0;
+  const job = () => ({id:'naver-connect-job',requestId:connection?.['requestId'],kind:'connect',authStep:'manual_login',status:authenticated?'done':'needs_auth',message:authenticated?'연결 완료':'네이버 화면에서 로그인해 주세요.'});
+  await startSwitchDraft(mode, false, false, (url, init) => {
+    const query = new URL(url, location.origin).searchParams;
+    if(query.get('op') === 'config') return Response.json({enabled:true});
+    if(query.get('op') === 'connect') return Response.json({expires:Date.now()+7200000});
+    const path = query.get('path');
+    if(path === '/naver/status') return Response.json({connected,saved:connected&&mode==='member',username:connected?'my_blog':'',jobs:[]});
+    if(path === '/naver/connections') { connectCount++; connection = JSON.parse(String(init?.body)); return Response.json(job()); }
+    if(path?.endsWith('/screen')) return Response.json({id:'frame',image:'data:image/png;base64,AA==',width:400,height:600});
+    if(path === '/naver/jobs/naver-connect-job') { connected = authenticated; return Response.json(job()); }
+    if(path === '/naver/jobs') { published = JSON.parse(String(init?.body)); return Response.json({id:'published-job',kind:'publish',requestId:published?.['requestId'],status:'done',message:'게시 완료',url:'https://blog.naver.com/my_blog/12345'}); }
+    return Response.json({error:'not found'},{status:404});
+  });
+  await waitFor(()=>expect(el('[data-act=openChannelCred][data-v=blog]')).toHaveTextContent('연결하기'));
+  fireEvent.click(el('[data-act=openChannelCred][data-v=blog]'));
+  await waitFor(()=>expect(connectCount).toBe(1));
+  expect(connection).not.toHaveProperty('credentials');
+  await waitFor(()=>expect(document.querySelector('[name=naver-auth-text]')).toBeInTheDocument());
+  expect(document.querySelector('[name=naver-password]')).toBeNull();
+  expect(document.querySelector('[data-act=v2BlogCopy]')).toBeNull();
+  expect(published).toBeUndefined();
+  authenticated = true;
+  await waitFor(()=>expect(document.querySelector('#naver-channel-panel')).toBeNull(),{timeout:4000});
+  expect(el('[data-channel-row=blog]')).toHaveTextContent('연결됨');
+  expect(el('[data-act=toggleSel][data-v=blog]')).toHaveAttribute('aria-checked','false');
+  expect(published).toBeUndefined();
+  await setChannel('blog',true);
+  fireEvent.click(el('[data-act=approve]'));
+  await waitFor(()=>expect(published).toBeDefined());
+  expect(published).toEqual(expect.objectContaining({title:drafts['blog']!.title,text:drafts['blog']!.body,visibility:'public'}));
+  expect(published).not.toHaveProperty('credentials');
+  expect(connectCount).toBe(1);
+  await waitFor(()=>expect(el('[data-channel-row=blog]')).toHaveTextContent('게시 완료'));
+  fireEvent.click(el('[data-act=v2Channel][data-v=blog]'));
+  await waitFor(()=>expect(document.querySelector('a[href="https://blog.naver.com/my_blog/12345"]')).toBeInTheDocument());
+  expect(document.querySelector('[data-act=v2BlogPosted]')).toBeNull();
 });

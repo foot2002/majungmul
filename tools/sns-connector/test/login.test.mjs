@@ -82,6 +82,20 @@ test(
         },
       );
     }
+    await t.test("empty credentials wait for user login instead of failing or submitting", async () => {
+      const browser = run(fixture("row")), events = [];
+      const context = await browser.login({kind: "connect"}, {}, false, async (p) => {
+        events.push(p.step);
+        if (p.step === "manual_login") {
+          assert.equal(await driver.executeScript("return window.submissions + window.passkeyClicks"), 0);
+          // Fixture-only user action: no provider login or security challenge is touched.
+          await driver.executeScript("window.approve()");
+        }
+      }, () => {});
+      assert.equal(context.blogId, "fixture_blog");
+      assert.ok(events.includes("manual_login"));
+      assert.ok(!events.includes("submitting"));
+    });
     for (const [next, expected] of [
       ["captcha", "captcha"],
       ["rejected", "login_rejected"],

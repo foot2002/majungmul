@@ -193,7 +193,7 @@ export async function officialLinkMap(member: boolean, account: string) {
   return links;
 }
 
-export async function publishOfficialSelected(platforms: OfficialPlatform[]): Promise<void> {
+export async function publishOfficialSelected(platforms: OfficialPlatform[], beforePublish?: () => Promise<void>): Promise<void> {
   if (batch) throw new Error("선택한 SNS 게시를 확인하고 있어요.");
   const token = Symbol("official publish");
   batch = token;
@@ -201,6 +201,7 @@ export async function publishOfficialSelected(platforms: OfficialPlatform[]): Pr
     const selected = [...new Set(platforms)].map(getPanel);
     const prepared: Prepared[] = [];
     for (const panel of selected) prepared.push(await panel.prepare());
+    await beforePublish?.();
     for (let index = 0; index < selected.length; index++)
       await selected[index]!.publish(prepared[index]);
   } finally {

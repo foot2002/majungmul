@@ -264,3 +264,81 @@ for (const visibleAuthComparison of [false, true]) test(
       assert.equal((persisted + JSON.stringify(diagnostics)).includes(value), false);
   },
 );
+
+test("remote connection parks session cookies in memory and reopens only that guest profile", async t => {
+  const folder = await root(t), browser = new RemoteBrowser(folder);
+  const profiles = [], restored = [];
+  let publications = 0;
+  browser.buildDriver = async profile => {
+    profiles.push(profile);
+    return {
+      wait: async check => assert.equal(await check(), true),
+      sendAndGetDevToolsCommand: async () => ({ cookies: [
+        { name: "sid", value: "private-fixture-cookie", domain: ".naver.com", path: "/", session: true },
+      ] }),
+      sendDevToolsCommand: async (cmd, data) => restored.push([cmd, data.cookies[0].value]),
+      quit: async () => {},
+    };
+  };
+  browser.navigateToEditor = async () => {};
+  browser.editor = async context => { context.blogId = "fixture"; return true; };
+  browser.prepare = async () => {};
+  browser.publish = async () => { publications++; return "https://blog.naver.com/fixture/123"; };
+  const c = new Connector(folder, browser);
+  await c.init();
+  const base = await listen(t, remoteHandler(c, browser, secret));
+  const expires = Date.now() + 60000;
+  const send = (path, body) => fetch(base + path, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${secret}`, "X-SNS-Owner": session.owner, "X-SNS-Member": "0",
+      "X-SNS-Expires": String(expires), "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  const res = await send("/naver/connections", { requestId: "connect-1234567890", credentials: post.credentials });
+  assert.equal(res.status, 202);
+  assert.equal((await res.json()).kind, "connect");
+  await Promise.all(c.operations.values());
+  assert.equal(publications, 0);
+  assert.equal(browser.drivers.size, 0);
+  assert.equal((await c.status(session)).expiresAt, expires);
+  assert.equal((await send("/naver/jobs", { ...post, credentials: undefined })).status, 202);
+  await Promise.all(c.operations.values());
+  assert.equal(publications, 1);
+  assert.equal(profiles.length, 2);
+  assert.equal(profiles[0], profiles[1]);
+  assert.deepEqual(restored, [["Network.setCookies", "private-fixture-cookie"]]);
+  assert.doesNotMatch(await readFile(join(folder, "naver-jobs.json"), "utf8"), /private-fixture-cookie|fixture-password|test_user/);
+  await c.forget(session);
+  await assert.rejects(readFile(profiles[0]), {code:"ENOENT"});
+});
+
+
+test("member session cookies survive connection release and remain owner scoped until forget or auth failure", async t => {
+  const browser = new RemoteBrowser(await root(t));
+  t.after(()=>browser.shutdown());
+  const restored=[];
+  browser.buildDriver = async profile => ({
+    sendAndGetDevToolsCommand: async () => ({cookies:[{name:"sid",value:"private-member-fixture",domain:".naver.com",path:"/",session:true}]}),
+    sendDevToolsCommand: async (cmd,data) => {if(cmd==="Network.setCookies")restored.push({profile,cookies:data.cookies});},
+    quit:async()=>{},
+  });
+  const job={id:"connection",owner:digest("member1"),status:"logging_in"};
+  const context=await browser.open(job,true); context.blogId="fixture";
+  await browser.release(job,true);
+  const next={...job,id:"publication"};
+  await browser.open(next,true);
+  assert.equal(restored.length,1);
+  assert.equal(restored[0].cookies[0].value,"private-member-fixture");
+  await browser.open({...job,id:"other",owner:digest("member2")},true);
+  assert.equal(restored.length,1);
+  await browser.release({...next,status:"failed"},true);
+  await browser.open({...job,id:"retry"},true);
+  assert.equal(restored.length,1);
+  const current=browser.drivers.get(job.owner); current.blogId="fixture";
+  await browser.release({...job,id:"retry",status:"done"},true);
+  await browser.forget(job.owner);
+  await browser.open({...job,id:"after-forget"},true);
+  assert.equal(restored.length,1);
+});

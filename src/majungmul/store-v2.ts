@@ -342,14 +342,9 @@ export function viewV2StorePanel(input: {
       <div class="mj-v2-chips">${input.suggest.map((word) => chip(`＋ ${word}`, false, "v2BanSuggest", `data-v="${esc(word)}"`)).join("")}</div>
       <p class="mj-v2-helptext">고친 내용은 바로 저장돼요.</p>`;
   } else if (input.kind === "channels") {
-    body = `<div class="mj-v2-lock">${v2Icon("lock", 20)}<span>비밀번호는 받지 않아요. 블로그는 복사해서 올리고, SNS는 공식 로그인 화면에서 허용만 하면 돼요.</span></div>
+    body = `<div class="mj-v2-lock">${v2Icon("lock", 20)}<span>네이버는 로그인과 보안인증을 완료하면 연결돼요. 다른 SNS는 공식 로그인 화면에서 연결을 허용해 주세요. 연결 후 올리기 화면에서 스위치를 켜고 게시할 수 있어요.</span></div>
       <section class="mj-v2-home-card">
-        <h2>직접 올리는 곳</h2>
-        <div class="mj-v2-channel"><span class="mj-v2-mark" style="background:#03C75A">N</span><div>
-          <b>네이버 블로그</b><span>글을 복사해서 블로그에 붙여 넣어요</span>
-          <label class="mj-v2-field"><span class="sr">블로그 주소</span><input class="mj-v2-input" data-sns="blog" value="${esc(input.blogUrl)}" placeholder="예) https://blog.naver.com/store" inputmode="url"></label>
-          <a class="mj-v2-chlink" href="/guide/accounts/blog">블로그 만드는 법 ›</a>
-        </div></div>
+        <h2>플레이스 연결</h2>
         <div class="mj-v2-channel"><span class="mj-v2-mark" style="background:#03C75A">P</span><div>
           <b>플레이스 소식</b><span>스마트플레이스에서 블로그를 한 번 연결해 두면, 블로그 글이 소식에 떠요</span>
           <button type="button" class="mj-v2-switchrow" data-act="v2Place" role="switch" aria-checked="${input.placeOn}"><span>연결해 두었어요</span><i class="${input.placeOn ? "is-on" : ""}"></i></button>
