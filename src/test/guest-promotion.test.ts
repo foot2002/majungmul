@@ -164,6 +164,7 @@ async function uploadPhoto(count = 1) {
     target: { files: Array.from({ length: count }, (_, i) => new File(["photo"], `photo-${i}.jpg`, { type: "image/jpeg" })) },
   });
   await waitFor(() => expect(document.querySelector(".mj-v2-tile.is-on")).toBeInTheDocument());
+  await waitFor(() => expect(document.getElementById("photoBusyLayer")?.style.display).toBe("none"));
   fireEvent.click(el('[data-act=v2Prep][data-v=idea]'));
   await waitFor(() => expect(document.querySelector("#fTopic")).toBeInTheDocument());
 }
