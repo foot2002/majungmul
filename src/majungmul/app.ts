@@ -958,7 +958,7 @@ function renderNav(){
   if(useCreateV2()&&!['landing','login','signup'].includes(UI.view)){
     const waiting=S.posts.filter(p=>Object.values(p.status||{}).some(v=>v.state==='wait'||v.state==='manual')).length||(S.inbox||[]).some(item=>item.type==='face');
     const quota=freeMode&&FREE_QUOTA?`글 세트 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회`:QUOTA?formatMemberQuota(QUOTA):'';
-    const nav=v2AppNav({view:UI.view,statusDot:!!waiting,shop:(S.profile&&S.profile.name)||(AUTH.user&&AUTH.user.name)||'',email:AUTH.user?AUTH.user.email:'',plan:quota,loggedIn:!!AUTH.user&&!guestMode,accountOpen:!!UI.v2Account,helpHref:appHelpHref()});
+    const nav=v2AppNav({view:UI.view,statusDot:!!waiting,shop:(S.profile&&S.profile.name)||(AUTH.user&&AUTH.user.name)||'',email:AUTH.user?AUTH.user.email:'',plan:quota,loggedIn:!!AUTH.user&&!guestMode,admin:!!AUTH.admin&&!!AUTH.user&&!guestMode,accountOpen:!!UI.v2Account,helpHref:appHelpHref()});
     $('#sideNav').innerHTML=nav.side;
     $('#bottomNav').innerHTML=nav.bottom;
     const guestAuth=document.querySelector('.app-guest-auth');

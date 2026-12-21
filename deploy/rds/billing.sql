@@ -1,5 +1,9 @@
 -- 요금제와 기존 서비스 연결. 쇼츠 포인트는 글 횟수와 다른 주기로 채운다.
 ALTER TABLE services              ADD COLUMN IF NOT EXISTS code TEXT UNIQUE;
+ALTER TABLE services              ADD COLUMN IF NOT EXISTS price INTEGER NOT NULL DEFAULT 0 CHECK (price >= 0);
+UPDATE services SET price = 27500 WHERE code = 'basic' AND price = 0;
+UPDATE services SET price = 49500 WHERE code = 'pro' AND price = 0;
+UPDATE services SET price = 9900 WHERE code = 'topup' AND price = 0;
 ALTER TABLE services              ADD COLUMN IF NOT EXISTS monthly_post_limit INTEGER NOT NULL DEFAULT 0 CHECK (monthly_post_limit >= 0);
 ALTER TABLE services              ADD COLUMN IF NOT EXISTS storage_label TEXT NOT NULL DEFAULT '1GB';
 ALTER TABLE services              ADD COLUMN IF NOT EXISTS make_priority TEXT NOT NULL DEFAULT 'normal' CHECK (make_priority IN ('normal','first'));

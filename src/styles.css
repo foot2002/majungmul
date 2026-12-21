@@ -1254,7 +1254,8 @@ body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-foot a>span,
 body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-side-account>span{flex:1;min-width:0}
 body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-account-menu{display:flex;flex-direction:column;gap:4px;padding:0 4px 8px}
 body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-account-menu[hidden]{display:none}
-body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-account-menu button{min-height:44px;border:0;border-radius:12px;background:#F4F6F7;text-align:left;padding:0 12px;font-weight:600}
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-account-menu button,
+body:is(.mj-v2-app,.mj-v2-screen) .mj-v2-account-menu a{display:flex;align-items:center;min-height:44px;border:0;border-radius:12px;background:#F4F6F7;text-align:left;padding:0 12px;font-weight:600;color:inherit;text-decoration:none}
 body.mj-v2-app .bottom-nav{height:72px;box-sizing:border-box;padding:6px 6px 14px;align-items:center}
 body.mj-v2-app .mj-v2-tab{flex:1;border:0;background:transparent;color:#8A979D;font-size:11px;font-weight:500;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:44px}
 body.mj-v2-app .mj-v2-tab[aria-current="page"]{color:#0A2A33;font-weight:700}

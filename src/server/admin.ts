@@ -474,7 +474,7 @@ export async function readSettings(db: Sql) {
   const defaults = await db`select status, period, create_limit, edit_limit from site_member_defaults where id = 1`;
   const free = await db`select create_limit from free_use_policy where id = 1`;
   const services = await db`
-    select id, name, description, status, period, create_limit, edit_limit, point_amount, code,
+    select id, name, description, status, period, create_limit, edit_limit, point_amount, price, code,
            monthly_post_limit, storage_label, make_priority
     from services
     order by created_at desc
@@ -489,6 +489,7 @@ export async function readSettings(db: Sql) {
       description: String(row["description"] || ""),
       ...asGrant(row as Record<string, unknown>),
       pointAmount: Number(row["point_amount"] || 0),
+      price: Number(row["price"] || 0),
       monthlyPostLimit: Number(row["monthly_post_limit"] || 0),
       storageLabel: storageLabelOf(row["storage_label"]),
       makePriority: row["make_priority"] === "first" ? "first" as const : "normal" as const,
@@ -535,6 +536,7 @@ export function parseServiceInput(body: {
   monthlyPostLimit?: unknown;
   storageLabel?: unknown;
   makePriority?: unknown;
+  price?: unknown;
 }) {
   const name = String(body.name || "").trim().slice(0, 60);
   const description = String(body.description || "").trim().slice(0, 300);
@@ -556,13 +558,17 @@ export function parseServiceInput(body: {
   const storageLabel = storageLabelOf(body.storageLabel);
   if (!STORAGE_LABELS.includes(storageLabel)) return { error: "사진·영상 보관을 골라 주세요" };
   const makePriority = body.makePriority === "first" ? "first" as const : "normal" as const;
-  return { service: { name, description, ...parsed.grant, pointAmount, monthlyPostLimit, storageLabel, makePriority } };
+  const price = Number(body.price);
+  if (!Number.isInteger(price) || price < 0 || price > 10_000_000) {
+    return { error: "금액은 0원부터 1000만 원까지예요" };
+  }
+  return { service: { name, description, ...parsed.grant, pointAmount, monthlyPostLimit, storageLabel, makePriority, price } };
 }
 
 export async function saveService(
   db: Sql,
   id: string | null,
-  service: { name: string; description: string; pointAmount: number; monthlyPostLimit: number; storageLabel: string; makePriority: "normal" | "first" } & PostGrant,
+  service: { name: string; description: string; pointAmount: number; monthlyPostLimit: number; storageLabel: string; makePriority: "normal" | "first"; price: number } & PostGrant,
 ) {
   if (id) {
     if (!isUuid(id)) return null;
@@ -577,6 +583,7 @@ export async function saveService(
           monthly_post_limit = ${service.monthlyPostLimit},
           storage_label = ${service.storageLabel},
           make_priority = ${service.makePriority},
+          price = ${service.price},
           updated_at = now()
       where id = ${id}::uuid
       returning id
@@ -584,8 +591,8 @@ export async function saveService(
     return rows[0] ? String(rows[0]["id"]) : null;
   }
   const rows = await db`
-    insert into services (name, description, status, period, create_limit, edit_limit, point_amount, point_period, monthly_post_limit, storage_label, make_priority)
-    values (${service.name}, ${service.description}, ${service.status}, ${service.period}, ${service.createLimit}, ${service.editLimit}, ${service.pointAmount}, 'month', ${service.monthlyPostLimit}, ${service.storageLabel}, ${service.makePriority})
+    insert into services (name, description, status, period, create_limit, edit_limit, point_amount, point_period, monthly_post_limit, storage_label, make_priority, price)
+    values (${service.name}, ${service.description}, ${service.status}, ${service.period}, ${service.createLimit}, ${service.editLimit}, ${service.pointAmount}, 'month', ${service.monthlyPostLimit}, ${service.storageLabel}, ${service.makePriority}, ${service.price})
     returning id
   `;
   return rows[0] ? String(rows[0]["id"]) : null;

@@ -41,10 +41,26 @@ function freeAgainLine() {
   return `가입 없이 바로 써요 · 무료로 가입하면 글 세트 ${FREE_MEMBER_POSTS}회·쇼츠 ${FREE_SHORTS}편을 한 번 더 받아요`;
 }
 
+function useCatalogPrices() {
+  const [prices, setPrices] = useState({ basic: PLANS.basic.amount, pro: PLANS.pro.amount, topup: TOPUP.amount });
+  useEffect(() => {
+    void fetch("/api/billing/catalog").then((res) => res.json()).then((data) => {
+      if (!data?.ok || !data.prices) return;
+      setPrices({
+        basic: Number(data.prices.basic) || 0,
+        pro: Number(data.prices.pro) || 0,
+        topup: Number(data.prices.topup) || 0,
+      });
+    }).catch(() => {});
+  }, []);
+  return prices;
+}
+
 export function PricingPage() {
   usePublicV2();
   const basic = PLANS.basic;
   const pro = PLANS.pro;
+  const prices = useCatalogPrices();
   const again = freeAgainLine();
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#F7F8FA", fontFamily: font, color: "#16181D", letterSpacing: "-0.01em" }}>
@@ -69,13 +85,13 @@ export function PricingPage() {
             </ul>
             <a href="/?mode=guest" style={{ display: "block", textAlign: "center", border: "1.5px solid #0B6E8A", color: "#0B6E8A", textDecoration: "none", fontWeight: 700, fontSize: 16, borderRadius: 14, padding: 14 }}>무료로 시작</a>
           </section>
-          <PlanCard name="베이직" badge="추천" blurb="하루 한 번 꾸준히 올리는 가게" amount={basic.amount} unit="글 1세트 약 920원" lines={[`글 만들고 발행 월 ${basic.monthlyPosts}회 (하루 ${basic.createLimit}번)`, `쇼츠 영상 월 ${basic.shortsPerMonth}편`, "SNS·블로그 바로 올리기", "사진·영상 보관 1GB"]} href="/billing/checkout?plan=basic" button="베이직 시작하기" filled />
-          <PlanCard name="프로" blurb="하루 두 번, 영상까지 챙기는 가게" amount={pro.amount} unit="글 1세트 약 830원" lines={[`글 만들고 발행 월 ${pro.monthlyPosts}회 (하루 ${pro.createLimit}번)`, `쇼츠 영상 월 ${pro.shortsPerMonth}편`, "SNS·블로그 바로 올리기", "사진·영상 보관 5GB · 먼저 만들기"]} href="/billing/checkout?plan=pro" button="프로 시작하기" />
+          <PlanCard name="베이직" badge="추천" blurb="하루 한 번 꾸준히 올리는 가게" amount={prices.basic} unit="글 1세트 약 920원" lines={[`글 만들고 발행 월 ${basic.monthlyPosts}회 (하루 ${basic.createLimit}번)`, `쇼츠 영상 월 ${basic.shortsPerMonth}편`, "SNS·블로그 바로 올리기", "사진·영상 보관 1GB"]} href="/billing/checkout?plan=basic" button="베이직 시작하기" filled />
+          <PlanCard name="프로" blurb="하루 두 번, 영상까지 챙기는 가게" amount={prices.pro} unit="글 1세트 약 830원" lines={[`글 만들고 발행 월 ${pro.monthlyPosts}회 (하루 ${pro.createLimit}번)`, `쇼츠 영상 월 ${pro.shortsPerMonth}편`, "SNS·블로그 바로 올리기", "사진·영상 보관 5GB · 먼저 만들기"]} href="/billing/checkout?plan=pro" button="프로 시작하기" />
         </div>
         <div style={{ background: "#DDF1F5", borderRadius: 20, padding: "22px 28px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <b style={{ fontSize: 17, color: "#0A2A33" }}>쇼츠가 더 필요하면</b>
-            <span style={{ fontSize: 15, color: "#3D434D" }}>이번 달 쇼츠를 다 쓰면 {TOPUP.points}편을 더 충전해요 · {money(TOPUP.amount)}. 남은 횟수는 다음 달로 넘어가지 않아요</span>
+            <span style={{ fontSize: 15, color: "#3D434D" }}>이번 달 쇼츠를 다 쓰면 {TOPUP.points}편을 더 충전해요 · {money(prices.topup)}. 남은 횟수는 다음 달로 넘어가지 않아요</span>
           </div>
           <a href="/billing/checkout?plan=topup" style={{ background: "#FFFFFF", color: "#0B6E8A", border: "1.5px solid #0B6E8A", textDecoration: "none", fontWeight: 700, fontSize: 15, borderRadius: 12, padding: "11px 18px" }}>쇼츠 충전</a>
         </div>
@@ -179,7 +195,8 @@ export function CheckoutPage() {
   const topup = plan === "topup";
   const cardChange = plan === "card";
   const spec = plan === "pro" ? PLANS.pro : PLANS.basic;
-  const amount = topup || cardChange ? (topup ? TOPUP.amount : 0) : spec.amount;
+  const prices = useCatalogPrices();
+  const amount = topup || cardChange ? (topup ? prices.topup : 0) : plan === "pro" ? prices.pro : prices.basic;
   const day = kstParts(new Date()).day;
   const [agreed, setAgreed] = useState([false, false, false]);
   const [busy, setBusy] = useState(false);
@@ -196,10 +213,10 @@ export function CheckoutPage() {
     if (topup) {
       const me = await fetch("/api/billing/me").then((res) => res.json()).catch(() => null);
       if (me?.card) {
-        const yes = window.confirm(`등록된 카드로 ${money(TOPUP.amount)} 결제할게요`);
+        const yes = window.confirm(`등록된 카드로 ${money(prices.topup)} 결제할게요`);
         if (!yes) { setBusy(false); return; }
         const paid = await fetch("/api/billing/topup", { method: "POST" }).then((res) => res.json());
-        if (paid.ok) location.assign(`/billing/success?amount=${TOPUP.amount}&receipt=${encodeURIComponent(paid.receiptUrl || "")}`);
+        if (paid.ok) location.assign(`/billing/success?amount=${prices.topup}&receipt=${encodeURIComponent(paid.receiptUrl || "")}`);
         else location.assign(`/billing/fail?message=${encodeURIComponent(paid.message || "결제가 안 됐어요")}`);
         return;
       }
@@ -403,6 +420,7 @@ export function ManagePage() {
       void fetch("/api/billing/me").then((res) => res.json()).then((data) => { if (data.ok) setMe(data); });
     });
   }, []);
+  const prices = useCatalogPrices();
   const plan = me?.plan;
   const free = !plan;
   const postLimit = me?.usage.postsLimit || 5;
@@ -441,7 +459,7 @@ export function ManagePage() {
             <div style={{ height: 10, background: "#EEF0F2", borderRadius: 999 }}><div style={{ width: `${shortsLimit ? Math.min(100, (shortsUsed / shortsLimit) * 100) : 0}%`, height: 10, background: "#F2643A", borderRadius: 999 }} /></div>
             <span style={{ fontSize: 12, color: "#5B6270" }}>충전한 쇼츠 {me?.usage.topupShorts || 0}편 (이번 달이 지나면 사라져요)</span>
           </div>
-          <a href="/billing/checkout?plan=topup" style={{ textAlign: "center", border: "1.5px solid #0B6E8A", color: "#0B6E8A", borderRadius: 12, padding: "12px 0", textDecoration: "none", fontSize: 14, fontWeight: 700 }}>쇼츠 5편 충전 · {money(TOPUP.amount)}</a>
+          <a href="/billing/checkout?plan=topup" style={{ textAlign: "center", border: "1.5px solid #0B6E8A", color: "#0B6E8A", borderRadius: 12, padding: "12px 0", textDecoration: "none", fontSize: 14, fontWeight: 700 }}>쇼츠 5편 충전 · {money(prices.topup)}</a>
         </section>
         <section style={{ background: "#FFFFFF", border: "1px solid #E3E6EA", borderRadius: 16, padding: 18 }}>
           <h2 style={{ margin: "0 0 10px", fontSize: 16, fontWeight: 800 }}>결제 내역</h2>

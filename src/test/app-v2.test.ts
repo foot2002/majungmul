@@ -113,7 +113,11 @@ describe("v2 app chrome", () => {
     expect(nav.side).toContain('href="/guide"');
     expect(nav.side).not.toContain("채널 만들기 안내");
     expect(nav.side).toContain("가입 정보 수정");
+    expect(nav.side).not.toContain('href="/admin"');
     expect(nav.side).toContain("로그아웃");
+    const adminNav = v2AppNav({ view: "home", statusDot: false, shop: "온기카페", email: "boss@example.com", plan: "", loggedIn: true, admin: true, accountOpen: true });
+    expect(adminNav.side.indexOf('href="/admin"')).toBeGreaterThan(-1);
+    expect(adminNav.side.indexOf('href="/admin"')).toBeLessThan(adminNav.side.indexOf("가입 정보 수정"));
     expect(nav.side).toContain('data-act="goLanding"');
     expect(nav.bottom).toContain('d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"');
     expect(nav.bottom).toContain('d="M5 20V10M12 20V4M19 20v-7"');
