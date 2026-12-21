@@ -157,6 +157,7 @@ export function v2AppNav(input: {
   email: string;
   plan: string;
   loggedIn: boolean;
+  admin?: boolean;
   accountOpen: boolean;
   helpHref?: string;
 }) {
@@ -165,6 +166,7 @@ export function v2AppNav(input: {
   const account = input.loggedIn
     ? `<button type="button" class="mj-v2-side-account" data-act="v2Account" aria-expanded="${input.accountOpen}"><span><b>${esc(input.shop || "사장님")}</b><span>${esc(input.email)}</span></span>${chev}</button>
       <div class="mj-v2-account-menu"${input.accountOpen ? "" : " hidden"}>
+        ${input.admin ? `<a href="/admin">관리자</a>` : ""}
         <button type="button" data-act="nav" data-v="account">가입 정보 수정</button>
         <button type="button" data-act="logout">로그아웃</button>
       </div>`

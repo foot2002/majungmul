@@ -44,6 +44,7 @@ import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth.logout'
 import { Route as ApiAuthMeRouteImport } from './routes/api/auth.me'
 import { Route as ApiAuthSignupRouteImport } from './routes/api/auth.signup'
 import { Route as ApiBillingCancelRouteImport } from './routes/api/billing.cancel'
+import { Route as ApiBillingCatalogRouteImport } from './routes/api/billing.catalog'
 import { Route as ApiBillingChangePlanRouteImport } from './routes/api/billing.change-plan'
 import { Route as ApiBillingConfirmRouteImport } from './routes/api/billing.confirm'
 import { Route as ApiBillingIntentRouteImport } from './routes/api/billing.intent'
@@ -248,6 +249,11 @@ const ApiBillingCancelRoute = ApiBillingCancelRouteImport.update({
   path: '/api/billing/cancel',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBillingCatalogRoute = ApiBillingCatalogRouteImport.update({
+  id: '/api/billing/catalog',
+  path: '/api/billing/catalog',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiBillingChangePlanRoute = ApiBillingChangePlanRouteImport.update({
   id: '/api/billing/change-plan',
   path: '/api/billing/change-plan',
@@ -425,6 +431,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/catalog': typeof ApiBillingCatalogRoute
   '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
   '/api/billing/confirm': typeof ApiBillingConfirmRoute
   '/api/billing/intent': typeof ApiBillingIntentRoute
@@ -485,6 +492,7 @@ export interface FileRoutesByTo {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/catalog': typeof ApiBillingCatalogRoute
   '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
   '/api/billing/confirm': typeof ApiBillingConfirmRoute
   '/api/billing/intent': typeof ApiBillingIntentRoute
@@ -551,6 +559,7 @@ export interface FileRoutesById {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/catalog': typeof ApiBillingCatalogRoute
   '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
   '/api/billing/confirm': typeof ApiBillingConfirmRoute
   '/api/billing/intent': typeof ApiBillingIntentRoute
@@ -618,6 +627,7 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/signup'
     | '/api/billing/cancel'
+    | '/api/billing/catalog'
     | '/api/billing/change-plan'
     | '/api/billing/confirm'
     | '/api/billing/intent'
@@ -678,6 +688,7 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/signup'
     | '/api/billing/cancel'
+    | '/api/billing/catalog'
     | '/api/billing/change-plan'
     | '/api/billing/confirm'
     | '/api/billing/intent'
@@ -743,6 +754,7 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/signup'
     | '/api/billing/cancel'
+    | '/api/billing/catalog'
     | '/api/billing/change-plan'
     | '/api/billing/confirm'
     | '/api/billing/intent'
@@ -796,6 +808,7 @@ export interface RootRouteChildren {
   ApiAuthMeRoute: typeof ApiAuthMeRoute
   ApiAuthSignupRoute: typeof ApiAuthSignupRoute
   ApiBillingCancelRoute: typeof ApiBillingCancelRoute
+  ApiBillingCatalogRoute: typeof ApiBillingCatalogRoute
   ApiBillingChangePlanRoute: typeof ApiBillingChangePlanRoute
   ApiBillingConfirmRoute: typeof ApiBillingConfirmRoute
   ApiBillingIntentRoute: typeof ApiBillingIntentRoute
@@ -1067,6 +1080,13 @@ declare module '@tanstack/react-router' {
       path: '/api/billing/cancel'
       fullPath: '/api/billing/cancel'
       preLoaderRoute: typeof ApiBillingCancelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/catalog': {
+      id: '/api/billing/catalog'
+      path: '/api/billing/catalog'
+      fullPath: '/api/billing/catalog'
+      preLoaderRoute: typeof ApiBillingCatalogRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/billing/change-plan': {
@@ -1399,6 +1419,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthMeRoute: ApiAuthMeRoute,
   ApiAuthSignupRoute: ApiAuthSignupRoute,
   ApiBillingCancelRoute: ApiBillingCancelRoute,
+  ApiBillingCatalogRoute: ApiBillingCatalogRoute,
   ApiBillingChangePlanRoute: ApiBillingChangePlanRoute,
   ApiBillingConfirmRoute: ApiBillingConfirmRoute,
   ApiBillingIntentRoute: ApiBillingIntentRoute,

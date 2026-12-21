@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { getUserFromRequest, isAdminGrade, json, type AuthUser } from "./auth";
-import { createPostgresBilling, ensureBillingServices } from "./billing-db";
+import { createPostgresBilling, ensureBillingServices, readServicePrices } from "./billing-db";
 import {
   cancelSubscription,
   changePlan,
@@ -33,8 +33,16 @@ async function ready() {
     deps: {
       store: createPostgresBilling(db),
       toss: createToss({ secretKey: secret }),
+      priceOf: async (code: "basic" | "pro" | "topup") => (await readServicePrices(db))[code],
     },
   };
+}
+
+export async function billingCatalog() {
+  if (!hasDatabaseUrl()) return json({ ok: false, error: "DATABASE_URL missing" }, { status: 503 });
+  const db = getDb();
+  await ensureBillingServices(db);
+  return json({ ok: true, prices: await readServicePrices(db) });
 }
 
 async function member(request: Request) {
@@ -61,6 +69,7 @@ export async function billingMe(request: Request) {
     deps: {
       store: createPostgresBilling(db),
       toss: createToss({ secretKey: process.env["TOSS_SECRET_KEY"]?.trim() || "" }),
+      priceOf: async (code: "basic" | "pro" | "topup") => (await readServicePrices(db))[code],
     },
   };
   const live = await context.deps.store.liveSubscription(context.user.id);
@@ -112,7 +121,7 @@ export async function billingMe(request: Request) {
       ? {
           code: live.planCode,
           name: PLANS[live.planCode].name,
-          amount: PLANS[live.planCode].amount,
+          amount: (await readServicePrices(db))[live.planCode],
           status: live.status,
           nextBillingAt: live.currentPeriodEnd.toISOString(),
           cancelAtPeriodEnd: live.cancelAtPeriodEnd,

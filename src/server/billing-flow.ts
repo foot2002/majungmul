@@ -26,7 +26,16 @@ export type BillingDeps = {
   now?: () => Date;
   encrypt?: (value: string) => string;
   decrypt?: (value: string) => string;
+  priceOf?: (code: PaidPlanCode | "topup") => Promise<number>;
 };
+
+async function catalogAmount(deps: BillingDeps, code: PaidPlanCode | "topup") {
+  if (deps.priceOf) {
+    const price = await deps.priceOf(code);
+    if (Number.isInteger(price) && price >= 0) return price;
+  }
+  return code === "topup" ? TOPUP.amount : PLANS[code].amount;
+}
 
 function nowOf(deps: BillingDeps) {
   return deps.now?.() ?? new Date();
@@ -131,7 +140,7 @@ export async function createBillingIntent(
     if (live && live.status !== "expired") return fail("ALREADY_SUBSCRIBED", "이미 이용 중인 요금제가 있어요.", 409);
   }
   const plan = input.plan && isPaidPlan(input.plan) ? input.plan : null;
-  const amount = kind === "subscribe" && plan ? PLANS[plan].amount : kind === "topup" ? TOPUP.amount : 0;
+  const amount = kind === "subscribe" && plan ? await catalogAmount(deps, plan) : kind === "topup" ? await catalogAmount(deps, "topup") : 0;
   const customer = await customerOf(deps, user.id);
   const intent: Intent = {
     id: newId(),
@@ -350,7 +359,7 @@ async function chargeRenewal(deps: BillingDeps, user: BillingUser, subscription:
   }
   const customer = await deps.store.customer(user.id);
   if (!customer?.billingKey) return { ok: false as const, code: "NO_CARD", message: "등록된 카드가 없어요." };
-  const spec = PLANS[plan];
+  const amount = existing?.amount ?? await catalogAmount(deps, plan);
   let payment = existing;
   if (!payment) {
     payment = paymentRow({
@@ -361,7 +370,7 @@ async function chargeRenewal(deps: BillingDeps, user: BillingUser, subscription:
       periodStart,
       orderId,
       orderName: orderName(plan),
-      amount: spec.amount,
+      amount,
       status: "pending",
       createdAt: now,
     });
@@ -369,7 +378,7 @@ async function chargeRenewal(deps: BillingDeps, user: BillingUser, subscription:
   }
   const charged = await deps.toss.charge(plainKey(deps, customer.billingKey), {
     customerKey: customer.customerKey,
-    amount: spec.amount,
+    amount: payment.amount,
     orderId,
     orderName: orderName(plan),
     customerEmail: user.email,
@@ -466,7 +475,13 @@ export async function changePlan(deps: BillingDeps, user: BillingUser, plan: str
     return { ok: true as const, pending: true, from: subscription.currentPeriodEnd.toISOString() };
   }
   if (!(subscription.planCode === "basic" && plan === "pro")) return fail("BAD_PLAN", "바꿀 수 있는 요금제가 아니에요.");
-  const amount = upgradeAmount(now, subscription.currentPeriodStart, subscription.currentPeriodEnd);
+  const amount = upgradeAmount(
+    now,
+    subscription.currentPeriodStart,
+    subscription.currentPeriodEnd,
+    await catalogAmount(deps, "basic"),
+    await catalogAmount(deps, "pro"),
+  );
   if (amount === 0) {
     subscription.planCode = "pro";
     subscription.pendingPlanCode = null;
@@ -543,9 +558,10 @@ export async function topupWithCard(deps: BillingDeps, user: BillingUser) {
   if (!customer?.billingKey) return fail("NO_CARD", "등록된 카드가 없어요.", 409);
   const now = nowOf(deps);
   const orderId = `topup-${newId()}`;
+  const amount = await catalogAmount(deps, "topup");
   const charged = await deps.toss.charge(plainKey(deps, customer.billingKey), {
     customerKey: customer.customerKey,
-    amount: TOPUP.amount,
+    amount,
     orderId,
     orderName: "마중물ON 쇼츠 충전",
     customerEmail: user.email,
@@ -559,7 +575,7 @@ export async function topupWithCard(deps: BillingDeps, user: BillingUser) {
     kind: "topup",
     orderId,
     orderName: "마중물ON 쇼츠 충전",
-    amount: TOPUP.amount,
+    amount,
     status: "done",
     paymentKey: charged.data.paymentKey,
     receiptUrl: charged.data.receiptUrl,

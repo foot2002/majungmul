@@ -124,9 +124,14 @@ CREATE TABLE IF NOT EXISTS services (
   create_limit INTEGER NOT NULL DEFAULT 1 CHECK (create_limit >= 0),
   edit_limit   INTEGER NOT NULL DEFAULT 3 CHECK (edit_limit >= 0),
   point_amount INTEGER NOT NULL DEFAULT 0 CHECK (point_amount >= 0),
+  price        INTEGER NOT NULL DEFAULT 0 CHECK (price >= 0),
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE services ADD COLUMN IF NOT EXISTS price INTEGER NOT NULL DEFAULT 0 CHECK (price >= 0);
+UPDATE services SET price = 27500 WHERE code = 'basic' AND price = 0;
+UPDATE services SET price = 49500 WHERE code = 'pro' AND price = 0;
+UPDATE services SET price = 9900 WHERE code = 'topup' AND price = 0;
 
 -- 회원이 구매하거나 관리자가 부여한 서비스 권한. 기본 회원 권한과 따로 센다.
 CREATE TABLE IF NOT EXISTS member_service_grants (
