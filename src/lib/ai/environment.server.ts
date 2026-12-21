@@ -50,6 +50,13 @@ export function developmentEnvironment(directory: string): Record<string, string
           "SMTP_PASS",
           "MAIL_FROM",
           "ADMIN_EMAILS",
+          "PORTONE_STORE_ID",
+          "PORTONE_CHANNEL_KEY",
+          "PORTONE_API_SECRET",
+          "PORTONE_WEBHOOK_SECRET",
+          "BILLING_KEY_SECRET",
+          "BILLING_CRON_SECRET",
+          "APP_ORIGIN",
         ].includes(key),
     ),
   );

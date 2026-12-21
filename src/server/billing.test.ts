@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { PricingPage } from "@/billing/screens";
+import { CheckoutPage, FailPage, PricingPage, SuccessPage } from "@/billing/screens";
 import {
   firstBillingPeriod,
   FREE_GUEST_LIMIT,
@@ -23,7 +23,7 @@ import {
   renewDue,
   resumeSubscription,
 } from "./billing-flow";
-import { createToss, type TossPayment, type TossResult } from "./toss";
+import { createPortOne } from "./portone";
 import { planPointSpend } from "./points";
 import { assignCreates, freePostGrant, periodStart, planPostWrites } from "./post-quota";
 import { createMemoryUsageStore, reserveUsage } from "./ai-usage";
@@ -32,52 +32,69 @@ import { adminPayments, billingMe } from "./billing-http";
 
 const user = { id: "user-1", email: "owner@example.com", name: "사장님" };
 
-function tossFake() {
-  const calls: { path: string; body?: unknown; idempotency?: string | null }[] = [];
+function portoneFake() {
+  const calls: { path: string; method: string; body?: unknown; idempotency?: string | null }[] = [];
+  const paid = new Map<string, { amount: number; receiptUrl: string }>();
   let mode: "ok" | "fail" | "timeout" = "ok";
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = String(input);
-    const path = url.replace("https://api.tosspayments.com/v1", "");
+    const path = url.replace("https://api.portone.io", "");
+    const method = String(init?.method || "GET");
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({
       path,
+      method,
       body,
       idempotency: new Headers(init?.headers).get("Idempotency-Key"),
     });
-    expect(new Headers(init?.headers).get("Authorization")).toBe(
-      `Basic ${Buffer.from("test_sk_secret:").toString("base64")}`,
-    );
-    if (mode === "timeout") throw new Error("timeout");
-    if (path.endsWith("/issue")) {
+    expect(new Headers(init?.headers).get("Authorization")).toBe("PortOne portone-secret");
+    if (path.startsWith("/billing-keys/")) {
       return Response.json({
-        billingKey: "billing-key",
-        cardCompany: "신한",
-        card: { number: "433012******1234" },
+        status: "ISSUED",
+        billingKey: decodeURIComponent(path.split("/").pop() || "billing-key"),
+        storeId: "store-test",
+        customer: { phoneNumber: "01012345678" },
+        methods: [{ type: "BillingKeyPaymentMethodCard", card: { name: "신한", number: "433012******1234" } }],
       });
     }
-    if (path.startsWith("/payments/orders/")) {
-      return Response.json({ status: "DONE", paymentKey: "pay-recovered", orderId: path.split("/").pop(), totalAmount: PLANS.basic.amount, receipt: { url: "https://receipt.example/recovered" } });
+    if (method === "GET" && path.startsWith("/payments/")) {
+      const paymentId = decodeURIComponent(path.slice("/payments/".length));
+      const saved = paid.get(paymentId);
+      return Response.json({
+        status: "PAID",
+        id: paymentId,
+        amount: { total: saved?.amount ?? PLANS.basic.amount },
+        receiptUrl: saved?.receiptUrl || "https://receipt.example/recovered",
+      });
     }
-    if (mode === "fail") return Response.json({ code: "REJECT_CARD", message: "한도초과 되었습니다." }, { status: 400 });
-    const payment: TossPayment = {
-      status: "DONE",
-      paymentKey: "pay-1",
-      orderId: String(body?.orderId || ""),
-      totalAmount: Number(body?.amount || 0),
-      receiptUrl: "https://receipt.example/1",
-    };
-    return Response.json({ ...payment, receipt: { url: payment.receiptUrl } });
+    if (mode === "timeout") throw new Error("timeout");
+    if (mode === "fail") return Response.json({ type: "PG_PROVIDER", message: "한도초과 되었습니다." }, { status: 400 });
+    if (method === "POST" && path.endsWith("/billing-key")) {
+      const paymentId = decodeURIComponent(path.slice("/payments/".length, -"/billing-key".length));
+      const amount = Number(body?.amount?.total || 0);
+      paid.set(paymentId, { amount, receiptUrl: "https://receipt.example/1" });
+      return Response.json({ payment: { pgTxId: "pg-1", paidAt: "2026-01-31T02:00:00.000Z" } });
+    }
+    if (method === "POST" && path.endsWith("/cancel")) {
+      return Response.json({ cancellation: { status: "SUCCEEDED" } });
+    }
+    return Response.json({ type: "NOT_FOUND", message: "not found" }, { status: 404 });
   };
   return {
     calls,
-    client: createToss({ secretKey: "test_sk_secret", fetch: fetchImpl }),
+    client: createPortOne({
+      apiSecret: "portone-secret",
+      storeId: "store-test",
+      channelKey: "channel-key-test",
+      fetch: fetchImpl,
+    }),
     setMode(next: typeof mode) {
       mode = next;
     },
   };
 }
 
-function deps(now = new Date("2026-01-31T02:00:00.000Z"), fake = tossFake()) {
+function deps(now = new Date("2026-01-31T02:00:00.000Z"), fake = portoneFake()) {
   const store = createMemoryBilling();
   return {
     fake,
@@ -85,7 +102,7 @@ function deps(now = new Date("2026-01-31T02:00:00.000Z"), fake = tossFake()) {
     now: () => now,
     deps: {
       store,
-      toss: fake.client,
+      portone: fake.client,
       now: () => now,
       encrypt: (value: string) => `enc:${value}`,
       decrypt: (value: string) => value.replace(/^enc:/, ""),
@@ -109,6 +126,11 @@ describe("billing plans and dates", () => {
     expect(TOPUP.points).toBe(5);
     expect(FREE_GUEST_LIMIT).toBe(5);
     const html = renderToStaticMarkup(createElement(PricingPage));
+    const checkout = renderToStaticMarkup(createElement(CheckoutPage));
+    expect(checkout).toContain("휴대폰 번호");
+    expect(checkout).toContain("결제자 이름");
+    expect(() => renderToStaticMarkup(createElement(SuccessPage))).not.toThrow();
+    expect(() => renderToStaticMarkup(createElement(FailPage))).not.toThrow();
     expect(html).toContain(won(PLANS.basic.amount));
     expect(html).toContain(`월 ${PLANS.basic.monthlyPosts}회`);
     expect(html).toContain(`하루 ${PLANS.basic.createLimit}번`);
@@ -163,21 +185,21 @@ describe("billing confirm and renew", () => {
     const first = await confirmBilling(billing, user, {
       intentId: intent.intentId,
       customerKey: intent.customerKey,
-      authKey: "auth-1",
+      billingKey: "billing-key",
       amount: 100,
     });
     const second = await confirmBilling(billing, user, {
       intentId: intent.intentId,
       customerKey: intent.customerKey,
-      authKey: "auth-1",
+      billingKey: "billing-key",
       amount: 100,
     });
     expect(first).toMatchObject({ ok: true, amount: PLANS.basic.amount });
     expect(second).toEqual(first);
-    const charges = fake.calls.filter((call) => call.path.startsWith("/billing/billing-key"));
+    const charges = fake.calls.filter((call) => call.method === "POST" && call.path.endsWith("/billing-key"));
     expect(charges).toHaveLength(1);
-    expect(charges[0]?.body).toMatchObject({ amount: PLANS.basic.amount });
-    expect(charges[0]?.idempotency).toBe(`sub-${intent.intentId}`);
+    expect(charges[0]?.body).toMatchObject({ amount: { total: PLANS.basic.amount }, customer: { phoneNumber: "01012345678" } });
+    expect(charges[0]?.idempotency).toBe(`"sub-${intent.intentId}"`);
   });
 
   it("rejects another member's intent and that member's customer key", async () => {
@@ -189,16 +211,16 @@ describe("billing confirm and renew", () => {
     const stolen = await confirmBilling(billing, other, {
       intentId: mine.intentId,
       customerKey: mine.customerKey,
-      authKey: "auth",
+      billingKey: "billing-key",
     });
     const wrongKey = await confirmBilling(billing, user, {
       intentId: mine.intentId,
       customerKey: theirs.customerKey,
-      authKey: "auth",
+      billingKey: "billing-key",
     });
     expect(stolen).toMatchObject({ ok: false, code: "NOT_FOUND" });
     expect(wrongKey).toMatchObject({ ok: false, code: "CUSTOMER_MISMATCH" });
-    expect(fake.calls.filter((call) => call.path.startsWith("/billing/"))).toHaveLength(0);
+    expect(fake.calls.filter((call) => call.path.startsWith("/billing-keys/"))).toHaveLength(0);
   });
 
   it("rejects another customer's key", async () => {
@@ -208,7 +230,7 @@ describe("billing confirm and renew", () => {
     const result = await confirmBilling(billing, user, {
       intentId: intent.intentId,
       customerKey: "someone-else",
-      authKey: "auth-1",
+      billingKey: "billing-key",
     });
     expect(result).toMatchObject({ ok: false, code: "CUSTOMER_MISMATCH" });
   });
@@ -218,14 +240,14 @@ describe("billing confirm and renew", () => {
     const { deps: billing, fake } = deps(now);
     const intent = await createBillingIntent(billing, user, { kind: "subscribe", plan: "basic" });
     if (!intent.ok) throw new Error("intent");
-    await confirmBilling(billing, user, { intentId: intent.intentId, customerKey: intent.customerKey, authKey: "auth" });
+    await confirmBilling(billing, user, { intentId: intent.intentId, customerKey: intent.customerKey, billingKey: "billing-key" });
     const subscription = (await billing.store.liveSubscription(user.id))!;
     subscription.currentPeriodEnd = now;
     await billing.store.saveSubscription(subscription);
     const users = async () => user;
     await renewDue(billing, users);
     await renewDue(billing, users);
-    const renews = fake.calls.filter((call) => call.path.startsWith("/billing/billing-key") && String((call.body as { orderId?: string })?.orderId || "").startsWith("renew-"));
+    const renews = fake.calls.filter((call) => call.method === "POST" && call.path.includes("/payments/renew-") && call.path.endsWith("/billing-key"));
     expect(renews).toHaveLength(1);
     expect(billing.store.payments.filter((item) => item.kind === "renew" && item.status === "done")).toHaveLength(1);
 
@@ -245,7 +267,7 @@ describe("billing confirm and renew", () => {
     const { deps: billing, fake } = deps(now);
     const intent = await createBillingIntent(billing, user, { kind: "subscribe", plan: "basic" });
     if (!intent.ok) throw new Error("intent");
-    await confirmBilling(billing, user, { intentId: intent.intentId, customerKey: intent.customerKey, authKey: "auth" });
+    await confirmBilling(billing, user, { intentId: intent.intentId, customerKey: intent.customerKey, billingKey: "billing-key" });
     const subscription = (await billing.store.liveSubscription(user.id))!;
     subscription.currentPeriodEnd = now;
     await billing.store.saveSubscription(subscription);
@@ -275,14 +297,14 @@ describe("billing confirm and renew", () => {
     const { deps: billing, fake } = deps(now);
     const intent = await createBillingIntent(billing, user, { kind: "subscribe", plan: "basic" });
     if (!intent.ok) throw new Error("intent");
-    await confirmBilling(billing, user, { intentId: intent.intentId, customerKey: intent.customerKey, authKey: "auth" });
+    await confirmBilling(billing, user, { intentId: intent.intentId, customerKey: intent.customerKey, billingKey: "billing-key" });
     const subscription = (await billing.store.liveSubscription(user.id))!;
     subscription.currentPeriodEnd = now;
     await billing.store.saveSubscription(subscription);
     fake.setMode("timeout");
     await renewDue(billing, async () => user);
     expect(billing.store.payments.some((item) => item.kind === "renew" && item.status === "unknown")).toBe(true);
-    const charges = () => fake.calls.filter((call) => call.path.startsWith("/billing/")).length;
+    const charges = () => fake.calls.filter((call) => call.method === "POST" && call.path.endsWith("/billing-key")).length;
     const afterTimeout = charges();
     fake.setMode("ok");
     await renewDue(billing, async () => user);
@@ -294,7 +316,7 @@ describe("billing confirm and renew", () => {
     const { deps: billing, fake } = deps();
     const intent = await createBillingIntent(billing, user, { kind: "subscribe", plan: "basic" });
     if (!intent.ok) throw new Error("intent");
-    await confirmBilling(billing, user, { intentId: intent.intentId, customerKey: intent.customerKey, authKey: "auth" });
+    await confirmBilling(billing, user, { intentId: intent.intentId, customerKey: intent.customerKey, billingKey: "billing-key" });
     await cancelSubscription(billing, user, "비싸요");
     expect((await billing.store.liveSubscription(user.id))?.status).toBe("canceled");
     await resumeSubscription(billing, user);
