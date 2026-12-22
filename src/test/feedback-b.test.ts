@@ -22,7 +22,7 @@ describe("staff feedback B", () => {
     expect(html).toContain("사진을 1장 이상 골라 주세요");
     expect(html).toContain("사진 추가");
     expect(html).not.toContain("이 설정으로 쇼츠 만들기");
-    expect(shortsStudioHtml({ name: "가게", area: "", hours: "", topic: "유자", menus: [], photos: [] })).toContain("사진을 1장 이상 골라 주세요");
+    expect(shortsStudioHtml({ name: "가게", area: "", hours: "", topic: "유자", menus: [], captions: "", photos: [] })).toContain("사진을 1장 이상 골라 주세요");
   });
 
   it("shows photo reading and disables generate until it finishes", () => {
