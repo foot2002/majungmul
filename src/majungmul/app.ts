@@ -1756,7 +1756,7 @@ function viewV2Input(f){
   const prep=currentPreparation(f),ind=flowIndustry(f),info=ind&&IND[ind];
   const suggested=(prep&&prep.topics)||(info?(info.topics||[]).map(t=>t.title):[]);
   let topic=String(f.topic||'').trim();
-  if(!topic&&suggested[0]){topic=suggested[0];f.topic=topic;f.topicAuto=true;f.topicFrom=prep?'photo':'shop';}
+  if(!topic&&suggested[0]&&!(f.prepEdits&&f.prepEdits.topic)){topic=suggested[0];f.topic=topic;f.topicAuto=true;f.topicFrom=prep?'photo':'shop';}
   const others=suggested.filter(t=>t&&t!==topic);
   const frequent=curTopics().list.map(t=>t.title).filter(t=>t&&t!==topic&&!others.includes(t)).slice(0,6);
   const qs=flowQuestions(f);
@@ -1774,8 +1774,7 @@ function viewV2Input(f){
     faces:photos.map((m,i)=>({id:m.id,order:i+1,face:faceBlocked(m)})).filter(p=>p.face),
     fieldHint:UI.fieldHint==='industry'||UI.fieldHint==='topic'?UI.fieldHint:'',
   });
-  const notice=`${f.generateError?`<div class="banner warn" role="alert"><span>${esc(f.generateError)}</span></div>`:''}`;
-  return notice+idea;
+  return idea;
 }
 function viewCreate(){
   const f=UI.flow||(UI.flow=newFlow(''));
@@ -1919,7 +1918,7 @@ function photoNoticeModal(){
     secondary:usable?{label:'사진 다시 고르기',act:'noticeRepick'}:{label:'사진 없이 글부터 쓰기',act:'noticeNoPhoto'},
   });
 }
-const PHOTO_RULE='15MB 이하 JPG·PNG·WebP·GIF·BMP·HEIC 사진을 골라 주세요.';
+const PHOTO_RULE='15MB 이하 JPG·PNG·WebP·GIF·BMP·HEIC';
 function openAppNotice(spec){
   if(UI.modal!=='notice') rememberNoticeOpener();
   UI.appNotice=spec;
@@ -1987,7 +1986,8 @@ function openPhotoFailNotice(kind,items){
   const list=items&&items.length?items:[{name:'사진',src:''}];
   openAppNotice({
     title:kind==='store'?'원본을 보관하지 못했어요':'사진을 열지 못했어요',
-    body:kind==='store'?'사진 원본을 서버에 두지 못했어요. 다른 사진을 골라 주세요.':PHOTO_RULE,
+    body:kind==='store'?'사진 원본을 서버에 두지 못했어요. 다른 사진을 골라 주세요.':'사진 파일을 열 수 없어요. 파일이 손상됐거나 지원하지 않는 형식일 수 있어요.',
+    note:kind==='store'?'':PHOTO_RULE,
     photos:list.map((item,i)=>({id:item.id||('fail'+i),src:item.src||'',order:i+1,reason:item.name||'사진',actions:[]})),
     primary:{label:'다른 사진 고르기',act:'noticePickPhoto'},
   });
@@ -2032,6 +2032,7 @@ function clearFieldHint(key){
   if(UI.fieldHint!==key) return;
   UI.fieldHint='';
   document.querySelectorAll('.mj-v2-fieldhint').forEach(el=>el.remove());
+  document.querySelectorAll('[aria-describedby^="mj-hint-"]').forEach(el=>{el.removeAttribute('aria-invalid');el.removeAttribute('aria-describedby');});
 }
 function focusFieldHint(){
   const key=UI.fieldHintFocus; if(!key) return;
@@ -2944,11 +2945,12 @@ document.addEventListener('click',async e=>{
       f.aud=(f.aud||[]).filter(a=>(AUD[v]||[]).includes(a));
       f.why=(f.why||[]).filter(w=>(WHY[v]||[]).includes(w));
       if(!(f.why||[]).some(w=>WHY_DETAIL.includes(w))) f.whyDetail='';
-      if(!String(f.topic||'').trim()||f.topicFrom==='shop'||prevLabels.includes(f.topic)){
+      if((!String(f.topic||'').trim()&&!(f.prepEdits&&f.prepEdits.topic))||f.topicFrom==='shop'||prevLabels.includes(f.topic)){
         const next=shopTopic(v);
         if(next){f.topic=next; f.topicAuto=true; f.topicFrom='shop';}
       }
       if(UI.fieldHint==='industry') UI.fieldHint='';
+      if(String(f.topic||'').trim()&&UI.fieldHint==='topic') UI.fieldHint='';
       persistFlow(true); render();
       toast('업종을 가게 기본 정보에 저장했어요');
       if(selectedPhotoMats(f).length)void preparePhoto(f,true);
@@ -2967,7 +2969,9 @@ document.addEventListener('click',async e=>{
         idea=shopTopic(ind); from='shop';
       }
       if(!idea){toast('주제를 직접 적어주세요.');break;}
-      f.topic=idea; f.topicAuto=true; f.topicFrom=from; persistFlow(); render();
+      f.topic=idea; f.topicAuto=true; f.topicFrom=from;
+      if(UI.fieldHint==='topic') UI.fieldHint='';
+      persistFlow(); render();
       break;
     }
     case 'moreQ': UI.prepOpen=true; UI.moreQ=true; render(); break;
@@ -3098,6 +3102,7 @@ document.addEventListener('click',async e=>{
     case 'noticeDropMat': { UI.modal=null; UI.appNotice=null; UI.matRetry=null; restoreNoticeOpener(); render(); break; }
     case 'noticeLibUse': { const m=M[v||UI.libUseId]; UI.modal=null; UI.appNotice=null; if(!m){render();break;} if(blockNewPost()) break; UI.flow=newFlow((m.topicIdea||m.summary||'').slice(0,40),[m.id],m.kind||null); UI.flow.photoOnce=[m.id]; setPhotoFromMats(UI.flow); UI.flow.topicAuto=true; UI.flow.topicFrom='photo'; UI.view='create'; UI.editId=null; render(); window.scrollTo(0,0); void preparePhoto(); break; }
     case 'noticeLibDrop': { UI.modal=null; UI.appNotice=null; UI.libUseId=null; restoreNoticeOpener(); render(); break; }
+    case 'noticeRetryGenerate': { UI.modal=null; UI.appNotice=null; restoreNoticeOpener(); await doGenerate(); break; }
     case 'generate': if(UI.flow&&UI.flow.preparing){toast('사진 읽는 중…');break;} await doGenerate(); break;
     case 'addShortsPhoto': { const f=UI.flow; if(!f) break; f.stage='input'; f.createStep=1; UI.v2Prep='photo'; UI.view='create'; persistFlow(); render(); window.scrollTo(0,0); break; }
     case 'generateExample': await doGenerate(true); break;
@@ -3327,6 +3332,7 @@ function stopGenerate(f,message){
 }
 async function doGenerate(exampleOnly=false,force=false){
   if(exampleMode) exampleOnly=true;
+  syncInputs();
   const f=UI.flow;if(!f||(f.job&&generationGate.isCurrent(f.job)))return;
   if(!force&&f.drafts){f.stage='review';if(f.createStep!==3&&f.createStep!==4)f.createStep=2;if(f.tab==='shorts'&&f.createStep===2)f.tab='blog';persistFlow();render();window.scrollTo(0,0);return;}
   if(f.preparing){toast('사진 읽는 중…');return;}
@@ -3382,7 +3388,8 @@ async function doGenerate(exampleOnly=false,force=false){
       f.drafts=drafts;f.fellBack=true;f.generatedBy='';f.generateError='';UI.aiError='';f.stage='review';f.createStep=2;f.tab='blog';f.startedAt=Date.now();
       await persistFlow(true);render();window.scrollTo(0,0);return;
     }
-    f.stage='input';f.generateError=e?.message||'AI 홍보물을 만들지 못했어요. 다시 시도해 주세요.';UI.aiError=f.generateError;render();window.scrollTo(0,0);
+    f.stage='input';f.generateError=e?.message||'글을 만들지 못했어요. 다시 시도해 주세요.';UI.aiError=f.generateError;render();window.scrollTo(0,0);
+    openAppNotice({title:'글을 만들지 못했어요',body:f.generateError,primary:{label:'다시 만들기',act:'noticeRetryGenerate'},secondary:{label:'닫기',act:'closeModal'}});
   }finally{generationGate.finish(job);if(f.job===job)f.job=null;if(freeMode)void loadFreeQuota();}
 }
 async function doRewrite(kind,issues){

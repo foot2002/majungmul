@@ -506,8 +506,8 @@ export function createV2Publish(input: {
     <div class="mj-v2-body">
       <p class="mj-v2-lead">스위치로 채널을 고른 뒤 아래 올리기 버튼을 눌러 주세요. 채널 이름을 누르면 올릴 사진·영상과 글을 볼 수 있어요.</p>
       ${input.example ? `<p class="mj-v2-hint">예시 가게에서는 실제로 올라가지 않아요.</p>` : ""}
-      <div class="mj-v2-channels">${rows}</div>
-      ${v2FieldHint(input.fieldHint)}
+      <div class="mj-v2-channels"${fieldInvalid(!!input.fieldHint, "mj-hint-channels")}>${rows}</div>
+      ${v2FieldHint(input.fieldHint, "mj-hint-channels")}
       <div class="mj-v2-channel mj-v2-when"><b>지금 바로 공개로 올려요</b><span>예약은 아직 안 돼요.</span></div>
       ${input.guest ? `<p class="mj-v2-hint">계정 연결은 이 브라우저에서 2시간 동안 유지돼요.</p>` : ""}
     </div>
@@ -591,6 +591,7 @@ function noticeAct(action: V2NoticeAction, cls: string) {
 export function v2NoticeDialog(input: {
   title: string;
   body: string;
+  note?: string;
   photos?: V2NoticePhoto[];
   primary: V2NoticeAction;
   secondary?: V2NoticeAction;
@@ -617,6 +618,7 @@ export function v2NoticeDialog(input: {
         <button type="button" class="mj-v2-notice-x" data-act="closeModal" aria-label="닫기">×</button>
       </div>
       <p class="mj-v2-notice-body">${esc(input.body)}</p>
+      ${input.note ? `<p class="mj-v2-notice-note">${esc(input.note)}</p>` : ""}
       ${photos ? `<div class="mj-v2-notice-photos">${photos}</div>` : ""}
       <div class="mj-v2-notice-foot">
         ${noticeAct(input.primary, "mj-v2-go")}
@@ -626,8 +628,12 @@ export function v2NoticeDialog(input: {
   </div>`;
 }
 
-export function v2FieldHint(text?: string) {
-  return text ? `<p class="mj-v2-fieldhint" role="alert">${esc(text)}</p>` : "";
+export function v2FieldHint(text?: string, id = "mj-hint") {
+  return text ? `<p class="mj-v2-fieldhint" id="${esc(id)}" role="alert">${esc(text)}</p>` : "";
+}
+
+function fieldInvalid(on: boolean, hintId: string) {
+  return on ? ` aria-invalid="true" aria-describedby="${esc(hintId)}"` : "";
 }
 
 export function v2FaceNotices(faces: { id: string; order: number }[]) {
@@ -721,7 +727,7 @@ export function createV2Idea(input: {
     ${head(title, input.menuOpen, "v2Prep", 1, "photo", input.guest)}
     <div class="mj-v2-body">
       ${input.shopGap ? `<button type="button" class="mj-v2-gap" data-act="openSetup"><span>${esc(input.shopGap)}</span><span>채우기</span></button>` : ""}
-      ${input.industries.length ? `<div class="mj-v2-card" id="mj-field-industry"><div class="mj-v2-card-head"><span>어떤 가게인가요?</span></div><div class="mj-v2-row" role="radiogroup" aria-label="업종">${industries}</div><p class="mj-v2-hint">고르면 주제와 누구에게·왜 지금 추천이 업종에 맞게 바뀌어요</p>${input.fieldHint === "industry" ? v2FieldHint("업종을 먼저 골라 주세요") : ""}</div>` : ""}
+      ${input.industries.length ? `<div class="mj-v2-card" id="mj-field-industry"><div class="mj-v2-card-head"><span>어떤 가게인가요?</span></div><div class="mj-v2-row" role="radiogroup" aria-label="업종"${fieldInvalid(input.fieldHint === "industry", "mj-hint-industry")}>${industries}</div><p class="mj-v2-hint">고르면 주제와 누구에게·왜 지금 추천이 업종에 맞게 바뀌어요</p>${input.fieldHint === "industry" ? v2FieldHint("업종을 먼저 골라 주세요", "mj-hint-industry") : ""}</div>` : ""}
       ${input.preparing ? `<p class="mj-v2-reading" role="status">사진 읽는 중…</p>` : ""}
       ${v2FaceNotices(input.faces || [])}
       ${input.photo || input.seen ? `<div class="mj-v2-seen">${input.photo ? `<img src="${esc(input.photo)}" alt="">` : ""}<span><b>AI가 사진에서 본 것${input.photoCount ? ` · 사진 ${input.photoCount}장` : ""}</b><span>${esc(input.preparing ? "사진 읽는 중…" : (input.seen || "사진을 고르면 여기에 보여요"))}</span></span><button type="button" class="mj-v2-connect" data-act="v2Note">${input.noteEdit ? "닫기" : "고치기"}</button></div>` : ""}
@@ -729,8 +735,8 @@ export function createV2Idea(input: {
       <h2>이렇게 소개해 볼까요?</h2>
       <div class="mj-v2-card mj-v2-proposal">
         <div class="mj-v2-card-head"><span>AI 제안</span></div>
-        <input id="fTopic" class="mj-v2-input" aria-label="AI 제안" value="${esc(input.topic)}" placeholder="소개할 문장을 적어 주세요">
-        ${input.fieldHint === "topic" ? v2FieldHint("사진을 올리거나 주제를 적어 주세요") : ""}
+        <input id="fTopic" class="mj-v2-input" aria-label="AI 제안" value="${esc(input.topic)}" placeholder="소개할 문장을 적어 주세요"${fieldInvalid(input.fieldHint === "topic", "mj-hint-topic")}>
+        ${input.fieldHint === "topic" ? v2FieldHint("사진을 올리거나 주제를 적어 주세요", "mj-hint-topic") : ""}
       </div>
       <div class="mj-v2-card" aria-label="다른 주제"><div class="mj-v2-card-head"><span>다른 주제</span><button type="button" class="mj-v2-link" data-act="suggestTopic">사진으로 다시 추천</button></div>
       <div class="mj-v2-row">${topics(input.others) || `<p class="mj-v2-hint">다른 제안이 아직 없어요.</p>`}</div></div>

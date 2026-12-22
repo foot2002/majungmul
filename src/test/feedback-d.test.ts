@@ -26,13 +26,27 @@ describe("staff feedback D", () => {
 
     const photo = v2NoticeDialog({
       title: "사진을 열지 못했어요",
-      body: "15MB 이하 JPG·PNG·WebP·GIF·BMP·HEIC 사진을 골라 주세요.",
-      photos: [{ id: "fail0", src: "", order: 1, reason: "menu.heic", actions: [] }],
+      body: "사진 파일을 열 수 없어요. 파일이 손상됐거나 지원하지 않는 형식일 수 있어요.",
+      note: "15MB 이하 JPG·PNG·WebP·GIF·BMP·HEIC",
+      photos: [{ id: "fail0", src: "", order: 1, reason: "menu.jpg", actions: [] }],
       primary: { act: "noticePickPhoto", label: "다른 사진 고르기" },
     });
-    expect(photo).toContain("menu.heic");
+    expect(photo).toContain("menu.jpg");
     expect(photo).toContain("다른 사진 고르기");
-    expect(photo).toContain("15MB 이하");
+    expect(photo).toContain("사진 파일을 열 수 없어요. 파일이 손상됐거나 지원하지 않는 형식일 수 있어요.");
+    expect(photo).toContain('class="mj-v2-notice-note"');
+    expect(photo).toContain("15MB 이하 JPG·PNG·WebP·GIF·BMP·HEIC");
+
+    const generate = v2NoticeDialog({
+      title: "글을 만들지 못했어요",
+      body: "AI 응답 시간이 길어지고 있어요. 다시 시도해 주세요.",
+      primary: { act: "noticeRetryGenerate", label: "다시 만들기" },
+      secondary: { act: "closeModal", label: "닫기" },
+    });
+    expect(generate).toContain("글을 만들지 못했어요");
+    expect(generate).toContain("다시 만들기");
+    expect(generate).toContain("닫기");
+    expect(generate).not.toContain("횟수");
 
     const blocked = v2NoticeDialog({
       title: "이 자료는 지금 쓸 수 없어요",
@@ -60,6 +74,9 @@ describe("staff feedback D", () => {
     });
     expect(idea).toContain("사진을 올리거나 주제를 적어 주세요");
     expect(idea).toContain('class="mj-v2-fieldhint"');
+    expect(idea).toContain('id="mj-hint-topic"');
+    expect(idea).toContain('aria-invalid="true"');
+    expect(idea).toContain('aria-describedby="mj-hint-topic"');
     const industry = createV2Idea({
       guest: false, menuOpen: false, detailOpen: false, noteEdit: false, shopGap: "", photo: "", photoCount: 0, seen: "",
       topic: "유자", others: [], frequent: [], note: "",
@@ -67,6 +84,7 @@ describe("staff feedback D", () => {
       questions: [], audiences: [], reasons: [], allowance: "", fieldHint: "industry",
     });
     expect(industry).toContain("업종을 먼저 골라 주세요");
+    expect(industry).toContain('aria-describedby="mj-hint-industry"');
     const shop = viewV2Fill({
       step: 2, edit: true, save: "", industry: "cafe", industries: [],
       nameLabel: "가게 이름", name: "", area: "",
@@ -76,11 +94,13 @@ describe("staff feedback D", () => {
       fieldHint: "shop",
     });
     expect(shop).toContain("가게 이름과 동네를 먼저 적어 주세요");
+    expect(shop).toContain('aria-describedby="mj-hint-shop"');
     const publish = createV2Publish({
       channels: [{ id: "blog", name: "블로그", on: false, enabled: true, summary: "", warn: false, connectLabel: "", guideHref: "" }],
       menuOpen: false, example: false, guest: false, note: "", fieldHint: "게시할 SNS를 선택해 주세요", sheet: null,
     });
     expect(publish).toContain("게시할 SNS를 선택해 주세요");
+    expect(publish).toContain('aria-describedby="mj-hint-channels"');
 
     const full = createV2Photo({
       selected: [1, 2, 3, 4, 5].map((n) => ({ id: `p${n}`, src: `/${n}.png`, order: n, face: false })),
