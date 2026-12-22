@@ -159,8 +159,8 @@ async function uploadPhoto(count = 1) {
     await waitFor(() => expect(el("[data-act=photoAlbum]")).toBeInTheDocument());
   }
   fireEvent.click(el("[data-act=photoAlbum]"));
-  await waitFor(() => expect(document.getElementById("photoBusyLayer")?.style.display).not.toBe("none"));
-  fireEvent.change(el("#fileLib"), {
+  await waitFor(() => expect(el("#fileAlbum")).toBeInTheDocument());
+  fireEvent.change(el("#fileAlbum"), {
     target: { files: Array.from({ length: count }, (_, i) => new File(["photo"], `photo-${i}.jpg`, { type: "image/jpeg" })) },
   });
   await waitFor(() => expect(document.querySelector(".mj-v2-tile.is-on")).toBeInTheDocument());
@@ -260,6 +260,19 @@ it("creates guest promotion with one click and keeps saved store data private", 
   expect(request.prompt).not.toMatch(/PRIVATE_|77777|09:00|22:00/);
   for(const [call] of vi.mocked(requestAiJson).mock.calls)expect(call.data.prompt).not.toMatch(/PRIVATE_|77777|09:00|22:00/);
   expect(document.body.textContent).toContain("잔에 담긴 음료예요.");
+  fireEvent.click(el('[data-act=backInput]'));
+  await waitFor(() => expect(document.querySelector('[data-act=resumeReview]')).toBeInTheDocument());
+  expect(document.body.textContent).toContain("만든 글 보기");
+  fireEvent.click(el('[data-act=resumeReview]'));
+  await expectReview();
+  expect(document.body.textContent).toContain("잔에 담긴 음료예요.");
+  expect(promotionCalls()).toHaveLength(1);
+  fireEvent.click(el('[data-act=createStep][data-v="3"]'));
+  await waitFor(() => expect(document.querySelector('[data-act=v2Shorts][data-v=image]')).toBeInTheDocument());
+  fireEvent.click(el('[data-act=createStep][data-v="2"]'));
+  await expectReview();
+  expect(document.body.textContent).toContain("잔에 담긴 음료예요.");
+  expect(promotionCalls()).toHaveLength(1);
   expect(localStorage.getItem("gk2-state")).toBe(savedState);
   expect(localStorage.getItem("gk2-mats")).toBe(savedMaterials);
   expect(Object.keys(JSON.parse(localStorage.getItem(`gk2-free:${localStorage.getItem("mj_free_key")}:mats`)!))).toHaveLength(1);

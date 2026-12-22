@@ -1,4 +1,21 @@
 /* Responsive overrides shared by the production and development screens. */
+html, body { color-scheme: only light; }
+:root, :root[data-theme="light"] {
+  --bg: #F3F4F6; --surface: #FFFFFF; --ink: #16181D; --muted: #5B6270; --line: #E3E6EA;
+  --accent: #0B6E8A; --accent-ink: #FFFFFF; --accent-soft: #E2F2F6; --accent-text: #075A71;
+  --good: #1E7A4C; --good-soft: #E7F5EE; --warn: #6B4A00; --warn-soft: #FFF6DB; --warn-line: #F2D27A;
+  --bad: #B42318; --bad-soft: #FDECEA; --info: #1B4FBF; --info-soft: #EEF3FF; --chip: #F1F2F5;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root, :root[data-theme="light"], :root[data-theme="dark"] {
+    --bg: #F3F4F6; --surface: #FFFFFF; --ink: #16181D; --muted: #5B6270; --line: #E3E6EA;
+    --accent: #0B6E8A; --accent-ink: #FFFFFF; --accent-soft: #E2F2F6; --accent-text: #075A71;
+    --good: #1E7A4C; --good-soft: #E7F5EE; --warn: #6B4A00; --warn-soft: #FFF6DB; --warn-line: #F2D27A;
+    --bad: #B42318; --bad-soft: #FDECEA; --info: #1B4FBF; --info-soft: #EEF3FF; --chip: #F1F2F5;
+    color-scheme: light;
+  }
+}
 body:has(.modal-bg) {
   overflow: hidden;
 }
