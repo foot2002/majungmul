@@ -102,7 +102,7 @@ export const HELP_FAQ: HelpFaq[] = [
   },
 ];
 
-export function helpFaqFor(chip: string): HelpFaq[] {
-  if (chip === "자주 묻는") return HELP_FAQ.filter((item) => item.frequent);
-  return HELP_FAQ.filter((item) => item.category === chip);
+export function helpFaqFor(chip: string, items: readonly HelpFaq[] = HELP_FAQ): HelpFaq[] {
+  if (chip === "자주 묻는") return items.filter((item) => item.frequent);
+  return items.filter((item) => item.category === chip);
 }

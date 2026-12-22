@@ -15,6 +15,7 @@ dist-ssr
 .tanstack/**
 .nitro
 artifacts/
+.local-support-photos/
 *.local
 .env
 .env.*

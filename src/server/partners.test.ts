@@ -33,6 +33,16 @@ describe("partner leads", () => {
     expect(store.rows).toHaveLength(1);
   });
 
+  it("saves an admin answer on a lead", async () => {
+    const store = createMemoryPartnerStore();
+    const saved = await submitPartner(store, base);
+    expect(saved.ok).toBe(true);
+    if (!saved.ok || saved.ignored) return;
+    const answered = await store.saveAnswer(saved.lead.id, "이번 주 안에 연락드릴게요.", "admin@test.com");
+    expect(answered?.answerBody).toBe("이번 주 안에 연락드릴게요.");
+    expect(answered?.status).toBe("contacted");
+  });
+
   it("blocks a non-admin from the partner admin API", async () => {
     const previous = process.env["ADMIN_EMAILS"];
     process.env["ADMIN_EMAILS"] = "boss@example.com";

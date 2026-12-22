@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { NOTICE_CATEGORIES, noticeBodyHtml } from "@/majungmul/notice-text";
-import { v2Icon } from "@/majungmul/v2-icons";
 import { TalkShell, talkHref } from "./talk-chrome";
 
 type Notice = {
@@ -9,12 +8,41 @@ type Notice = {
   categoryLabel: string;
   title: string;
   body: string;
+  isImportant?: boolean;
   publishedAt: string | null;
 };
 
 function dayLabel(value: string | null) {
   if (!value) return "";
   return new Date(value).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric" });
+}
+
+function excerpt(body: string) {
+  return body.replace(/\*\*/g, "").split(/\n/).map((line) => line.trim()).find(Boolean) || "";
+}
+
+function badgeClass(category: string) {
+  return `mj-badge${category === "maintenance" ? " is-new" : category === "update" ? " is-done" : ""}`;
+}
+
+const NOTICE_CHIPS = ["전체", ...NOTICE_CATEGORIES.map((item) => item.label)];
+
+function NoticeChips({
+  chip,
+  onSelect,
+}: {
+  chip: string;
+  onSelect: (label: string) => void;
+}) {
+  return (
+    <div className="mj-help-chips" role="group" aria-label="공지 분류">
+      {NOTICE_CHIPS.map((label) => (
+        <button key={label} type="button" aria-pressed={chip === label} className={chip === label ? "is-on" : ""} onClick={() => onSelect(label)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function NoticeListPage({ fromApp = false, mode }: { fromApp?: boolean; mode?: string | undefined }) {
@@ -30,27 +58,22 @@ export function NoticeListPage({ fromApp = false, mode }: { fromApp?: boolean; m
   return (
     <TalkShell fromApp={fromApp} mode={mode} tab="notice">
       <main className="mj-help-main">
-        <div className="mj-help-chips" role="group" aria-label="공지 분류">
-          {["전체", ...NOTICE_CATEGORIES.map((item) => item.label)].map((label) => (
-            <button key={label} type="button" aria-pressed={chip === label} className={chip === label ? "is-on" : ""} onClick={() => setChip(label)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <section className="mj-help-card">
+        <NoticeChips chip={chip} onSelect={setChip} />
+        <section className="mj-notice-list">
           {items.length ? (
             items.map((item) => (
-              <a key={item.id} className="mj-help-row" href={talkHref(`/notice/${item.id}`, fromApp, mode)}>
-                <em className={`mj-badge${item.category === "maintenance" ? " is-new" : item.category === "update" ? " is-done" : ""}`}>{item.categoryLabel}</em>
-                <span>
-                  <b>{item.title}</b>
+              <a key={item.id} className="mj-notice-row" href={talkHref(`/notice/${item.id}`, fromApp, mode)}>
+                <div className="mj-notice-row-top">
+                  <em className={badgeClass(item.category)}>{item.categoryLabel}</em>
+                  {item.isImportant ? <em className="mj-badge is-new">중요</em> : null}
                   <span>{dayLabel(item.publishedAt)}</span>
-                </span>
-                <span dangerouslySetInnerHTML={{ __html: v2Icon("chev", 18) }} />
+                </div>
+                <b>{item.title}</b>
+                {excerpt(item.body) ? <p>{excerpt(item.body)}</p> : null}
               </a>
             ))
           ) : (
-            <p className="mj-my-empty">아직 올라온 공지가 없어요.</p>
+            <p className="mj-notice-empty">아직 올라온 공지가 없어요.</p>
           )}
         </section>
       </main>
@@ -78,23 +101,31 @@ export function NoticeDetailPage({
       })
       .catch(() => setError("공지를 불러오지 못했어요."));
   }, [id]);
+  const chip = notice?.categoryLabel || "전체";
   return (
-    <TalkShell fromApp={fromApp} mode={mode} tab="notice" hideTabs detail>
+    <TalkShell fromApp={fromApp} mode={mode} tab="notice" detail={fromApp}>
       <main className="mj-help-main">
+        <NoticeChips
+          chip={chip}
+          onSelect={() => {
+            location.assign(talkHref("/notice", fromApp, mode));
+          }}
+        />
         {fromApp ? null : (
-          <p>
+          <p className="mj-notice-back">
             <a href={talkHref("/notice", fromApp, mode)}>← 공지사항</a>
           </p>
         )}
-        {error ? <p>{error}</p> : null}
+        {error ? <p className="mj-notice-empty">{error}</p> : null}
         {notice ? (
           <article className="mj-notice-detail">
             <div className="mj-sheet-meta">
-              <em className={`mj-badge${notice.category === "maintenance" ? " is-new" : notice.category === "update" ? " is-done" : ""}`}>{notice.categoryLabel}</em>
+              <em className={badgeClass(notice.category)}>{notice.categoryLabel}</em>
+              {notice.isImportant ? <em className="mj-badge is-new">중요</em> : null}
               <span>{dayLabel(notice.publishedAt)}</span>
             </div>
             <h1>{notice.title}</h1>
-            <div dangerouslySetInnerHTML={{ __html: noticeBodyHtml(notice.body) }} />
+            <div className="mj-notice-body" dangerouslySetInnerHTML={{ __html: noticeBodyHtml(notice.body) }} />
           </article>
         ) : null}
       </main>
