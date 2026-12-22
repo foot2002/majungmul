@@ -326,7 +326,6 @@ export function createV2Shorts(input: {
     <div class="mj-v2-body">
       <h2>사진을 1장 이상 골라 주세요</h2>
       <p class="mj-v2-lead">쇼츠는 사진이 있어야 만들 수 있어요.</p>
-      <button type="button" class="mj-v2-connect" data-act="addShortsPhoto">사진 추가</button>
       <button type="button" class="mj-v2-skip" data-act="v2Shorts" data-v="image">이번엔 쇼츠 없이 넘어가기</button>
     </div>
     ${bar("사진 추가", "addShortsPhoto", "", input.note)}
@@ -571,6 +570,63 @@ export function v2ResumeSummary(input: { title: string; step: string; photo: str
 
 export type V2Photo = { id: string; src: string; order: number; face: boolean };
 
+export type V2NoticeAction = { act: string; label: string; value?: string };
+export type V2NoticePhoto = {
+  id: string;
+  src: string;
+  order: number;
+  reason: string;
+  state?: "" | "ok" | "removed";
+  actions?: V2NoticeAction[];
+};
+
+function noticeAct(action: V2NoticeAction, cls: string) {
+  const value = action.value ? ` data-v="${esc(action.value)}"` : "";
+  return `<button type="button" class="${cls}" data-act="${esc(action.act)}"${value}>${esc(action.label)}</button>`;
+}
+
+/** Shared notice: phone bottom sheet, PC centered window. Does not auto-close. */
+export function v2NoticeDialog(input: {
+  title: string;
+  body: string;
+  photos?: V2NoticePhoto[];
+  primary: V2NoticeAction;
+  secondary?: V2NoticeAction;
+}): string {
+  const photos = (input.photos || []).map((photo) => {
+    const done = photo.state === "ok" ? "쓸 수 있어요 ✓" : photo.state === "removed" ? "뺐어요" : "";
+    const actions = !done && photo.actions?.length
+      ? `<div class="mj-v2-row">${photo.actions.map((action) => noticeAct(action, action.act === "noticeDrop" || action.act === "unuse" ? "mj-v2-connect" : "mj-v2-chip")).join("")}</div>`
+      : "";
+    return `<div class="mj-v2-notice-photo">
+      <span class="mj-v2-notice-n">${photo.order}</span>
+      ${photo.src ? `<img src="${esc(photo.src)}" alt="">` : ""}
+      <div>
+        <p>${esc(done || photo.reason)}</p>
+        ${actions}
+      </div>
+    </div>`;
+  }).join("");
+  return `<div class="mj-v2-sheetbg mj-v2-noticebg" data-act="closeModal">
+    <div class="mj-v2-sheet mj-v2-notice" role="dialog" aria-modal="true" aria-labelledby="mj-v2-notice-title" data-stop="1">
+      <div class="mj-v2-sheethead">
+        <h2 id="mj-v2-notice-title">${esc(input.title)}</h2>
+        <button type="button" class="mj-v2-notice-x" data-act="closeModal" aria-label="닫기">×</button>
+      </div>
+      <p class="mj-v2-notice-body">${esc(input.body)}</p>
+      ${photos ? `<div class="mj-v2-notice-photos">${photos}</div>` : ""}
+      <div class="mj-v2-notice-foot">
+        ${noticeAct(input.primary, "mj-v2-go")}
+        ${input.secondary ? noticeAct(input.secondary, "mj-v2-skip") : ""}
+      </div>
+    </div>
+  </div>`;
+}
+
+export function v2FaceNotices(faces: { id: string; order: number }[]) {
+  return faces.map((photo) => `<div class="mj-v2-face"><span>${photo.order}번 사진에 얼굴이 보여요. 손님 동의를 받았다면 써도 돼요.</span><div class="mj-v2-row"><button type="button" class="mj-v2-chip is-on" data-act="approveFace" data-v="${esc(photo.id)}">동의받았어요</button><button type="button" class="mj-v2-chip" data-act="clearFace" data-v="${esc(photo.id)}">얼굴이 없어요</button><button type="button" class="mj-v2-connect" data-act="unuse" data-v="${esc(photo.id)}">빼기</button></div></div>`).join("");
+}
+
 export function createV2Photo(input: {
   selected: V2Photo[];
   recent: V2Photo[];
@@ -589,20 +645,23 @@ export function createV2Photo(input: {
       <button type="button" class="mj-v2-tile-del" data-act="delMat" data-v="${esc(photo.id)}" aria-label="사진 지우기">지우기</button>
     </div>`).join("");
   const faces = input.selected.filter((photo) => photo.face);
-  const face = faces.map((photo) => `<div class="mj-v2-face"><span>${photo.order}번 사진에 사람 얼굴이 보여요. 동의받은 사진일 때만 글에 써요.</span><div class="mj-v2-row"><button type="button" class="mj-v2-chip is-on" data-act="approveFace" data-v="${esc(photo.id)}">동의받았어요</button><button type="button" class="mj-v2-connect" data-act="unuse" data-v="${esc(photo.id)}">이 사진 빼기</button></div></div>`).join("");
+  const emptyHint = phoneCamera()
+    ? "자료함에 사진이 없어요. 찍거나 앨범에서 골라 주세요."
+    : "자료함에 사진이 없어요. 앨범에서 골라 주세요.";
   return `<section class="mj-v2" aria-label="사진 고르기">
     ${head(title, input.menuOpen, "nav", 1, "home", input.guest)}
     <div class="mj-v2-body">
       <h2>오늘은 어떤 사진으로 올릴까요?</h2>
       <p class="mj-v2-lead">사진을 고르면 먼저 글감을 찾아 드려요.</p>
+      <p class="mj-v2-hint">얼굴이 나온 사진은 손님 동의가 필요해요 · 가게와 관련된 사진만 써요 · 최대 5장</p>
       <div class="mj-v2-sources">
         ${phoneCamera() ? `<button type="button" data-act="photoShoot"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0B6E8A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>사진 찍기</button>` : ""}
         <button type="button" data-act="photoAlbum"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0B6E8A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M20.5 16l-5-5-8 8.5"></path></svg>앨범에서 고르기</button>
       </div>
       <div class="mj-v2-card-head"><span>최근에 올린 사진</span><button type="button" class="mj-v2-link" data-act="openPicker">자료함 전체</button></div>
-      <div class="mj-v2-tiles">${tiles || `<p class="mj-v2-hint">자료함에 사진이 없어요. 찍거나 앨범에서 골라 주세요.</p>`}</div>
+      <div class="mj-v2-tiles">${tiles || `<p class="mj-v2-hint">${emptyHint}</p>`}</div>
       <p class="mj-v2-hint">최대 5장 · 먼저 고른 사진이 대표가 돼요</p>
-      ${face}
+      ${v2FaceNotices(faces)}
       <button type="button" class="mj-v2-skip" data-act="v2Prep" data-v="idea">사진 없이 글부터 쓰기</button>
     </div>
     ${bar("다음", "v2Prep", "idea", input.selected.length ? `${input.selected.length}장 골랐어요` : input.note)}
@@ -629,6 +688,7 @@ export function createV2Idea(input: {
   allowance: string;
   hasDrafts?: boolean;
   preparing?: boolean;
+  faces?: { id: string; order: number }[];
 }): string {
   const title = input.guest ? "무료로 써 보기" : "새 글";
   const chips = (items: { label: string; on: boolean }[], act: string) => items.map((item) => `<button type="button" class="mj-v2-chip${item.on ? " is-on" : ""}" data-act="${act}" data-v="${esc(item.label)}" aria-pressed="${item.on}">${esc(item.label)}</button>`).join("");
@@ -651,6 +711,7 @@ export function createV2Idea(input: {
       ${input.shopGap ? `<button type="button" class="mj-v2-gap" data-act="openSetup"><span>${esc(input.shopGap)}</span><span>채우기</span></button>` : ""}
       ${input.industries.length ? `<div class="mj-v2-card"><div class="mj-v2-card-head"><span>어떤 가게인가요?</span></div><div class="mj-v2-row" role="radiogroup" aria-label="업종">${industries}</div><p class="mj-v2-hint">고르면 주제와 누구에게·왜 지금 추천이 업종에 맞게 바뀌어요</p></div>` : ""}
       ${input.preparing ? `<p class="mj-v2-reading" role="status">사진 읽는 중…</p>` : ""}
+      ${v2FaceNotices(input.faces || [])}
       ${input.photo || input.seen ? `<div class="mj-v2-seen">${input.photo ? `<img src="${esc(input.photo)}" alt="">` : ""}<span><b>AI가 사진에서 본 것${input.photoCount ? ` · 사진 ${input.photoCount}장` : ""}</b><span>${esc(input.preparing ? "사진 읽는 중…" : (input.seen || "사진을 고르면 여기에 보여요"))}</span></span><button type="button" class="mj-v2-connect" data-act="v2Note">${input.noteEdit ? "닫기" : "고치기"}</button></div>` : ""}
       ${input.noteEdit ? `<label class="mj-v2-label" for="v2Seen">사진에서 본 것 고치기<textarea id="v2Seen" class="mj-v2-input" rows="3">${esc(input.seen)}</textarea></label>` : ""}
       <h2>이렇게 소개해 볼까요?</h2>
