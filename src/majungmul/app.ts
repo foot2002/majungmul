@@ -289,6 +289,7 @@ function persist(immediate){
   stampAccount();
   let localSaved=true;
   try{workspaceStorage().setItem(stateKey,JSON.stringify(S));}catch(_){localSaved=false;}
+  UI.localKept=localSaved;
   if(guestMode) return localSaved;
   clearTimeout(saveT);
   if(immediate) return saveState();
@@ -361,7 +362,7 @@ async function saveState(){
   if(freeMode||exampleMode||UI.v2Preview) return true;
   if(AUTH.user&&isSeedShop(S)) beginFreshShop();
   stampAccount();
-  try{localStorage.setItem('gk2-state',JSON.stringify(S));}catch(_){}
+  try{localStorage.setItem('gk2-state',JSON.stringify(S));UI.localKept=true;}catch(_){UI.localKept=false;}
   if(!USE_RDS||!AUTH.user)return true;
   if(saving){pendingSave=true;return savePromise;}
   saving=true;
@@ -374,8 +375,8 @@ async function saveState(){
       try{
         const {res,data}=await apiFetch('/api/shop/state',{method:'PUT',body:JSON.stringify({state:S,expectedUserId:account})});
         ok=!!(res.ok&&data?.ok);
-        if(!ok&&AUTH.user?.id===account)toast(data?.error||'클라우드 저장에 실패했어요');
-      }catch(_){ok=false;if(AUTH.user?.id===account)toast('클라우드 저장에 실패했어요');}
+        if(!ok&&AUTH.user?.id===account)openSaveNotice('클라우드 저장에 실패했어요', data?.error||'인터넷 연결을 확인한 뒤 다시 저장해 주세요.', 'state');
+      }catch(_){ok=false;if(AUTH.user?.id===account)openSaveNotice('클라우드 저장에 실패했어요', '인터넷 연결을 확인한 뒤 다시 저장해 주세요.', 'state');}
     }while(pendingSave);
     return ok&&AUTH.user?.id===account;
   })().finally(()=>{saving=false;savePromise=null;});
@@ -392,11 +393,11 @@ async function saveMat(m){
     const {res,data}=await apiFetch('/api/shop/materials',{method:'PUT',body:JSON.stringify({id:m.id,data:m})});
     if(!res.ok||!data||!data.ok){
       saved=false;console.warn('[saveMat]', m.id, res.status, data);
-      if(UI.view==='library') toast((data&&data.error)||'자료 클라우드 저장에 실패했어요');
+      if(UI.view==='library') openSaveNotice('클라우드 저장에 실패했어요', (data&&data.error)||'자료함 사진을 다시 저장해 주세요.', 'mat', m.id);
     }
   }catch(_){
     saved=false;
-    if(UI.view==='library') toast('자료 클라우드 저장에 실패했어요');
+    if(UI.view==='library') openSaveNotice('클라우드 저장에 실패했어요', '자료함 사진을 다시 저장해 주세요.', 'mat', m.id);
   }
   matWriting.delete(m.id);
   if(matPending.has(m.id)){matPending.delete(m.id);if(M[m.id])saveMat(M[m.id]);}
@@ -539,7 +540,7 @@ function freeCreateLimitMessage(){
 function blockNewPost(){
   const msg=freeCreateLimitMessage()||createLimitMessage();
   if(!msg) return false;
-  toast(msg);
+  openLimitNotice();
   return true;
 }
 function dbStatusLabel(){
@@ -608,7 +609,7 @@ async function storePhotoFile(id){
     if(AUTH.user?.id!==pending.accountId)return;
     m.fileSaved=true;m.fileError='';photoFiles.delete(id);refreshMemberMediaLibrary();
     await saveMat(m);
-  }catch(e){if(AUTH.user?.id===pending.accountId){m.fileError=e.message;toast('사진 원본을 보관하지 못했어요. 자료함에서 다시 저장할 수 있어요.');}}
+  }catch(e){if(AUTH.user?.id===pending.accountId){m.fileError=e.message;openPhotoFailNotice('store',[{id:m.id,name:m.fileName||m.summary||'사진',src:m.thumb||''}]);}}
   finally{pending.saving=false;}
 }
 async function ingestFiles(files,forPost=false){
@@ -639,7 +640,7 @@ async function ingestFiles(files,forPost=false){
         photoFiles.set(m.id,{blob:f,requestId:crypto.randomUUID(),accountId:AUTH.user.id,saving:false});
         await storePhotoFile(m.id);
       }
-    }catch(_){toast('열 수 없는 사진이 있어 건너뛰었어요');}
+    }catch(_){notePhotoFail('open', f.name||'사진', '');}
   }
   if(dup)toast(`이미 올린 동일한 사진 ${dup}장은 자료함의 사진을 사용해요.`);
   if(!forPost){render();runQueue();}
@@ -654,7 +655,7 @@ function extOf(f){return (f.name.split('.').pop()||'').toLowerCase();}
 function isImageFile(f){return !!(f&&((f.type&&f.type.startsWith('image/'))||/^(jpe?g|png|webp|gif|bmp|heic|heif)$/.test(extOf(f))));}
 async function ingestAny(files,forPost=false){
   const imgs=[],others=[];
-  [...files].forEach(f=>{if(f.size>15*1024*1024){toast(`${f.name}은 15MB가 넘어서 건너뛰었어요`);return;}if(isImageFile(f))imgs.push(f);else others.push(f);});
+  [...files].forEach(f=>{if(f.size>15*1024*1024){notePhotoFail('open', f.name||'사진', '');return;}if(isImageFile(f))imgs.push(f);else others.push(f);});
   const ids=imgs.length?await ingestFiles(imgs,forPost):[];
   for(const f of others){
     const ext=extOf(f);
@@ -1271,6 +1272,7 @@ function viewV2StoreScreen(){
       strengths:p.strengths||[],strengthEx:T.strengthsEx||[],tone:p.tone||'warm',
       shop:p.name||'',
       doneBits:[T.label,p.hours,`메뉴 ${(p.menu||[]).length}`,`자랑 ${(p.strengths||[]).length}`,({warm:'다정하게',clean:'깔끔하게',fun:'유쾌하게'}[p.tone]||'')].filter(Boolean),
+      fieldHint:UI.fieldHint||'',
     });
   }
   if(UI.v2Panel){
@@ -1736,7 +1738,7 @@ function viewV2Publish(f){
     photos:promotionPublishMedia(f,promotionBrief(f,M,S.profile)).photos.slice(0,4),
     notice:'',
   }):null;
-  return createV2Publish({channels,submitting:!!f.officialSubmitting,menuOpen:!!UI.v2Menu,example:!!exampleMode||!!UI.v2Preview,guest:!!freeMode,note:v2QuotaNote(),sheet});
+  return createV2Publish({channels,submitting:!!f.officialSubmitting,menuOpen:!!UI.v2Menu,example:!!exampleMode||!!UI.v2Preview,guest:!!freeMode,note:v2QuotaNote(),fieldHint:UI.fieldHint==='channels'?'게시할 SNS를 선택해 주세요':'',sheet});
 }
 function v2StepAllowance(){
   if(exampleMode) return '예시 가게는 샘플 글만 만들어요.';
@@ -1750,7 +1752,7 @@ function viewV2Input(f){
   if(UI.v2Prep!=='photo'&&UI.v2Prep!=='idea') UI.v2Prep=(photos.length||String(f.topic||'').trim())?'idea':'photo';
   const tile=m=>({id:m.id,src:m.thumb,order:ids.indexOf(m.id)+1,face:faceBlocked(m)});
   const recent=Object.values(M).filter(m=>m&&m.src==='photo'&&m.thumb&&m.status!=='error').sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,9).map(tile);
-  if(UI.v2Prep!=='idea') return createV2Photo({selected:photos.map((m,i)=>({id:m.id,src:m.thumb,order:i+1,face:faceBlocked(m)})),recent,menuOpen:!!UI.v2Menu,guest:!!freeMode,note:v2QuotaNote()});
+  if(UI.v2Prep!=='idea') return createV2Photo({selected:photos.map((m,i)=>({id:m.id,src:m.thumb,order:i+1,face:faceBlocked(m)})),recent,menuOpen:!!UI.v2Menu,guest:!!freeMode,note:v2QuotaNote(),max:MAX_PROMOTION_PHOTOS});
   const prep=currentPreparation(f),ind=flowIndustry(f),info=ind&&IND[ind];
   const suggested=(prep&&prep.topics)||(info?(info.topics||[]).map(t=>t.title):[]);
   let topic=String(f.topic||'').trim();
@@ -1770,8 +1772,9 @@ function viewV2Input(f){
     industries:(freeMode||!shopHasIndustry())?visibleIndustries().map(id=>({id,label:IND[id].label,on:ind===id&&!!S.profile.industryPicked})):[],
     questions, audiences, reasons, allowance:v2StepAllowance(), hasDrafts:!!f.drafts, preparing:!!f.preparing,
     faces:photos.map((m,i)=>({id:m.id,order:i+1,face:faceBlocked(m)})).filter(p=>p.face),
+    fieldHint:UI.fieldHint==='industry'||UI.fieldHint==='topic'?UI.fieldHint:'',
   });
-  const notice=`${f.generateError?`<div class="banner warn" role="alert"><span>${esc(f.generateError)}</span></div>`:''}${f.prepError?`<div class="banner warn" role="alert" data-prep-error><span>${esc(f.prepError)}</span><button type="button" class="mj-v2-outline" data-act="retryPhotoPreparation">다시 읽기</button></div>`:''}`;
+  const notice=`${f.generateError?`<div class="banner warn" role="alert"><span>${esc(f.generateError)}</span></div>`:''}`;
   return notice+idea;
 }
 function viewCreate(){
@@ -1915,6 +1918,129 @@ function photoNoticeModal(){
     primary:usable?{label:`${usable}장으로 글 만들기`,act:'noticeGenerate'}:{label:'사진 다시 고르기',act:'noticeRepick'},
     secondary:usable?{label:'사진 다시 고르기',act:'noticeRepick'}:{label:'사진 없이 글부터 쓰기',act:'noticeNoPhoto'},
   });
+}
+const PHOTO_RULE='15MB 이하 JPG·PNG·WebP·GIF·BMP·HEIC 사진을 골라 주세요.';
+function openAppNotice(spec){
+  if(UI.modal!=='notice') rememberNoticeOpener();
+  UI.appNotice=spec;
+  UI.modal='notice';
+  render();
+}
+function noticeModal(){
+  return UI.appNotice?v2NoticeDialog(UI.appNotice):'';
+}
+function closeAppNotice(){
+  UI.modal=null; UI.appNotice=null; restoreNoticeOpener(); render();
+}
+function localKeptLine(){return UI.localKept?' 쓴 내용은 이 기기에 남아 있어요.':'';}
+function openSaveNotice(title,reason,retry,id){
+  UI.saveRetry=retry||'state'; UI.saveRetryId=id||'';
+  openAppNotice({
+    title, body:`${reason}${localKeptLine()}`,
+    primary:{label:'다시 시도',act:'noticeRetrySave'},
+  });
+}
+function openLimitNotice(){
+  if(freeMode){
+    const left=FREE_QUOTA?FREE_QUOTA.remaining:0, limit=FREE_QUOTA?FREE_QUOTA.limit:5;
+    openAppNotice({
+      title:'무료 글 만들기를 다 썼어요',
+      body:`남은 ${left}회예요. 체험은 ${limit}회까지 만들 수 있어요.`,
+      primary:{label:'가입하고 5회 더 받기',act:'noticeSignup'},
+      secondary:{label:'요금제 보기',act:'noticePricing'},
+    });
+    return;
+  }
+  const left=QUOTA?Math.max(0,QUOTA.remaining??0):0;
+  const renew=QUOTA&&!QUOTA.lifetime&&QUOTA.period&&PERIOD_LABEL[QUOTA.period]?` ${PERIOD_LABEL[QUOTA.period]}가 지나면 다시 생겨요.`:'';
+  const reason=createLimitMessage()||'이번 기간에 만들 수 있는 글을 다 썼어요.';
+  openAppNotice({
+    title:'글 만들기를 다 썼어요',
+    body:`남은 ${left}회예요. ${reason}${renew}`,
+    primary:{label:'요금제 보기',act:'noticePricing'},
+  });
+}
+function openConnectNotice(ids){
+  const names=ids.map(id=>(CHMAP[id]&&CHMAP[id].name)||id).join(', ');
+  UI.connectIds=ids.slice();
+  openAppNotice({
+    title:'채널 연결이 필요해요',
+    body:`${names}에 올리려면 계정을 먼저 연결해야 해요.`,
+    primary:{label:'연결하기',act:'noticeConnect',value:ids[0]},
+    secondary:{label:'이번엔 빼고 올리기',act:'noticeDropPublish'},
+  });
+}
+function unconnectedSelected(ids){return (ids||[]).filter(id=>channelGate(id)==='connect');}
+function openPrepNotice(f){
+  openAppNotice({
+    title:'사진 분석을 완료하지 못했어요',
+    body:f&&f.prepError?f.prepError:'사진을 다시 읽거나 이 사진을 빼 주세요.',
+    primary:{label:'다시 읽기',act:'retryPhotoPreparation'},
+    secondary:{label:'이 사진 빼기',act:'noticeDropPrep'},
+  });
+}
+function notePhotoFail(kind,name,src,id){
+  UI.photoFails=UI.photoFails||[];
+  UI.photoFails.push({kind,name:name||'사진',src:src||'',id:id||''});
+}
+function openPhotoFailNotice(kind,items){
+  const list=items&&items.length?items:[{name:'사진',src:''}];
+  openAppNotice({
+    title:kind==='store'?'원본을 보관하지 못했어요':'사진을 열지 못했어요',
+    body:kind==='store'?'사진 원본을 서버에 두지 못했어요. 다른 사진을 골라 주세요.':PHOTO_RULE,
+    photos:list.map((item,i)=>({id:item.id||('fail'+i),src:item.src||'',order:i+1,reason:item.name||'사진',actions:[]})),
+    primary:{label:'다른 사진 고르기',act:'noticePickPhoto'},
+  });
+}
+function flushPhotoFails(){
+  const fails=UI.photoFails||[]; UI.photoFails=[];
+  if(!fails.length) return;
+  const store=fails.filter(x=>x.kind==='store');
+  openPhotoFailNotice(store.length&&store.length===fails.length?'store':'open', fails);
+}
+function openMatNotice(m){
+  if(!m) return;
+  if(m.status==='pending'){
+    openAppNotice({title:'아직 정리 중이에요',body:'잠시 뒤 다시 눌러 주세요.',primary:{label:'확인',act:'closeModal'}});
+    return;
+  }
+  if(m.status==='error'){
+    UI.matRetry=m.id;
+    openAppNotice({
+      title:'정리에 실패한 자료예요',
+      body:'다시 정리하거나 이번 글에서 빼 주세요.',
+      photos:[{id:m.id,src:m.thumb||'',order:1,reason:m.summary||m.fileName||'자료',actions:[]}],
+      primary:{label:'다시 시도',act:'noticeRetryMat'},
+      secondary:{label:'빼기',act:'noticeDropMat'},
+    });
+    return;
+  }
+  if(m.archived||m.excluded){
+    UI.libUseId=m.id;
+    openAppNotice({
+      title:'이 자료는 지금 쓸 수 없어요',
+      body:m.archived?'보관함에 넣어 둔 자료예요.':'\'쓰지 않음\'으로 표시한 자료예요.',
+      photos:[{id:m.id,src:m.thumb||'',order:1,reason:m.archived?'보관함에 넣어 둔 사진이에요':'\'쓰지 않음\'으로 표시한 사진이에요',actions:[{act:'noticeLibUse',label:'이번엔 쓰기',value:m.id},{act:'noticeLibDrop',label:'빼기',value:m.id}]}],
+      primary:{label:'확인',act:'closeModal'},
+    });
+  }
+}
+function showFieldHint(key){
+  UI.fieldHint=key; UI.fieldHintFocus=key; render();
+}
+function clearFieldHint(key){
+  if(UI.fieldHint!==key) return;
+  UI.fieldHint='';
+  document.querySelectorAll('.mj-v2-fieldhint').forEach(el=>el.remove());
+}
+function focusFieldHint(){
+  const key=UI.fieldHintFocus; if(!key) return;
+  UI.fieldHintFocus='';
+  const sel=key==='industry'?'[data-act="setFlowInd"], [data-act="setInd"]':key==='shop'?'[data-field="name"]':key==='topic'?'#fTopic, [data-act="photoAlbum"]':key==='channels'?'.mj-v2-channels [role="switch"], .mj-v2-channels':'';
+  const el=sel&&document.querySelector(sel);
+  if(!el) return;
+  try{el.scrollIntoView({behavior:'smooth',block:'center'});}catch(_){}
+  try{el.focus();}catch(_){}
 }
 function markFaceClear(m){
   if(!m)return;
@@ -2109,7 +2235,7 @@ async function preparePhoto(f=UI.flow,force=false){
     applyPreparationText(f,result,edits);
     persistFlow();
   }catch(e){if(current())f.prepError=e?.message||'사진 분석을 완료하지 못했어요. 다시 눌러주세요.';}
-  finally{if(preparationGate.isCurrent(job)){f.preparing=false;preparationGate.finish(job);if(UI.flow===f&&UI.view==='create'&&f.stage==='input')renderPreparation();}}
+  finally{if(preparationGate.isCurrent(job)){f.preparing=false;preparationGate.finish(job);if(UI.flow===f&&UI.view==='create'&&f.stage==='input'){renderPreparation();if(f.prepError)openPrepNotice(f);}}}
 }
 function aiConnected(){return !!cap.sample;}
 function promotionContext(f,allowDone=false){
@@ -2429,9 +2555,10 @@ function render(){
   $('#main').innerHTML=v==='landing'?viewLanding():v==='login'?viewLogin():v==='signup'?viewSignup():v==='account'?viewAccount():v==='setup'?viewSetup():v==='home'?viewHome():v==='library'?viewLibrary():v==='create'?viewCreate():v==='status'?viewStatus():viewStore();
   if(v==='landing') initLanding(); else stopLanding();
   if(v==='login'||v==='signup'||v==='account') setTimeout(()=>{const el=$('#authEmail')||$('#acctEmail');el&&el.focus();if(v==='signup')paintSignupRules();},0);
-  $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='libAdd'?libAddModal():UI.modal==='delMat'?delMatModal():UI.modal==='photoNotice'?photoNoticeModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():UI.modal==='channelCred'?channelCredModal():UI.modal==='v2Resume'?v2ResumeModal():'';
+  $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='libAdd'?libAddModal():UI.modal==='delMat'?delMatModal():UI.modal==='photoNotice'?photoNoticeModal():UI.modal==='notice'?noticeModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():UI.modal==='channelCred'?channelCredModal():UI.modal==='v2Resume'?v2ResumeModal():'';
   if(UI.noticeFocusOpen){UI.noticeFocusOpen=false;const title=$('#mj-v2-notice-title');if(title)title.focus();}
   if(UI.noticeFocusBack){const back=UI.noticeFocusBack;UI.noticeFocusBack=null;const node=back.act?document.querySelector(back.v?`[data-act="${back.act}"][data-v="${back.v}"]`:`[data-act="${back.act}"]`):null;if(node)node.focus();}
+  focusFieldHint();
   if(v==='create'&&UI.flow?.stage==='review'&&flowCreateStep(UI.flow)===3){mountMediaCards(render);mountPromotionImages(promotionContext(UI.flow),render);}
   if(v==='create'&&UI.flow?.stage==='review'&&flowCreateStep(UI.flow)===4)hydratePromotionImages(promotionContext(UI.flow),render);
   if(v==='create'&&UI.flow?.stage==='done'&&UI.v2Sheet==='blog')hydratePromotionImages(promotionContext(UI.flow,true),render);
@@ -2565,7 +2692,7 @@ document.addEventListener('input',e=>{
   if(el.id==='qAsk'){UI.qAsk=el.value;return;}
   if(el.id==='qAns'){UI.qDraft=el.value;return;}
   if(el.dataset.v2hoursfree!=null){UI.v2HoursText=el.value;UI.v2HoursFree=true;UI.v2HoursTouched=true;return;}
-  if(el.dataset.field){const k=el.dataset.field;S.profile[k]=el.value;if(k==='industry'){S.profile.industryPicked=!!IND[el.value];clearMenuImport();S.profile.banned=Array.from(new Set((IND[el.value]?IND[el.value].banned:[]).concat((S.profile.banned||[]).filter(b=>!Object.values(IND).some(t=>t.banned.includes(b))))));S.topics=null;render();}if((k==='name'||k==='area')&&UI.flow&&promotionBasicsReady()&&UI.flow.generateError==='가게 이름과 동네를 먼저 적어주세요.'){UI.flow.generateError='';const alert=document.querySelector('.prep [role="alert"]');if(alert)alert.remove();}S.example=false;persist();if(UI.v2Panel)markV2StoreSave();updateGenerateButton();updateSetupNext();return;}
+  if(el.dataset.field){const k=el.dataset.field;S.profile[k]=el.value;if(k==='industry'){S.profile.industryPicked=!!IND[el.value];clearMenuImport();S.profile.banned=Array.from(new Set((IND[el.value]?IND[el.value].banned:[]).concat((S.profile.banned||[]).filter(b=>!Object.values(IND).some(t=>t.banned.includes(b))))));S.topics=null;render();}if((k==='name'||k==='area')&&promotionBasicsReady()){clearFieldHint('shop');if(UI.flow&&UI.flow.generateError==='가게 이름과 동네를 먼저 적어주세요.'){UI.flow.generateError='';const alert=document.querySelector('.prep [role="alert"]');if(alert)alert.remove();}}S.example=false;persist();if(UI.v2Panel)markV2StoreSave();updateGenerateButton();updateSetupNext();return;}
   if(el.dataset.mrName!=null&&UI.menuReview){UI.menuReview[Number(el.dataset.mrName)].name=el.value;return;}
   if(el.dataset.mrPrice!=null&&UI.menuReview){UI.menuReview[Number(el.dataset.mrPrice)].price=el.value;return;}
   if(el.dataset.extra){S.profile.extra=S.profile.extra||{};S.profile.extra[el.dataset.extra]=el.value;persist();markV2StoreSave();return;}
@@ -2574,7 +2701,7 @@ document.addEventListener('input',e=>{
   if(el.id==='fWhyD'&&UI.flow){UI.flow.whyDetail=el.value;persistFlow();return;}
   if(el.dataset.pq!=null&&UI.flow){UI.flow.answers=UI.flow.answers||{};UI.flow.prepQuestions=flowQuestions(UI.flow).slice();UI.flow.answers[el.dataset.pq]=el.value;persistFlow();return;}
   if(el.id==='v2Seen'&&UI.flow&&M[UI.flow.photoMat]){const mat=M[UI.flow.photoMat];mat.summary=el.value;clearTimeout(UI.v2SeenT);const id=mat.id;UI.v2SeenT=setTimeout(()=>saveMat(M[id]),700);return;}
-  if(el.id==='fTopic'||el.id==='fNote'){if(UI.flow){const key=el.id==='fTopic'?'topic':'note';UI.flow.prepEdits=UI.flow.prepEdits||{};UI.flow.prepEdits[key]=(UI.flow.prepEdits[key]||0)+1;if(key==='topic'){UI.flow.topicAuto=false;UI.flow.topicFrom='';}}syncInputs();persistFlow();updateGenerateButton();const st=$('#stTopic');if(st&&el.id==='fTopic'){const ok=!!el.value.trim();st.textContent=(ok?'✓':'○')+' 주제 입력';st.classList.toggle('ok',ok);}}
+  if(el.id==='fTopic'||el.id==='fNote'){if(UI.flow){const key=el.id==='fTopic'?'topic':'note';UI.flow.prepEdits=UI.flow.prepEdits||{};UI.flow.prepEdits[key]=(UI.flow.prepEdits[key]||0)+1;if(key==='topic'){UI.flow.topicAuto=false;UI.flow.topicFrom='';if(el.value.trim())clearFieldHint('topic');}}syncInputs();persistFlow();updateGenerateButton();const st=$('#stTopic');if(st&&el.id==='fTopic'){const ok=!!el.value.trim();st.textContent=(ok?'✓':'○')+' 주제 입력';st.classList.toggle('ok',ok);}}
   if(el.id==='psDir'){UI.v2PlaceDir=el.value;return;}
   if(el.id==='psCall'){UI.v2PlaceCall=el.value;return;}
 });
@@ -2604,6 +2731,7 @@ function toggleSel(c){
   if(c==='blog')f.blogOptOut=!f.selected.includes('blog');
   if(c==='place'&&f.selected.includes('place')&&!f.selected.includes('blog'))toast('플레이스 소식은 블로그 글이 있어야 떠요');
   if(officialV2)void persistFlow();
+  if(f.selected.length) clearFieldHint('channels');
   render();
 }
 function setPhotoFromMats(f){
@@ -2782,10 +2910,7 @@ document.addEventListener('click',async e=>{
     case 'libMore': UI.libMore=UI.libMore===v?null:v; render(); break;
     case 'useMat': {
       const m=M[v]; if(!m) break;
-      if(m.status==='pending'){toast('아직 정리 중이에요. 끝나면 글로 쓸 수 있어요');break;}
-      if(m.status==='error'){toast('정리에 실패한 자료라 글로 쓸 수 없어요');break;}
-      if(m.archived){toast('보관함에서 꺼낸 뒤에 글로 쓸 수 있어요');break;}
-      if(m.excluded){toast('쓰지 않음으로 둔 자료예요. 다시 쓰기로 바꾼 뒤에 글로 쓸 수 있어요');break;}
+      if(m.status==='pending'||m.status==='error'||m.archived||m.excluded){openMatNotice(m);break;}
       if(blockNewPost()) break;
       UI.flow=newFlow((m.topicIdea||m.summary||'').slice(0,40),[m.id],m.kind||null);
       setPhotoFromMats(UI.flow);UI.flow.topicAuto=true;UI.flow.topicFrom='photo';
@@ -2803,10 +2928,10 @@ document.addEventListener('click',async e=>{
     case 'scrollTopics': { const el=document.getElementById('homeTopics'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); break; }
     case 'homeHelp': location.assign('/guide'); break;
     case 'noticeHide': { const id=String(v||''); const seen=noticeSeenIds(); if(id&&!seen.includes(id)) seen.push(id); try{localStorage.setItem('mj_notice_seen',JSON.stringify(seen));}catch(_){} render(); break; }
-    case 'photoShoot': UI.modal=null; UI.uploadForPost=true; openPicker($('#fileCam')); break;
-    case 'photoAlbum': UI.modal=null; UI.uploadForPost=true; openPicker($('#fileAlbum')||$('#fileLib')); break;
+    case 'photoShoot': if(UI.flow&&selectedPhotoMats(UI.flow).length>=MAX_PROMOTION_PHOTOS){toast(`사진은 최대 ${MAX_PROMOTION_PHOTOS}장까지 선택할 수 있어요.`);break;} UI.modal=null; UI.uploadForPost=true; openPicker($('#fileCam')); break;
+    case 'photoAlbum': if(UI.flow&&selectedPhotoMats(UI.flow).length>=MAX_PROMOTION_PHOTOS){toast(`사진은 최대 ${MAX_PROMOTION_PHOTOS}장까지 선택할 수 있어요.`);break;} UI.modal=null; UI.uploadForPost=true; openPicker($('#fileAlbum')||$('#fileLib')); break;
     case 'photoLib': UI.modal='picker'; render(); break;
-    case 'setTopic': { const f=UI.flow; if(!f) break; f.prepEdits=f.prepEdits||{};f.prepEdits.topic=(f.prepEdits.topic||0)+1;f.topic=v; f.topicAuto=false; f.topicFrom=''; persistFlow(); render(); break; }
+    case 'setTopic': { const f=UI.flow; if(!f) break; f.prepEdits=f.prepEdits||{};f.prepEdits.topic=(f.prepEdits.topic||0)+1;f.topic=v; f.topicAuto=false; f.topicFrom=''; if(String(v||'').trim()) UI.fieldHint=UI.fieldHint==='topic'?'':UI.fieldHint; persistFlow(); render(); break; }
     case 'setFlowInd': {
       const f=UI.flow; if(!f||!IND[v]||(!guestMode&&shopHasIndustry())) break;
       const prev=flowIndustry(f);
@@ -2823,12 +2948,13 @@ document.addEventListener('click',async e=>{
         const next=shopTopic(v);
         if(next){f.topic=next; f.topicAuto=true; f.topicFrom='shop';}
       }
+      if(UI.fieldHint==='industry') UI.fieldHint='';
       persistFlow(true); render();
       toast('업종을 가게 기본 정보에 저장했어요');
       if(selectedPhotoMats(f).length)void preparePhoto(f,true);
       break;
     }
-    case 'retryPhotoPreparation': await preparePhoto(UI.flow,true); break;
+    case 'retryPhotoPreparation': UI.modal=null; UI.appNotice=null; await preparePhoto(UI.flow,true); break;
     case 'suggestTopic': {
       const f=UI.flow; if(!f) break;
       if(selectedPhotoMats(f).length){await preparePhoto(f,true);break;}
@@ -2837,7 +2963,7 @@ document.addEventListener('click',async e=>{
       let idea=photoTopic(pm), from='photo';
       if(!idea){
         const ind=flowIndustry(f);
-        if(!ind){toast('가게 정보에 업종이 없어요. 업종을 먼저 골라주세요.');break;}
+        if(!ind){showFieldHint('industry');break;}
         idea=shopTopic(ind); from='shop';
       }
       if(!idea){toast('주제를 직접 적어주세요.');break;}
@@ -2897,7 +3023,7 @@ document.addEventListener('click',async e=>{
       if(step===7&&!S.profile.tone) S.profile.tone='warm';
       S.example=false; S.setupDone=v2ShopProgress().every(Boolean)||S.setupDone;
       const ok=await persist(true);
-      if(ok===false){toast('저장하지 못했어요. 다시 시도해 주세요.');break;}
+      if(ok===false){openSaveNotice('저장하지 못했어요','가게 정보를 다시 저장해 주세요.','state');break;}
       if(UI.v2FillEdit){UI.v2FillEdit=false; UI.v2Step=0; render(); window.scrollTo(0,0); break;}
       UI.v2Step=step>=7?8:step+1; render(); window.scrollTo(0,0); break;
     }
@@ -2908,7 +3034,7 @@ document.addEventListener('click',async e=>{
     case 'v2Place': S.conn.place=!S.conn.place; S.example=false; persist(); markV2StoreSave(); render(); break;
     case 'v2BanSuggest': { const t=String(v||'').trim(); if(!t||(S.profile.banned||[]).includes(t)) break; S.profile.banned=(S.profile.banned||[]).concat([t]); S.example=false; markV2StoreSave(); render(); break; }
     case 'v2Ai': { saveAiPreference(v); applyAiProvider(v); if(UI.flow) UI.flow.generateError=''; S.topics=null; persist(); render(); break; }
-    case 'setInd': clearMenuImport(); UI.indPicked=true; S.profile.industry=v; S.profile.industryPicked=!!IND[v]; S.profile.banned=Array.from(new Set(IND[v].banned.concat((S.profile.banned||[]).filter(b=>!Object.values(IND).some(t=>t.banned.includes(b)))))); S.topics=null; S.example=false; persist(); render(); break;
+    case 'setInd': clearMenuImport(); UI.indPicked=true; S.profile.industry=v; S.profile.industryPicked=!!IND[v]; S.profile.banned=Array.from(new Set(IND[v].banned.concat((S.profile.banned||[]).filter(b=>!Object.values(IND).some(t=>t.banned.includes(b)))))); S.topics=null; S.example=false; if(UI.fieldHint==='industry') UI.fieldHint=''; persist(); render(); break;
     case 'setupStep': UI.setupStep=Number(v); render(); window.scrollTo(0,0); break;
     case 'setupDone': S.setupDone=true; S.example=false; persist(true); UI.view='home'; render(); window.scrollTo(0,0); toast(USE_RDS&&AUTH.user?'준비 끝! 가게 정보를 내 계정에 저장했어요':'준비 끝! 오늘 찍은 사진이나 추천 주제로 첫 글을 만들어 보세요'); break;
     case 'fieldChip': { const k=b.dataset.k; const r=IND[S.profile.industry].req.find(x=>x.k===k); S.profile.fields=S.profile.fields||{}; if(r.type==='one'){S.profile.fields[k]=S.profile.fields[k]===v?'':v;} else {const a=S.profile.fields[k]||[]; S.profile.fields[k]=a.includes(v)?a.filter(x=>x!==v):a.concat([v]);} S.example=false; persist(); render(); break; }
@@ -2920,9 +3046,9 @@ document.addEventListener('click',async e=>{
     case 'showGuide': S.guideHidden=false; persist(); render(); break;
     case 'textMat': UI.modal='text'; render(); setTimeout(()=>{const t=$('#tmText');t&&t.focus();},0); break;
     case 'saveText': { const t=$('#tmText').value; UI.modal=null; await ingestText(t); toast('자료함에 넣었어요. 정리할게요'); break; }
-    case 'closeModal': { const keepNotice=UI.modal==='photoNotice'; const wasNotice=UI.modal==='photoNotice'||UI.modal==='delMat'; UI.modal=null; UI.delAsk=null; UI.editId=null; UI.editMenus=null; UI.editDraft=null; if(!keepNotice)UI.photoNotice=null; if(wasNotice)restoreNoticeOpener(); if(UI.flow&&UI.flow.stage==='input'&&!keepNotice)setPhotoFromMats(UI.flow); render(); if(!keepNotice)void preparePhoto(); break; }
+    case 'closeModal': { const keepNotice=UI.modal==='photoNotice'; const closedAppNotice=UI.modal==='notice'; const wasNotice=UI.modal==='photoNotice'||UI.modal==='delMat'||closedAppNotice; UI.modal=null; UI.delAsk=null; UI.editId=null; UI.editMenus=null; UI.editDraft=null; UI.appNotice=null; if(!keepNotice)UI.photoNotice=null; if(wasNotice)restoreNoticeOpener(); if(UI.flow&&UI.flow.stage==='input'&&!keepNotice)setPhotoFromMats(UI.flow); render(); if(!keepNotice&&!closedAppNotice)void preparePhoto(); break; }
     case 'filter': UI.filter=v; render(); break;
-    case 'editMat': { const m=M[v]; if(!m||m.status==='pending')break; UI.editId=v; UI.editMenus=(m.menu||[]).slice(); UI.editDraft=null; UI.modal='editMat'; render(); setTimeout(()=>{const el=$('#emSummary');el&&el.focus();},0); break; }
+    case 'editMat': { const m=M[v]; if(!m)break; if(m.status==='pending'||m.status==='error'){openMatNotice(m);break;} UI.editId=v; UI.editMenus=(m.menu||[]).slice(); UI.editDraft=null; UI.modal='editMat'; render(); setTimeout(()=>{const el=$('#emSummary');el&&el.focus();},0); break; }
     case 'editMatMenu': { const a=UI.editMenus||[]; UI.editMenus=a.includes(v)?a.filter(x=>x!==v):a.concat([v]); UI.editDraft=snapEditDraft(); render(); break; }
     case 'saveEditMat': { const m=M[UI.editId]; if(!m)break; const kind=($('#emKind')||{}).value||m.kind; const summary=((($('#emSummary')||{}).value)||'').trim(); if(!summary){toast('설명을 적어주세요');break;} const body=((($('#emText')||{}).value)||'').trim(); if(editMatNeedsText(kind)&&!body){toast(`${kind} 내용을 적어주세요`); const t=$('#emText'); t&&t.focus(); break;} m.kind=KINDS.includes(kind)?kind:(m.kind||'메뉴'); m.summary=summary.slice(0,80); m.tags=(((($('#emTags')||{}).value)||'').split(/[,，、]/).map(s=>s.trim()).filter(Boolean).slice(0,6)); m.menu=(UI.editMenus||[]).filter(n=>S.profile.menu.some(x=>x.name===n)); const ends=(($('#emEnds')||{}).value)||''; m.ends=ends||null; if(editMatNeedsText(kind))m.text=body.slice(0,3000); else if($('#emText'))m.text=($('#emText').value||'').slice(0,3000); if(m.status==='manual'||m.status==='error')m.status='ready'; await saveMat(m); UI.modal=null; UI.editId=null; UI.editMenus=null; UI.editDraft=null; render(); toast(USE_RDS&&AUTH.user?'자료를 수정했어요. 내 계정에도 저장돼요':'자료를 수정했어요'); break; }
     case 'pin': { const m=M[v]; m.pinned=!m.pinned; if(m.pinned)m.excluded=false; saveMat(m); render(); toast(m.pinned?'이 자료를 먼저 골라요':'고정을 풀었어요'); break; }
@@ -2930,7 +3056,7 @@ document.addEventListener('click',async e=>{
     case 'unarchive': { const m=M[v]; if(!m) break; const ends=m.ends; m.archived=false; m.lastUsed=Date.now(); if(m.ends&&new Date(m.ends).getTime()<Date.now())m.ends=null; saveMat(m); UI.modal=null; render(); toast('자료함으로 꺼냈어요',()=>{m.archived=true;m.ends=ends;saveMat(m);render();}); break; }
     case 'delMat': rememberNoticeOpener(); UI.delAsk=v; UI.libMore=null; UI.modal='delMat'; render(); break;
     case 'confirmDelMat': { const id=UI.delAsk; if(!id||(!M[id]&&!AUTH.user)){UI.modal=null; UI.delAsk=null; restoreNoticeOpener(); render(); break;} UI.modal=null; UI.delAsk=null; restoreNoticeOpener(); const deleted=await deleteMat(id); if(deleted&&UI.flow){UI.flow.mats=(UI.flow.mats||[]).filter(x=>x!==id); if(UI.flow.photoMat===id) UI.flow.photoMat=null; setPhotoFromMats(UI.flow);} render(); if(deleted)toast(USE_RDS&&AUTH.user?'자료를 지웠어요. 내 계정에서도 지워져요':'자료를 지웠어요'); break; }
-    case 'saveStore': { const ok=await persist(true); toast(ok===false?'클라우드 저장에 실패했어요':'가게 정보를 저장했어요'); break; }
+    case 'saveStore': { const ok=await persist(true); if(ok===false) openSaveNotice('클라우드 저장에 실패했어요','가게 정보를 다시 저장해 주세요.','state'); else toast('가게 정보를 저장했어요'); break; }
     case 'tone': S.profile.tone=v; persist(); render(); break;
     case 'addMenu': { const n=$('#mName').value.trim(),pr=parseMenuPrice($('#mPrice').value); if(!n||pr===null){toast('메뉴 이름과 올바른 원 단위 가격을 적어주세요');break;} S.profile.menu=applyMenuImport(S.profile.menu,[{name:n,price:String(pr),ok:true}]).menu; S.example=false; persist(true); render(); break; }
     case 'delMenu': S.profile.menu.splice(Number(b.dataset.i),1); persist(); render(); break;
@@ -2949,7 +3075,7 @@ document.addEventListener('click',async e=>{
     case 'delStory': S.stories.splice(Number(b.dataset.i),1); persist(); markV2StoreSave(); render(); break;
     case 'autoPick': { const f=UI.flow; if(!f.topic.trim()){toast('주제를 먼저 적어주세요');break;} b.disabled=true; f.mats=await selectMaterials(f.topic,f.kind); setPhotoFromMats(f); render(); toast(f.mats.length?`자료 ${f.mats.length}개를 골랐어요`:'맞는 자료가 없어요. 사진을 올려주세요'); break; }
     case 'openPicker': UI.modal='picker'; render(); break;
-    case 'togglePick': { const f=UI.flow; const i=f.mats.indexOf(v); if(i>=0)f.mats.splice(i,1); else {if(M[v]?.src==='photo'&&M[v]?.thumb&&selectedPhotoMats(f).length>=MAX_PROMOTION_PHOTOS){toast(`사진은 최대 ${MAX_PROMOTION_PHOTOS}장까지 선택할 수 있어요.`);break;}f.mats.push(v);} savePhotoSelection(f); render(); if(useCreateV2()&&f.stage==='input') void preparePhoto(f); break; }
+    case 'togglePick': { const f=UI.flow; const i=f.mats.indexOf(v); if(i>=0)f.mats.splice(i,1); else {if(M[v]?.src==='photo'&&M[v]?.thumb&&selectedPhotoMats(f).length>=MAX_PROMOTION_PHOTOS){toast(`사진은 최대 ${MAX_PROMOTION_PHOTOS}장까지 선택할 수 있어요.`);break;}f.mats.push(v);} if(selectedPhotoMats(f).length) UI.fieldHint=UI.fieldHint==='topic'?'':UI.fieldHint; savePhotoSelection(f); render(); if(useCreateV2()&&f.stage==='input') void preparePhoto(f); break; }
     case 'pickDone': { const f=UI.flow; UI.modal=null; setPhotoFromMats(f); if(f.photoMat)rememberCover(f.photoMat); if(f.stage==='review'){await doGenerate(false,true);} else {render();void preparePhoto(f);} break; }
     case 'pickPhotoOnly': { UI.modal=null; setPhotoFromMats(UI.flow); render();void preparePhoto(); break; }
     case 'unuse': { const f=UI.flow; f.mats=f.mats.filter(x=>x!==v); savePhotoSelection(f); render();void preparePhoto(f);break; }
@@ -2961,6 +3087,17 @@ document.addEventListener('click',async e=>{
     case 'noticeGenerate': { const f=UI.flow; if(!f)break; if(blockedPhotoMats(f).length){render();break;} UI.modal=null; UI.photoNotice=null; restoreNoticeOpener(); await doGenerate(); break; }
     case 'noticeRepick': UI.modal=null; UI.photoNotice=null; restoreNoticeOpener(); UI.v2Prep='photo'; if(UI.flow)UI.flow.stage='input'; render(); window.scrollTo(0,0); break;
     case 'noticeNoPhoto': { const f=UI.flow; if(!f)break; f.mats=(f.mats||[]).filter(id=>!(M[id]&&M[id].src==='photo')); f.photoMat=null; f.photo=null; UI.modal=null; UI.photoNotice=null; restoreNoticeOpener(); UI.v2Prep='idea'; savePhotoSelection(f); if(canGenerate(f)){await doGenerate();break;} render(); window.scrollTo(0,0); break; }
+    case 'noticeSignup': { UI.modal=null; UI.appNotice=null; persistFlow(); if(freeMode){rememberGuestCreateResume('create'); window.location.assign('/?view=signup'); break;} UI.view='signup'; render(); break; }
+    case 'noticePricing': { UI.modal=null; UI.appNotice=null; window.location.assign(AUTH.user&&!guestMode?'/billing':'/pricing'); break; }
+    case 'noticeConnect': { const id=v||(UI.connectIds&&UI.connectIds[0]); UI.modal=null; UI.appNotice=null; if(id) openChannelCred(id); else render(); break; }
+    case 'noticeDropPublish': { const f=UI.flow; const drop=UI.connectIds||[]; UI.modal=null; UI.appNotice=null; UI.connectIds=[]; if(f){f.selected=(f.selected||[]).filter(id=>!drop.includes(id)); persistFlow();} if(f&&(f.selected||[]).length){await doApprove();break;} showFieldHint('channels'); break; }
+    case 'noticeDropPrep': { const f=UI.flow; const id=f&&(f.photoMat||(selectedPhotoMats(f)[0]&&selectedPhotoMats(f)[0].id)); if(f&&id){f.mats=(f.mats||[]).filter(x=>x!==id); if(f.photoMat===id)f.photoMat=null; setPhotoFromMats(f); savePhotoSelection(f); f.prepError='';} UI.modal=null; UI.appNotice=null; restoreNoticeOpener(); render(); break; }
+    case 'noticePickPhoto': { UI.modal=null; UI.appNotice=null; restoreNoticeOpener(); if(UI.view==='create'){UI.v2Prep='photo'; if(UI.flow) UI.flow.stage='input'; render(); window.scrollTo(0,0); UI.uploadForPost=true; openPicker($('#fileAlbum')||$('#fileLib')); break;} UI.view='library'; render(); UI.uploadForPost=false; openPicker($('#fileLib')); break; }
+    case 'noticeRetrySave': { const retry=UI.saveRetry, id=UI.saveRetryId; UI.modal=null; UI.appNotice=null; if(retry==='mat'&&id&&M[id]){await saveMat(M[id]); render(); break;} if(retry==='flow'){const ok=await persistFlow(true); if(!exampleMode) UI.v2Save=ok===false?'error':'saved'; render(); break;} await persist(true); render(); break; }
+    case 'noticeRetryMat': { const m=M[UI.matRetry]; UI.modal=null; UI.appNotice=null; if(m){m.status='pending'; saveMat(m); runQueue();} render(); break; }
+    case 'noticeDropMat': { UI.modal=null; UI.appNotice=null; UI.matRetry=null; restoreNoticeOpener(); render(); break; }
+    case 'noticeLibUse': { const m=M[v||UI.libUseId]; UI.modal=null; UI.appNotice=null; if(!m){render();break;} if(blockNewPost()) break; UI.flow=newFlow((m.topicIdea||m.summary||'').slice(0,40),[m.id],m.kind||null); UI.flow.photoOnce=[m.id]; setPhotoFromMats(UI.flow); UI.flow.topicAuto=true; UI.flow.topicFrom='photo'; UI.view='create'; UI.editId=null; render(); window.scrollTo(0,0); void preparePhoto(); break; }
+    case 'noticeLibDrop': { UI.modal=null; UI.appNotice=null; UI.libUseId=null; restoreNoticeOpener(); render(); break; }
     case 'generate': if(UI.flow&&UI.flow.preparing){toast('사진 읽는 중…');break;} await doGenerate(); break;
     case 'addShortsPhoto': { const f=UI.flow; if(!f) break; f.stage='input'; f.createStep=1; UI.v2Prep='photo'; UI.view='create'; persistFlow(); render(); window.scrollTo(0,0); break; }
     case 'generateExample': await doGenerate(true); break;
@@ -2975,7 +3112,7 @@ document.addEventListener('click',async e=>{
     case 'copyDraft': {const d=UI.flow.drafts[UI.flow.tab];try{await navigator.clipboard.writeText((d.title?d.title+'\n\n':'')+d.body);toast('홍보 글을 복사했어요. SNS에 붙여넣으세요.');}catch(_){toast('복사가 허용되지 않았어요. 본문을 선택해 복사해 주세요.');}break;}
     case 'backInput': UI.flow.stage='input'; UI.flow.createStep=2; UI.v2Prep='idea'; persistFlow(); render(); break;
     case 'createStep': { const n=Number(v); if(!UI.flow||UI.flow.stage!=='review'||![2,3,4].includes(n)||!UI.flow.drafts) break; const prev=UI.flow.createStep; UI.flow.createStep=n; if(n===2&&UI.flow.tab==='shorts')UI.flow.tab='blog'; if(n===3){UI.flow.tab='shorts'; if(prev===4){UI.v2ShortsUser=true;UI.v2Shorts='image';} else {UI.v2ShortsUser=false;UI.v2Shorts='type';}} if(n===4){UI.v2Sheet=null;UI.flow.tab=UI.flow.selected.find(c=>OFFICIAL_PLATFORM[c])||'insta';} persistFlow(); render(); window.scrollTo(0,0); break; }
-    case 'saveDraft': { const ok=await persistFlow(true); if(!exampleMode) UI.v2Save=ok===false?'error':'saved'; if(useCreateV2()&&UI.flow&&UI.flow.stage==='review'&&flowCreateStep(UI.flow)===2){if(!exampleMode)paintV2Save(v2SaveLabel());const retry=document.getElementById('mj-v2-retry');if(retry)retry.hidden=exampleMode||ok!==false;if(ok===false&&!exampleMode)toast('저장하지 못했어요. 다시 시도해 주세요.');break;} toast('이 채널 글을 저장했어요.'); break; }
+    case 'saveDraft': { const ok=await persistFlow(true); if(!exampleMode) UI.v2Save=ok===false?'error':'saved'; if(useCreateV2()&&UI.flow&&UI.flow.stage==='review'&&flowCreateStep(UI.flow)===2){if(!exampleMode)paintV2Save(v2SaveLabel());const retry=document.getElementById('mj-v2-retry');if(retry)retry.hidden=exampleMode||ok!==false;if(ok===false&&!exampleMode)openSaveNotice('저장하지 못했어요','글을 다시 저장해 주세요.','flow');break;} toast('이 채널 글을 저장했어요.'); break; }
     case 'v2Menu': UI.v2Menu=!UI.v2Menu; render(); break;
     case 'v2Edit': UI.v2Edit=true; render(); setTimeout(()=>{const n=document.getElementById('dBody');if(n){n.focus();}},0); break;
     case 'v2Close': UI.v2Edit=false; render(); break;
@@ -3046,6 +3183,7 @@ document.addEventListener('click',async e=>{
       await doApprove(); break;
     case 'v2PublishOne':
       if(exampleMode||UI.v2Preview){toast('예시 가게에서는 실제로 올라가지 않아요.');break;}
+      if(channelGate(v)==='connect'){openConnectNotice([v]);break;}
       if(v==='blog'){try{await publishNaverPrepared(await prepareNaverPublication());}catch(e){toast(e?.message||'네이버 연결과 게시 상태를 확인해 주세요.');}break;}
       if(v==='shorts'&&!youtubeAnswered(UI.flow)){UI.v2Sheet='shorts';UI.v2Focus='yt-questions';render();break;}
       if(OFFICIAL_PLATFORM[v]){try{await publishOfficialSelected([OFFICIAL_PLATFORM[v]]);}catch(e){toast(e?.message||'SNS 연결과 게시 설정을 확인해 주세요.');}}
@@ -3192,11 +3330,11 @@ async function doGenerate(exampleOnly=false,force=false){
   const f=UI.flow;if(!f||(f.job&&generationGate.isCurrent(f.job)))return;
   if(!force&&f.drafts){f.stage='review';if(f.createStep!==3&&f.createStep!==4)f.createStep=2;if(f.tab==='shorts'&&f.createStep===2)f.tab='blog';persistFlow();render();window.scrollTo(0,0);return;}
   if(f.preparing){toast('사진 읽는 중…');return;}
-  const blocked=freeCreateLimitMessage()||createLimitMessage(); if(blocked){toast(blocked);return;}
-  if(!canGenerate(f)){toast('사진을 올리거나 주제를 적어주세요.');return;}
+  const blocked=freeCreateLimitMessage()||createLimitMessage(); if(blocked){openLimitNotice();return;}
+  if(!canGenerate(f)){showFieldHint('topic');return;}
   f.generateError='';
-  if(!exampleOnly&&!guestMode&&!shopHasIndustry()){stopGenerate(f,'업종을 먼저 골라주세요.');return;}
-  if(!exampleOnly&&!guestMode&&!promotionBasicsReady()){stopGenerate(f,'가게 이름과 동네를 먼저 적어주세요.');return;}
+  if(!exampleOnly&&!guestMode&&!shopHasIndustry()){if(UI.v2Prep!=='idea')UI.v2Prep='idea';showFieldHint('industry');return;}
+  if(!exampleOnly&&!guestMode&&!promotionBasicsReady()){UI.view='store';UI.v2Panel='';UI.v2FillEdit=true;UI.v2Step=2;UI.modal=null;showFieldHint('shop');window.scrollTo(0,0);return;}
   if(!exampleOnly&&cap.sample&&blockedPhotoMats(f).length){openPhotoNotice(f);return;}
   const job=generationGate.start();f.job=job;
   const current=()=>generationGate.isCurrent(job)&&UI.flow===f&&UI.view==='create';
@@ -3298,7 +3436,9 @@ async function doApprove(){
   if(exampleMode||UI.v2Preview){toast('예시 가게에서는 실제로 올라가지 않아요.');return;}
   const f=UI.flow;if(!f)return;
   const plan=approveChannelList(f.selected||[]);
-  if(!plan.channels.length){toast('게시할 SNS를 선택해 주세요.');return;}
+  if(!plan.channels.length){showFieldHint('channels');return;}
+  const needConnect=unconnectedSelected(plan.channels);
+  if(needConnect.length){openConnectNotice(needConnect);return;}
   if(f.officialSubmitting)return;
   f.officialSubmitting=true;
   render();
@@ -3313,6 +3453,7 @@ async function doApprove(){
 /* 파일 입력 */
 async function onUpload(files){
   photoHold++;
+  UI.photoFails=[];
   const forPost=!!UI.uploadForPost,quick=!!UI.uploadQuick;UI.uploadForPost=false;UI.uploadQuick=false;
   const images=[...files].filter(isImageFile);
   showUpload(images.length>1?`사진 ${images.length}장을 올리고 있어요`:'사진을 올리고 있어요');
@@ -3326,10 +3467,11 @@ async function onUpload(files){
       render();
       await revealUploaded([], ids);
       revealed=true;
+      flushPhotoFails();
       return;
     }
     const images=[...files].filter(isImageFile);
-    if(!images.length){toast('홍보에 사용할 사진 파일을 골라주세요.');render();return;}
+    if(!images.length){openPhotoFailNotice('open',[...files].map(f=>({name:f.name||'사진',src:''})));render();return;}
     const f=quick||!UI.flow?newFlow(''):UI.flow;
     const remaining=MAX_PROMOTION_PHOTOS-selectedPhotoMats(f).length;
     if(remaining<=0){toast(`사진은 최대 ${MAX_PROMOTION_PHOTOS}장까지 선택할 수 있어요. 기존 사진을 빼고 추가해 주세요.`);render();return;}
@@ -3338,17 +3480,19 @@ async function onUpload(files){
     if(images.length>remaining)toast(`사진은 최대 ${MAX_PROMOTION_PHOTOS}장까지 사용할 수 있어요. 먼저 고른 ${remaining}장을 추가해요.`);
     const ids=await ingestAny(images.slice(0,remaining),true);
     if(version!==uploadVersion||UI.flow!==f||S!==state||AUTH.user?.id!==account)return;
-    if(!ids.length){f.stage='input';UI.view='create';f.generateError='사진을 열지 못했어요. 15MB 이하 JPG·PNG·WebP 사진을 골라주세요.';UI.photoBusy='';render();return;}
+    if(!ids.length){f.stage='input';UI.view='create';UI.photoBusy='';render();flushPhotoFails();if(UI.modal!=='notice')openPhotoFailNotice('open',images.map(f=>({name:f.name||'사진',src:''})));return;}
     f.mats=[...new Set([...f.mats,...ids])];setPhotoFromMats(f);f.drafts=null;f.orig=null;
     clearPhotoPreparation(f);
     UI.lastShotId=ids[0];f.stage='input';UI.view='create';rememberCover(f.photoMat);
     render();window.scrollTo(0,0);
     await waitCoverPainted();
     revealed=true;
+    flushPhotoFails();
   }finally{
     hideUpload();
     updateGenerateButton();
     photoHold--;
+    if(UI.photoFails&&UI.photoFails.length) flushPhotoFails();
   }
   if(revealed&&quick)await doGenerate();
   else if(revealed&&forPost)void preparePhoto();
@@ -3410,7 +3554,7 @@ async function toggleDict(target){
   const d=cap.dict;if(!d)return;
   if(dictTarget){const was=dictTarget;try{await d.stop();}catch(_){}if(was==='rwVoice'&&UI.voiceText){const t=UI.voiceText;UI.voiceText='';dictTarget=null;render();await doRewrite('사장님 요청: '+t);return;}dictTarget=null;render();return;}
   dictTarget=target;UI.voiceText='';
-  d.start().catch(err=>{dictTarget=null;render();if(err&&err.code==='not_granted'){cap.dict=null;toast('마이크 사용이 허용되지 않았어요. 글로 적어주세요');}});
+  d.start().catch(err=>{dictTarget=null;render();if(err&&err.code==='not_granted'){cap.dict=null;openAppNotice({title:'마이크 사용이 허용되지 않았어요',body:'브라우저 주소창의 자물쇠나 권한에서 마이크를 허용해 주세요.',primary:{label:'확인',act:'closeModal'}});}});
   render();
 }
 function onDictFinal(text){

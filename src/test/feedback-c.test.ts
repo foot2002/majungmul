@@ -60,6 +60,7 @@ describe("staff feedback C", () => {
     expect(empty).not.toContain("찍거나 앨범에서 골라 주세요");
     expect(empty).toContain('class="mj-v2-hint mj-v2-empty"');
     expect(empty).toContain("먼저 고른 사진이 대표가 돼요");
+    expect(empty).toContain("0/5장");
     expect(empty).not.toContain("최대 5장 · 먼저 고른 사진이 대표가 돼요");
     const shorts = createV2Shorts({
       screen: "type", mode: "narration", topic: "유자", caption: "", photo: "", photoCount: 0, menuOpen: false, example: false, note: "", allowance: "",

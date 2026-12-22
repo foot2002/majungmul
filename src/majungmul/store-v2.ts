@@ -232,6 +232,7 @@ export function viewV2Fill(input: {
   tone: string;
   shop: string;
   doneBits: string[];
+  fieldHint?: string;
 }) {
   const edit = input.edit;
   const action = input.step >= 8 ? "homePhoto" : "v2FillNext";
@@ -244,11 +245,12 @@ export function viewV2Fill(input: {
         <span class="mj-v2-row-ico">${v2Icon(item.icon, 22)}</span>
         <span><b>${esc(item.label)}</b><span>${esc(item.desc)}</span></span>
         <i></i>
-      </button>`).join("")}</div>`;
+      </button>`).join("")}</div>${input.fieldHint === "industry" ? `<p class="mj-v2-fieldhint" role="alert">업종을 먼저 골라 주세요</p>` : ""}`;
   } else if (input.step === 2) {
     body = `<div><h1>이름과 동네를 알려 주세요</h1><p>글 제목과 첫 문장에 들어가요.</p></div>
       <label class="mj-v2-field"><span>${esc(input.nameLabel)}</span><input class="mj-v2-input" data-field="name" value="${esc(input.name)}" placeholder="예) 온기카페"></label>
       <label class="mj-v2-field"><span>동네</span><input class="mj-v2-input" data-field="area" value="${esc(input.area)}" placeholder="예) 성수동"></label>
+      ${input.fieldHint === "shop" ? `<p class="mj-v2-fieldhint" role="alert">가게 이름과 동네를 먼저 적어 주세요</p>` : ""}
       ${edit ? `<button type="button" class="mj-v2-textlink" data-act="v2Edit" data-v="3">영업시간 고치기 · ${esc(input.hoursSaved || "아직 없어요")}</button>` : ""}`;
   } else if (input.step === 3) {
     const sentence = input.hoursFree ? (input.hoursText || input.hoursSaved) : v2HoursSentence(input.hours);

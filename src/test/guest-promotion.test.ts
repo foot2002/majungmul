@@ -473,13 +473,14 @@ it("keeps the photo and permits preparation retry after a model failure", async 
   });
   await startGuest();
   await uploadPhoto();
-  await waitFor(()=>expect(el('[data-prep-error]')).toHaveTextContent('사진 분석 응답'));
+  await waitFor(()=>expect(el('#mj-v2-notice-title')).toHaveTextContent('사진 분석을 완료하지 못했어요'));
+  expect(el('.mj-v2-notice-body')).toHaveTextContent('사진 분석 응답');
   expect(document.querySelector('[data-act=generate]')).toBeInTheDocument();
   expect(document.querySelector(".mj-v2-seen img")).toBeInTheDocument();
   retryPrep=true;
   fireEvent.click(el('[data-act=retryPhotoPreparation]'));
   await waitFor(()=>expect(el<HTMLInputElement>('#fTopic').value).toBe(preparation.topic));
-  expect(document.querySelector('[data-prep-error]')).toBeNull();
+  expect(document.querySelector('#mj-v2-notice-title')).toBeNull();
 });
 
 
@@ -856,6 +857,8 @@ it.each(['guest','member'] as const)('lets %s select every disconnected channel,
   expect(el('[data-act=approve]')).toHaveTextContent('1곳에 지금 올리기');
   expect(fixture.published).toHaveLength(0);
   fireEvent.click(el('[data-act=approve]'));
+  await waitFor(()=>expect(el('#mj-v2-notice-title')).toHaveTextContent('채널 연결이 필요해요'));
+  fireEvent.click(el('[data-act=noticeConnect]'));
   await waitFor(()=>expect(document.querySelector('[role=dialog][aria-label="스레드 세부"]')).toBeInTheDocument());
   await waitFor(()=>expect(el('[data-official=connect]')).not.toBeDisabled());
   expect(fixture.published).toHaveLength(0);
