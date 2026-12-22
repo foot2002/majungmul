@@ -355,19 +355,15 @@ it("shows the consent action when photo analysis requires approval", async () =>
   await startGuest();
   await uploadPhoto();
   fireEvent.click(el("[data-act=generate]"));
-  await waitFor(() => expect(el("[role=alert]")).toHaveTextContent("얼굴 사용 동의"));
+  await waitFor(() => expect(document.body.textContent).toContain("얼굴이 보여요"));
+  expect(document.body.textContent).toContain("사진마다 이유를 보고 골라 주세요.");
+  expect(document.querySelector("[data-act=approveFace]")).toBeInTheDocument();
+  expect(document.querySelector("[data-act=clearFace]")).toBeInTheDocument();
   expect(document.body.textContent).not.toContain("글 4개를 만들었어요");
   expect(promotionCalls()).toHaveLength(1);
-  fireEvent.click(el('[data-act=v2Prep][data-v=photo]'));
-  await waitFor(() => expect(document.querySelector("[data-act=approveFace]")).toBeInTheDocument());
   fireEvent.click(el("[data-act=approveFace]"));
-  await waitFor(() =>
-    expect(document.querySelector("[data-act=approveFace]")).not.toBeInTheDocument(),
-  );
-  fireEvent.click(el('[data-act=v2Prep][data-v=idea]'));
-  await waitFor(() => expect(document.querySelector("#fTopic")).toBeInTheDocument());
-  await waitGenerateReady();
-  fireEvent.click(el("[data-act=generate]"));
+  await waitFor(() => expect(document.body.textContent).toContain("쓸 수 있어요"));
+  fireEvent.click(el("[data-act=noticeGenerate]"));
   await expectReview();
 });
 

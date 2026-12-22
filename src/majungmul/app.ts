@@ -22,7 +22,7 @@ import { installPublicHeader, publicHeaderMarkup } from '@/site/header';
 import { publicFooterMarkup } from '@/site/footer';
 import { eulReul, eunNeun } from './korean';
 import { exampleDrafts, examplePhotoPreparation, exampleRewrite } from './example-flow';
-import { approveChannelList, createV2Done, createV2Idea, createV2Making, createV2Photo, createV2Publish, createV2Review, createV2Shorts, devV2PreviewPlace, devV2State, formatMemberQuota, syncUiVersion, v2ListChannel, v2ResumeSummary } from './create-v2';
+import { approveChannelList, createV2Done, createV2Idea, createV2Making, createV2Photo, createV2Publish, createV2Review, createV2Shorts, devV2PreviewPlace, devV2State, formatMemberQuota, syncUiVersion, v2ListChannel, v2NoticeDialog, v2ResumeSummary } from './create-v2';
 import { v2AppNav, viewV2Home, v2WhenLabel } from './app-v2';
 import { V2_BAN_SUGGEST, v2DefaultHours, v2EmptyHours, v2FirstEmptyStep, v2HoursSentence, v2ParseHours, v2ShopSteps, viewV2Fill, viewV2Store, viewV2StorePanel } from './store-v2';
 import { v2Icon } from './v2-icons';
@@ -698,7 +698,7 @@ async function runQueue(){
       try{
         const r=await aiTag(m);
         Object.assign(m,{kind:KINDS.includes(r.kind)?r.kind:(m.src==='text'?'글':'메뉴'),menu:(r.menu||[]).filter(n=>S.profile.menu.some(x=>x.name===n)),summary:String(r.summary||'').slice(0,80),tags:(r.tags||[]).slice(0,6).map(String),faces:!!r.faces,storePhoto:m.src==='photo'?r.storePhoto!==false:false,topicIdea:String(r.topicIdea||'').slice(0,30),questions:(r.questions||[]).slice(0,2).map(String),status:'ready'});
-        if(m.faces){m.excluded=true;}
+        if(faceBlocked(m)){m.excluded=true;}
         // 묶음 형제에게 같은 정리 결과 복사
         if(m.group)Object.values(M).filter(x=>x.group===m.group&&x.id!==m.id).forEach(x=>{Object.assign(x,{kind:m.kind,menu:m.menu,summary:m.summary,tags:m.tags,faces:m.faces,status:'ready'});saveMat(x);});
         handleFacts(m,r.facts||[]);
@@ -1748,9 +1748,9 @@ function viewV2Input(f){
   const photos=selectedPhotoMats(f);
   const ids=photos.map(m=>m.id);
   if(UI.v2Prep!=='photo'&&UI.v2Prep!=='idea') UI.v2Prep=(photos.length||String(f.topic||'').trim())?'idea':'photo';
-  const tile=m=>({id:m.id,src:m.thumb,order:ids.indexOf(m.id)+1,face:!!(m.faces&&!m.faceApproved)});
+  const tile=m=>({id:m.id,src:m.thumb,order:ids.indexOf(m.id)+1,face:faceBlocked(m)});
   const recent=Object.values(M).filter(m=>m&&m.src==='photo'&&m.thumb&&m.status!=='error').sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,9).map(tile);
-  if(UI.v2Prep!=='idea') return createV2Photo({selected:photos.map((m,i)=>({id:m.id,src:m.thumb,order:i+1,face:!!(m.faces&&!m.faceApproved)})),recent,menuOpen:!!UI.v2Menu,guest:!!freeMode,note:v2QuotaNote()});
+  if(UI.v2Prep!=='idea') return createV2Photo({selected:photos.map((m,i)=>({id:m.id,src:m.thumb,order:i+1,face:faceBlocked(m)})),recent,menuOpen:!!UI.v2Menu,guest:!!freeMode,note:v2QuotaNote()});
   const prep=currentPreparation(f),ind=flowIndustry(f),info=ind&&IND[ind];
   const suggested=(prep&&prep.topics)||(info?(info.topics||[]).map(t=>t.title):[]);
   let topic=String(f.topic||'').trim();
@@ -1769,6 +1769,7 @@ function viewV2Input(f){
     topic, others, frequent, note:f.note||'',
     industries:(freeMode||!shopHasIndustry())?visibleIndustries().map(id=>({id,label:IND[id].label,on:ind===id&&!!S.profile.industryPicked})):[],
     questions, audiences, reasons, allowance:v2StepAllowance(), hasDrafts:!!f.drafts, preparing:!!f.preparing,
+    faces:photos.map((m,i)=>({id:m.id,order:i+1,face:faceBlocked(m)})).filter(p=>p.face),
   });
   const notice=`${f.generateError?`<div class="banner warn" role="alert"><span>${esc(f.generateError)}</span></div>`:''}${f.prepError?`<div class="banner warn" role="alert" data-prep-error><span>${esc(f.prepError)}</span><button type="button" class="mj-v2-outline" data-act="retryPhotoPreparation">다시 읽기</button></div>`:''}`;
   return notice+idea;
@@ -1847,6 +1848,73 @@ const WHY_DETAIL=['이번 주만','할인·혜택','신규 모집','특강 개�
 const KIND_Q={메뉴:['이 메뉴는 언제부터, 왜 만들게 됐어요?','다른 곳과 다른 재료나 만드는 방법이 있나요?'],공간:['이 자리는 어떤 손님이 주로 앉나요?','이 공간에서 사장님이 가장 좋아하는 순간은요?'],과정:['이 과정은 얼마나 걸리고, 왜 직접 하세요?','손님이 모르는 이 과정의 비밀이 있나요?'],사람:['이 분은 어떤 일을 맡고 계세요?','손님들이 이 분을 좋아하는 이유는요?'],이벤트:['언제까지, 누구에게 어떤 혜택이에요?','이 이벤트를 하는 이유가 있나요?'],후기:['이 후기를 받았을 때 어떤 마음이었어요?','이 손님은 주로 무엇을 드세요?'],글:['이 내용 중 손님이 꼭 알았으면 하는 건요?','요즘 바뀐 점이 있나요?']};
 function photoQuestions(pm){if(!pm)return [];if(pm.questions&&pm.questions.length)return pm.questions;if(pm.status==='pending')return [];return KIND_Q[pm.kind]||KIND_Q['메뉴'];}
 function selectedPhotoMats(f){return [...new Set([f.photoMat,...f.mats].filter(Boolean))].map(id=>M[id]).filter(m=>m&&m.src==='photo'&&m.thumb).slice(0,MAX_PROMOTION_PHOTOS);}
+function faceBlocked(m){return !!(m&&m.faces&&!m.faceApproved&&!m.faceCleared);}
+function photoOnce(f,id){return !!(f&&(f.photoOnce||[]).includes(id));}
+function photoBlockReason(m,f){
+  if(!m)return '';
+  if(faceBlocked(m))return 'face';
+  if(m.archived&&!photoOnce(f,m.id))return 'archived';
+  if(m.excluded&&!photoOnce(f,m.id))return 'excluded';
+  if(m.storePhoto===false&&!m.storePhotoAck&&!(f&&f.photoAck&&m.id===f.photoMat))return 'store';
+  return '';
+}
+function photoBlockCopy(reason){
+  return reason==='face'?'얼굴이 보여요. 손님 동의를 받았다면 써도 돼요':reason==='store'?'가게와 관련 없는 사진 같아요':reason==='archived'?'보관함에 넣어 둔 사진이에요':reason==='excluded'?"'쓰지 않음'으로 표시한 사진이에요":'';
+}
+function photoBlockActions(reason,id){
+  if(reason==='face')return [{act:'approveFace',label:'동의받았어요',value:id},{act:'clearFace',label:'얼굴이 없어요',value:id},{act:'noticeDrop',label:'빼기',value:id}];
+  if(reason==='store')return [{act:'noticeStoreOk',label:'그래도 쓰기',value:id},{act:'noticeDrop',label:'빼기',value:id}];
+  if(reason==='archived'||reason==='excluded')return [{act:'noticeUseOnce',label:'이번엔 쓰기',value:id},{act:'noticeDrop',label:'빼기',value:id}];
+  return [];
+}
+function blockedPhotoMats(f){return selectedPhotoMats(f).filter(m=>photoBlockReason(m,f));}
+function usablePhotoCount(f){return selectedPhotoMats(f).filter(m=>!photoBlockReason(m,f)).length;}
+function openPhotoNotice(f){
+  const selected=selectedPhotoMats(f);
+  const blocked=blockedPhotoMats(f);
+  const prev=UI.photoNotice||{ids:[],removed:[],orders:{}};
+  const orders={...(prev.orders||{})};
+  selected.forEach((m,i)=>{orders[m.id]=i+1;});
+  const ids=[...new Set((prev.ids||[]).concat(blocked.map(m=>m.id)))].filter(id=>M[id]);
+  UI.photoNotice={ids,removed:prev.removed||[],orders};
+  UI.modal='photoNotice';
+  f.stage='input';
+  f.generateError='';
+  render();
+}
+function photoNoticeModal(){
+  const f=UI.flow; if(!f||!UI.photoNotice)return '';
+  const selected=selectedPhotoMats(f);
+  const photos=(UI.photoNotice.ids||[]).map((id,i)=>{
+    const m=M[id]; if(!m)return null;
+    const removed=(UI.photoNotice.removed||[]).includes(id)||!selected.some(x=>x.id===id);
+    const reason=removed?'':photoBlockReason(m,f);
+    const order=(UI.photoNotice.orders&&UI.photoNotice.orders[id])||selected.findIndex(x=>x.id===id)+1||i+1;
+    return {id,src:m.thumb||'',order,reason:photoBlockCopy(reason),state:removed?'removed':reason?'':'ok',actions:reason?photoBlockActions(reason,id):[]};
+  }).filter(Boolean);
+  const blocked=photos.filter(p=>!p.state).length;
+  const usable=usablePhotoCount(f);
+  const title=blocked?`사진 ${blocked}장은 지금 쓸 수 없어요`:usable?'이제 사진을 쓸 수 있어요':'쓸 수 있는 사진이 없어요';
+  return v2NoticeDialog({
+    title, body:'사진마다 이유를 보고 골라 주세요.', photos,
+    primary:usable?{label:`${usable}장으로 글 만들기`,act:'noticeGenerate'}:{label:'사진 다시 고르기',act:'noticeRepick'},
+    secondary:usable?{label:'사진 다시 고르기',act:'noticeRepick'}:{label:'사진 없이 글부터 쓰기',act:'noticeNoPhoto'},
+  });
+}
+function markFaceClear(m){
+  if(!m)return;
+  m.faceCleared=true; m.faceApproved=false; m.excluded=false;
+  saveMat(m); S.inbox=(S.inbox||[]).filter(x=>!(x.type==='face'&&x.mat===m.id)); persist();
+}
+function applyPhotoFlags(m,info){
+  const faceApproved=!!m.faceApproved, faceCleared=!!m.faceCleared, storePhotoAck=!!m.storePhotoAck;
+  Object.assign(m,{summary:info.summary,kind:info.kind,storePhoto:info.storePhoto,faces:info.faces,menu:(info.menu||[]).filter(n=>S.profile.menu.some(x=>x.name===n)),status:'ready',analysisOwner:null});
+  if(faceApproved)m.faceApproved=true;
+  if(faceCleared)m.faceCleared=true;
+  if(storePhotoAck)m.storePhotoAck=true;
+  if(faceBlocked(m)){m.excluded=true;addInbox({type:'face',mat:m.id});}
+  else if(faceApproved||faceCleared)m.excluded=false;
+}
 function fieldText(value){return String(value||'').trim();}
 function promotionBasicsReady(){return !!(fieldText(S.profile&&S.profile.name)&&fieldText(S.profile&&S.profile.area));}
 function canGenerate(f){return !!fieldText(f.topic)||selectedPhotoMats(f).length>0;}
@@ -2018,8 +2086,7 @@ async function preparePhoto(f=UI.flow,force=false){
     syncInputs();
     result.photos.forEach(info=>{
       const m=photos[info.index];if(!m)return;
-      Object.assign(m,{summary:info.summary,kind:info.kind,storePhoto:info.storePhoto,faces:info.faces,menu:info.menu.filter(n=>S.profile.menu.some(x=>x.name===n)),status:'ready',analysisOwner:null});
-      if(m.faces&&!m.faceApproved){m.excluded=true;addInbox({type:'face',mat:m.id});}
+      applyPhotoFlags(m,info);
       saveMat(m);
     });
     if(!Object.values(f.answers||{}).some(a=>String(a).trim()))f.prepQuestions=result.questions;
@@ -2116,7 +2183,7 @@ function viewV2LibraryScreen(){
   return viewV2Library({
     tab:made?'made':'mine', query:UI.libQ||'', sortLabel:UI.libSort==='pin'?'자주 쓰는 순':'최근 순',
     filters, empty:q?'찾는 자료가 없어요.':'아직 자료가 없어요.',
-    cards:list.map(m=>({id:m.id,title:(m.summary||m.text||'자료').slice(0,48),kind:m.kind||'',thumb:matPhoto(m),text:(m.text||m.summary||'정리하는 중이에요').slice(0,120),face:!!(m.faces&&!m.faceApproved),pinned:!!m.pinned,used:m.used?`글에 ${m.used}번 씀`:'아직 안 씀',excluded:!!m.excluded,archived:!!m.archived})),
+    cards:list.map(m=>({id:m.id,title:(m.summary||m.text||'자료').slice(0,48),kind:m.kind||'',thumb:matPhoto(m),text:(m.text||m.summary||'정리하는 중이에요').slice(0,120),face:faceBlocked(m),pinned:!!m.pinned,used:m.used?`글에 ${m.used}번 씀`:'아직 안 씀',excluded:!!m.excluded,archived:!!m.archived})),
     madeHtml, helpOpen:!!UI.libHelp,
   });
 }
@@ -2131,7 +2198,7 @@ function viewV2StatusScreen(){
   const end=new Date(mon);end.setDate(mon.getDate()+6);
   const sel=UI.statusDay;
   const list=sel?ps.filter(p=>dayKey(p.when)===sel):ps;
-  const faces=Object.values(M).filter(m=>m&&m.faces&&!m.faceApproved&&!m.archived);
+  const faces=Object.values(M).filter(m=>m&&faceBlocked(m)&&!m.archived);
   const todos=pendingActions().filter(x=>x.c==='blog'||x.acts.some(a=>a[0]==='copy')).map(x=>({title:x.c==='blog'?'블로그 게시 상태 확인':x.text,detail:x.p.topic||'',act:'openPost',value:x.p.id,post:x.p.id,channel:x.c,copy:true}));
   if(faces.length) todos.push({title:`얼굴 나온 사진 ${faces.length}장 확인`,detail:'동의받은 사진만 글에 써요',act:'editMat',value:faces[0].id,copy:false});
   const quota=freeMode&&FREE_QUOTA?`무료 사용 · 글 세트 ${FREE_QUOTA.used}/${FREE_QUOTA.limit}회 · 쇼츠 ${FREE_QUOTA.shortsUsed||0}/${FREE_QUOTA.shortsLimit||2}편`:QUOTA?formatMemberQuota(QUOTA):'';
@@ -2347,7 +2414,7 @@ function render(){
   $('#main').innerHTML=v==='landing'?viewLanding():v==='login'?viewLogin():v==='signup'?viewSignup():v==='account'?viewAccount():v==='setup'?viewSetup():v==='home'?viewHome():v==='library'?viewLibrary():v==='create'?viewCreate():v==='status'?viewStatus():viewStore();
   if(v==='landing') initLanding(); else stopLanding();
   if(v==='login'||v==='signup'||v==='account') setTimeout(()=>{const el=$('#authEmail')||$('#acctEmail');el&&el.focus();if(v==='signup')paintSignupRules();},0);
-  $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='libAdd'?libAddModal():UI.modal==='delMat'?delMatModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():UI.modal==='channelCred'?channelCredModal():UI.modal==='v2Resume'?v2ResumeModal():'';
+  $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='libAdd'?libAddModal():UI.modal==='delMat'?delMatModal():UI.modal==='photoNotice'?photoNoticeModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():UI.modal==='channelCred'?channelCredModal():UI.modal==='v2Resume'?v2ResumeModal():'';
   if(v==='create'&&UI.flow?.stage==='review'&&flowCreateStep(UI.flow)===3){mountMediaCards(render);mountPromotionImages(promotionContext(UI.flow),render);}
   if(v==='create'&&UI.flow?.stage==='review'&&flowCreateStep(UI.flow)===4)hydratePromotionImages(promotionContext(UI.flow),render);
   if(v==='create'&&UI.flow?.stage==='done'&&UI.v2Sheet==='blog')hydratePromotionImages(promotionContext(UI.flow,true),render);
@@ -2397,8 +2464,13 @@ function textModal(){return `<div class="modal-bg" data-act="closeModal"><div cl
 function libAddModal(){return viewV2LibAdd();}
 function delMatModal(){
   const m=M[UI.delAsk];
-  const name=m?(m.summary||m.kind||'이 자료'):'이 자료';
-  return `<div class="modal-bg" data-act="closeModal"><div class="modal prep-modal" role="dialog" aria-modal="true" aria-labelledby="dmh" data-stop="1"><h2 id="dmh">정말 삭제하시겠습니까?</h2><p class="small">${esc(name)}</p><div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" type="button" data-act="closeModal">취소</button><button class="btn primary" type="button" data-act="confirmDelMat">확인</button></div></div></div>`;
+  return v2NoticeDialog({
+    title:'이 사진을 지울까요?',
+    body:'자료함에서도 지워져요.',
+    photos:m&&(m.thumb||m.src==='photo')?[{id:m.id,src:m.thumb||'',order:1,reason:'',state:'',actions:[]}]:[],
+    primary:{label:'지우기',act:'confirmDelMat'},
+    secondary:{label:'취소',act:'closeModal'},
+  });
 }
 function snapEditDraft(){
   const m=M[UI.editId], prev=(UI.editDraft||{}).text, from=$('#emText');
@@ -2424,7 +2496,7 @@ function editMatModal(){
   const needText=editMatNeedsText(kind);
   return `<div class="modal-bg" data-act="closeModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="emh" data-stop="1">
     <div class="row between"><h2 id="emh">자료 수정</h2><button class="btn sm ghost" data-act="closeModal" aria-label="닫기">${ic('x',18)}</button></div>
-    <div class="mj-v2-libacts">${m.archived?`<p class="mj-v2-helptext">보관함에 있는 자료예요</p><button type="button" class="mj-v2-outline" data-act="unarchive" data-v="${m.id}">꺼내기</button>`:''}<button type="button" class="mj-v2-flow-go" data-act="useMat" data-v="${m.id}">이 자료로 글쓰기</button>${m.faces&&!m.faceApproved?`<button type="button" class="mj-v2-outline" data-act="approveFace" data-v="${m.id}">동의받았어요</button><button type="button" class="mj-v2-outline" data-act="excl" data-v="${m.id}">이 사진 쓰지 않기</button>`:''}<button type="button" class="mj-v2-outline" data-act="pin" data-v="${m.id}">${m.pinned?'고정 해제':'자주 쓰는 자료로 고정'}</button>${m.faces&&!m.faceApproved?'':`<button type="button" class="mj-v2-outline" data-act="excl" data-v="${m.id}">${m.excluded?'다시 쓰기':'글에 쓰지 않기'}</button>`}<button type="button" class="mj-v2-outline" data-act="delMat" data-v="${m.id}">지우기</button></div>
+    <div class="mj-v2-libacts">${m.archived?`<p class="mj-v2-helptext">보관함에 있는 자료예요</p><button type="button" class="mj-v2-outline" data-act="unarchive" data-v="${m.id}">꺼내기</button>`:''}<button type="button" class="mj-v2-flow-go" data-act="useMat" data-v="${m.id}">이 자료로 글쓰기</button>${faceBlocked(m)?`<button type="button" class="mj-v2-outline" data-act="approveFace" data-v="${m.id}">동의받았어요</button><button type="button" class="mj-v2-outline" data-act="clearFace" data-v="${m.id}">얼굴이 없어요</button><button type="button" class="mj-v2-outline" data-act="excl" data-v="${m.id}">이 사진 쓰지 않기</button>`:''}<button type="button" class="mj-v2-outline" data-act="pin" data-v="${m.id}">${m.pinned?'고정 해제':'자주 쓰는 자료로 고정'}</button>${faceBlocked(m)?'':`<button type="button" class="mj-v2-outline" data-act="excl" data-v="${m.id}">${m.excluded?'다시 쓰기':'글에 쓰지 않기'}</button>`}<button type="button" class="mj-v2-outline" data-act="delMat" data-v="${m.id}">지우기</button></div>
     <p class="small muted">종류·설명·연결된 메뉴를 고치면 다음 글부터 반영돼요. 사진 자체는 바꾸지 않아요.</p>
     ${matPhoto(m)?`<div class="row" style="justify-content:center"><img src="${matPhoto(m)}" alt="" style="max-width:100%;max-height:160px;border-radius:12px;object-fit:contain;background:#fff"></div>`:''}
     <div class="stack" style="gap:12px">
@@ -2831,7 +2903,7 @@ document.addEventListener('click',async e=>{
     case 'showGuide': S.guideHidden=false; persist(); render(); break;
     case 'textMat': UI.modal='text'; render(); setTimeout(()=>{const t=$('#tmText');t&&t.focus();},0); break;
     case 'saveText': { const t=$('#tmText').value; UI.modal=null; await ingestText(t); toast('자료함에 넣었어요. 정리할게요'); break; }
-    case 'closeModal': UI.modal=null; UI.delAsk=null; UI.editId=null; UI.editMenus=null; UI.editDraft=null; if(UI.flow&&UI.flow.stage==='input')setPhotoFromMats(UI.flow); render();void preparePhoto();break;
+    case 'closeModal': { const keepNotice=UI.modal==='photoNotice'; UI.modal=null; UI.delAsk=null; UI.editId=null; UI.editMenus=null; UI.editDraft=null; if(!keepNotice)UI.photoNotice=null; if(UI.flow&&UI.flow.stage==='input'&&!keepNotice)setPhotoFromMats(UI.flow); render(); if(!keepNotice)void preparePhoto(); break; }
     case 'filter': UI.filter=v; render(); break;
     case 'editMat': { const m=M[v]; if(!m||m.status==='pending')break; UI.editId=v; UI.editMenus=(m.menu||[]).slice(); UI.editDraft=null; UI.modal='editMat'; render(); setTimeout(()=>{const el=$('#emSummary');el&&el.focus();},0); break; }
     case 'editMatMenu': { const a=UI.editMenus||[]; UI.editMenus=a.includes(v)?a.filter(x=>x!==v):a.concat([v]); UI.editDraft=snapEditDraft(); render(); break; }
@@ -2864,6 +2936,13 @@ document.addEventListener('click',async e=>{
     case 'pickDone': { const f=UI.flow; UI.modal=null; setPhotoFromMats(f); if(f.photoMat)rememberCover(f.photoMat); if(f.stage==='review'){await doGenerate(false,true);} else {render();void preparePhoto(f);} break; }
     case 'pickPhotoOnly': { UI.modal=null; setPhotoFromMats(UI.flow); render();void preparePhoto(); break; }
     case 'unuse': { const f=UI.flow; f.mats=f.mats.filter(x=>x!==v); savePhotoSelection(f); render();void preparePhoto(f);break; }
+    case 'clearFace': { markFaceClear(M[v]); if(UI.modal==='photoNotice'){render();break;} render(); break; }
+    case 'noticeStoreOk': { const m=M[v]; if(!m)break; m.storePhotoAck=true; saveMat(m); persist(); render(); break; }
+    case 'noticeUseOnce': { const f=UI.flow; if(!f)break; f.photoOnce=f.photoOnce||[]; if(!f.photoOnce.includes(v))f.photoOnce.push(v); persistFlow(); render(); break; }
+    case 'noticeDrop': { const f=UI.flow; if(!f)break; f.mats=(f.mats||[]).filter(x=>x!==v); if(f.photoMat===v)f.photoMat=null; UI.photoNotice=UI.photoNotice||{ids:[],removed:[]}; UI.photoNotice.removed=(UI.photoNotice.removed||[]).concat(v); savePhotoSelection(f); render(); break; }
+    case 'noticeGenerate': { const f=UI.flow; if(!f)break; if(blockedPhotoMats(f).length){render();break;} UI.modal=null; UI.photoNotice=null; await doGenerate(); break; }
+    case 'noticeRepick': UI.modal=null; UI.photoNotice=null; UI.v2Prep='photo'; if(UI.flow)UI.flow.stage='input'; render(); window.scrollTo(0,0); break;
+    case 'noticeNoPhoto': { const f=UI.flow; if(!f)break; f.mats=(f.mats||[]).filter(id=>!(M[id]&&M[id].src==='photo')); f.photoMat=null; f.photo=null; UI.modal=null; UI.photoNotice=null; UI.v2Prep='idea'; savePhotoSelection(f); if(canGenerate(f)){await doGenerate();break;} render(); window.scrollTo(0,0); break; }
     case 'generate': if(UI.flow&&UI.flow.preparing){toast('사진 읽는 중…');break;} await doGenerate(); break;
     case 'addShortsPhoto': { const f=UI.flow; if(!f) break; f.stage='input'; f.createStep=1; UI.v2Prep='photo'; UI.view='create'; persistFlow(); render(); window.scrollTo(0,0); break; }
     case 'generateExample': await doGenerate(true); break;
@@ -2919,7 +2998,7 @@ document.addEventListener('click',async e=>{
     case 'v2Prep': UI.v2Prep=v==='idea'?'idea':'photo'; UI.v2Detail=false; render(); if(UI.v2Prep==='idea') void preparePhoto(); break;
     case 'v2Detail': UI.v2Detail=!UI.v2Detail; render(); break;
     case 'v2Note': UI.v2Note=!UI.v2Note; render(); break;
-    case 'approveFace': { const m=M[v]; if(!m) break; m.faceApproved=true; m.excluded=false; saveMat(m); S.inbox=(S.inbox||[]).filter(x=>!(x.type==='face'&&x.mat===m.id)); persist(); render(); break; }
+    case 'approveFace': { const m=M[v]; if(!m) break; m.faceApproved=true; m.faceCleared=false; m.excluded=false; saveMat(m); S.inbox=(S.inbox||[]).filter(x=>!(x.type==='face'&&x.mat===m.id)); persist(); render(); break; }
     case 'v2Retry': toast(exampleMode||UI.v2Preview?'예시 가게에서는 실제로 올라가지 않아요.':'이 채널은 올리기 화면에서 다시 보낼 수 있어요.'); break;
     case 'v2Resume': {
       UI.modal=null;
@@ -3100,6 +3179,7 @@ async function doGenerate(exampleOnly=false,force=false){
   f.generateError='';
   if(!exampleOnly&&!guestMode&&!shopHasIndustry()){stopGenerate(f,'업종을 먼저 골라주세요.');return;}
   if(!exampleOnly&&!guestMode&&!promotionBasicsReady()){stopGenerate(f,'가게 이름과 동네를 먼저 적어주세요.');return;}
+  if(!exampleOnly&&cap.sample&&blockedPhotoMats(f).length){openPhotoNotice(f);return;}
   const job=generationGate.start();f.job=job;
   const current=()=>generationGate.isCurrent(job)&&UI.flow===f&&UI.view==='create';
   try{
@@ -3109,8 +3189,8 @@ async function doGenerate(exampleOnly=false,force=false){
     if(!current())return;
     if(!exampleOnly&&!devWithoutAi()&&UI.aiProvider==='off'&&UI.aiStatus)applyAiProvider(resolveAiProvider(UI.aiStatus,null));
     const aiUnavailable=!exampleOnly&&(devWithoutAi()||!cap.sample);
-    const photos=selectedPhotoMats(f),blockedPhoto=photos.find(m=>m.archived||m.excluded||(m.faces&&!m.faceApproved)||(m.storePhoto===false&&!(f.photoAck&&m.id===f.photoMat)));
-    if(!exampleOnly&&!aiUnavailable&&blockedPhoto){stopGenerate(f,blockedPhoto.faces&&!blockedPhoto.faceApproved?'사진 속 사람의 동의를 확인하거나 해당 사진을 빼주세요.':'선택한 사진 중 홍보에 사용할 수 없는 자료가 있어요. 가게 사진으로 바꿔주세요.');return;}
+    const photos=selectedPhotoMats(f);
+    if(!exampleOnly&&!aiUnavailable&&blockedPhotoMats(f).length){openPhotoNotice(f);return;}
     const pm=M[f.photoMat],qs=flowQuestions(f);f.qa=[];Object.entries(f.answers||{}).forEach(([i,a])=>{if(a&&a.trim()&&qs[i]){f.qa.push({q:qs[i],a:a.trim()});if(!S.stories.some(x=>x.a===a.trim()))S.stories.push({q:qs[i],a:a.trim(),at:Date.now()});}});if(f.qa.length)persist();
     const sample=cap.sample,provider=UI.aiProvider;
     f.stage='gen';f.genMsg=photos.length?(guestMode?'사진을 읽어 SNS를 만들고 있어요':'사진과 기본 정보를 함께 읽어 SNS를 만들고 있어요'):'채널별로 글을 쓰고 있어요';render();window.scrollTo(0,0);
@@ -3126,9 +3206,9 @@ async function doGenerate(exampleOnly=false,force=false){
       const prompt=buildPhotoPromotionPrompt({storeInfo:profileText(),topic:f.topic,note:[f.note,...f.qa.map(x=>x.a)].filter(Boolean).join('\n'),audience:f.aud||[],reason:[...(f.why||[]),f.whyDetail].filter(Boolean).join(' · '),materials:matsText(f.mats.filter(id=>!photos.some(m=>m.id===id))),stories:S.stories.map(s=>s.a),photoCount:photos.length});
       const images=await Promise.all(photos.map(m=>photoBlob(m.thumb)));if(!current())return;
       const result=await sample.json(prompt,{task:'photoPromotion',modelTier:'default',images,signal:job.signal});if(!current())return;
-      result.photos.forEach(info=>{const m=photos[info.index];Object.assign(m,{summary:info.summary,kind:info.kind,storePhoto:info.storePhoto,faces:info.faces,menu:info.menu.filter(n=>S.profile.menu.some(x=>x.name===n)),status:'ready',analysisOwner:null});if(m.faces&&!m.faceApproved){m.excluded=true;addInbox({type:'face',mat:m.id});}saveMat(m);});
+      result.photos.forEach(info=>{const m=photos[info.index];if(!m)return;applyPhotoFlags(m,info);saveMat(m);});
       f.topic=f.topic.trim()||result.topic;f.topicAuto=true;
-      if(photos.some(m=>(m.faces&&!m.faceApproved)||(m.storePhoto===false&&!(f.photoAck&&m.id===f.photoMat))))throw new Error('사진을 분석했어요. 얼굴 사용 동의를 확인하거나 가게와 관련된 사진으로 바꾼 뒤 다시 만들어 주세요.');
+      if(blockedPhotoMats(f).length){openPhotoNotice(f);return;}
       r=formatPhotoDrafts(result.drafts);f.analyzedPhotos=photos.length;
       const quality=photoDraftQuality(r);
       if(quality.length){f.genMsg='채널별 길이·말투·방문 안내를 다듬고 있어요';render();try{r=formatPhotoDrafts(await sample.json(buildPhotoRevisionPrompt(prompt,{...result,drafts:r},quality),{task:'drafts',modelTier:'default',signal:job.signal}));}catch(e){if(e?.name==='AbortError')throw e;}if(!current())return;}
