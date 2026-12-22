@@ -596,21 +596,22 @@ export function v2NoticeDialog(input: {
   const photos = (input.photos || []).map((photo) => {
     const done = photo.state === "ok" ? "쓸 수 있어요 ✓" : photo.state === "removed" ? "뺐어요" : "";
     const actions = !done && photo.actions?.length
-      ? `<div class="mj-v2-row">${photo.actions.map((action) => noticeAct(action, action.act === "noticeDrop" || action.act === "unuse" ? "mj-v2-connect" : "mj-v2-chip")).join("")}</div>`
+      ? `<div class="mj-v2-row">${photo.actions.map((action) => noticeAct(action, "mj-v2-notice-act")).join("")}</div>`
       : "";
+    const undo = done ? ` <button type="button" class="mj-v2-notice-undo" data-act="noticeUndo" data-v="${esc(photo.id)}">되돌리기</button>` : "";
     return `<div class="mj-v2-notice-photo">
       <span class="mj-v2-notice-n">${photo.order}</span>
       ${photo.src ? `<img src="${esc(photo.src)}" alt="">` : ""}
       <div>
-        <p>${esc(done || photo.reason)}</p>
+        <p><span>${esc(done || photo.reason)}</span>${undo}</p>
         ${actions}
       </div>
     </div>`;
   }).join("");
-  return `<div class="mj-v2-sheetbg mj-v2-noticebg" data-act="closeModal">
-    <div class="mj-v2-sheet mj-v2-notice" role="dialog" aria-modal="true" aria-labelledby="mj-v2-notice-title" data-stop="1">
+  return `<div class="mj-v2-sheetbg mj-v2-noticebg" data-act="closeModal" role="dialog" aria-modal="true" aria-labelledby="mj-v2-notice-title">
+    <div class="mj-v2-sheet mj-v2-notice" data-stop="1">
       <div class="mj-v2-sheethead">
-        <h2 id="mj-v2-notice-title">${esc(input.title)}</h2>
+        <h2 id="mj-v2-notice-title" tabindex="-1">${esc(input.title)}</h2>
         <button type="button" class="mj-v2-notice-x" data-act="closeModal" aria-label="닫기">×</button>
       </div>
       <p class="mj-v2-notice-body">${esc(input.body)}</p>
@@ -659,8 +660,8 @@ export function createV2Photo(input: {
         <button type="button" data-act="photoAlbum"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0B6E8A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M20.5 16l-5-5-8 8.5"></path></svg>앨범에서 고르기</button>
       </div>
       <div class="mj-v2-card-head"><span>최근에 올린 사진</span><button type="button" class="mj-v2-link" data-act="openPicker">자료함 전체</button></div>
-      <div class="mj-v2-tiles">${tiles || `<p class="mj-v2-hint">${emptyHint}</p>`}</div>
-      <p class="mj-v2-hint">최대 5장 · 먼저 고른 사진이 대표가 돼요</p>
+      <div class="mj-v2-tiles">${tiles || `<p class="mj-v2-hint mj-v2-empty">${emptyHint}</p>`}</div>
+      <p class="mj-v2-hint">먼저 고른 사진이 대표가 돼요</p>
       ${v2FaceNotices(faces)}
       <button type="button" class="mj-v2-skip" data-act="v2Prep" data-v="idea">사진 없이 글부터 쓰기</button>
     </div>
