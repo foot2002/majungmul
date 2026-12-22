@@ -33,6 +33,8 @@ body:has(.mj-v2-noticebg){overflow:hidden}
   .mj-v2-notice{width:min(440px,calc(100vw - 48px));border-radius:20px;max-height:80vh;padding:12px 20px 20px}
 }
 .mj-v2-keep{background:#FDECEA;color:#B42318}
+.mj-v2-fieldhint{margin:8px 0 0;color:#C2410C;font-size:13px;font-weight:600;line-height:1.4}
+.mj-v2-tile:disabled,.mj-v2-sources button:disabled{opacity:.45;cursor:not-allowed}
 html, body { color-scheme: only light; }
 :root, :root[data-theme="light"] {
   --bg: #F3F4F6; --surface: #FFFFFF; --ink: #16181D; --muted: #5B6270; --line: #E3E6EA;
