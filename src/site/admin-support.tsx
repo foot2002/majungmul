@@ -497,7 +497,16 @@ export function AdminSupport({ onDenied, initialTab = "inquiries", hideTabs = fa
                   {open.photos.map((photo) =>
                     photo.url ? (
                       <figure key={photo.key}>
-                        <button type="button" onClick={() => setPhotoView({ url: photo.url!, downloadUrl: photo.downloadUrl, name: photo.name })}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPhotoView({
+                              url: photo.url!,
+                              ...(photo.downloadUrl ? { downloadUrl: photo.downloadUrl } : {}),
+                              ...(photo.name ? { name: photo.name } : {}),
+                            })
+                          }
+                        >
                           <img src={photo.url} alt={photo.name || "첨부 사진"} />
                         </button>
                         {photo.downloadUrl ? (

@@ -200,7 +200,7 @@ export async function handleFaqAdmin(request: Request, deps: { store?: FaqStore;
       frequent: Boolean(body.frequent),
       question: String(body.question || ""),
       answer: String(body.answer || ""),
-      sortOrder: Number.isFinite(Number(body.sortOrder)) ? Number(body.sortOrder) : undefined,
+      ...(Number.isFinite(Number(body.sortOrder)) ? { sortOrder: Number(body.sortOrder) } : {}),
     });
     return json({ ok: true, faq: adminFaq(faq) });
   } catch (error) {
