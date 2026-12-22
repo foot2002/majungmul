@@ -114,6 +114,7 @@ export function createV2Review(input: {
           <div class="mj-v2-card-head"><span>이번 글에 쓴 자료</span><button type="button" class="mj-v2-link" data-act="openPicker">바꾸고 다시 쓰기</button></div>
           <ul class="mj-v2-mats">${materials}</ul>
         </div>
+        ${input.example ? "" : `<button type="button" class="mj-v2-skip" data-act="remakeDrafts">다시 만들기</button>`}
       </div>
       <div class="mj-v2-editor" role="dialog" aria-label="직접 고치기">
         <div class="mj-v2-card-head"><span>직접 고치기</span><button type="button" class="mj-v2-close" data-act="v2Close">닫기</button></div>
@@ -338,7 +339,7 @@ export function createV2Shorts(input: {
         ${card("narration", "내레이션 쇼츠", "사진 + AI 목소리 + 자막. 메뉴 소개에 잘 맞아요.")}
         ${card("video", "영상 쇼츠", "사진이 움직이는 영상 + 음성 + 자막. 공간 소개에 잘 맞아요.")}
       </div>
-      <p class="mj-v2-allow"><b>${esc(input.allowance)}</b><span>${input.example ? "예시 가게는 샘플만 보여요. 횟수는 빠지지 않아요." : "다 만들어졌을 때만 빠져요. 실패하면 빠지지 않아요."}</span></p>
+      <p class="mj-v2-allow"><b>${esc(input.allowance)}</b><span>${input.example ? "예시 가게는 샘플만 보여요. 쇼츠 생성 횟수는 차감되지 않아요." : "다 만들어졌을 때만 차감돼요. 실패하면 차감되지 않아요."}</span></p>
       ${input.guestSignup ? `<button type="button" class="mj-v2-skip" data-act="guestShortsSignup">가입하기</button>` : ""}
       <button type="button" class="mj-v2-skip" data-act="v2Shorts" data-v="image">이번엔 쇼츠 없이 넘어가기</button>`;
   } else if (screen === "settings") {
@@ -390,7 +391,7 @@ export function createV2Shorts(input: {
       ${frame}
       <p class="mj-v2-hint">${esc(shortsSetupLine(input))}</p>
       <button type="button" class="mj-v2-skip" data-act="v2Shorts" data-v="settings">설정 바꿔서 다시 만들기</button>
-      <p class="mj-v2-hint">${input.example ? "예시에서는 다시 만들어도 횟수가 빠지지 않아요." : "다시 만들어 영상이 완성되면 1편이 더 빠져요."}</p>`;
+      <p class="mj-v2-hint">${input.example ? "예시에서는 다시 만들어도 쇼츠 생성 횟수는 차감되지 않아요." : "다시 만들어 영상이 완성되면 1편이 더 차감돼요."}</p>`;
     action = bar("이 쇼츠 쓰기", "v2Shorts", "use", input.note);
   } else if (screen === "failed") {
     const marks = shortsFailMarks(input.stage || input.failedStage || "");
@@ -398,7 +399,7 @@ export function createV2Shorts(input: {
     const rows = marks.map((step) => `<li class="${step.mark === "fail" ? "is-fail" : step.mark === "done" ? "is-done" : ""}">${stageMark(step.mark)}<b>${esc(step.label)}</b><span>${step.mark === "done" ? "완료" : step.mark === "fail" ? "멈춤" : "대기"}</span></li>`).join("");
     body = `<p class="mj-v2-lead">${esc(stopped)}에서 멈췄어요 · 잠시 뒤 다시 해 보세요</p>
       <ol class="mj-v2-stages" aria-label="멈춘 단계">${rows}</ol>
-      <p class="mj-v2-allow"><b>쇼츠 횟수는 빠지지 않았어요</b></p>
+      <p class="mj-v2-allow"><b>쇼츠 생성 횟수는 차감되지 않았어요</b></p>
       <button type="button" class="mj-v2-skip" data-act="v2Shorts" data-v="image">쇼츠 없이 넘어가기</button>`;
     action = bar("이어서 만들기", input.example ? "v2Shorts" : "shortsGenerate", input.example ? "settings" : "", input.note);
   } else {
@@ -605,6 +606,7 @@ export function createV2Idea(input: {
   audiences: { label: string; on: boolean }[];
   reasons: { label: string; on: boolean }[];
   allowance: string;
+  hasDrafts?: boolean;
 }): string {
   const title = input.guest ? "무료로 써 보기" : "새 글";
   const chips = (items: { label: string; on: boolean }[], act: string) => items.map((item) => `<button type="button" class="mj-v2-chip${item.on ? " is-on" : ""}" data-act="${act}" data-v="${esc(item.label)}" aria-pressed="${item.on}">${esc(item.label)}</button>`).join("");
@@ -619,7 +621,7 @@ export function createV2Idea(input: {
       ${input.audiences.length ? `<div class="mj-v2-card"><div class="mj-v2-card-head"><span>누구에게</span></div><div class="mj-v2-row">${chips(input.audiences, "tglAud")}</div></div>` : ""}
       ${input.reasons.length ? `<div class="mj-v2-card"><div class="mj-v2-card-head"><span>왜 지금</span></div><div class="mj-v2-row">${chips(input.reasons, "tglWhy")}</div></div>` : ""}
       <button type="button" class="mj-v2-connect" data-act="openPicker">참고 자료 넣기</button>
-      <button type="button" class="mj-v2-quiet" data-act="generate">이대로 글 만들기</button>`,
+      <button type="button" class="mj-v2-quiet" data-act="${input.hasDrafts ? "resumeReview" : "generate"}">${input.hasDrafts ? "만든 글 보기" : "이대로 글 만들기"}</button>`,
   }) : "";
   return `<section class="mj-v2${input.detailOpen ? " has-sheet" : ""}" aria-label="한 줄 확인">
     ${head(title, input.menuOpen, "v2Prep", 1, "photo", input.guest)}
@@ -639,7 +641,8 @@ export function createV2Idea(input: {
       <label class="mj-v2-label" for="fNote">한 줄 덧붙이기<span class="mj-v2-hint">안 써도 돼요. 가격·행사처럼 아직 모르는 것만</span><input id="fNote" class="mj-v2-input" value="${esc(input.note)}" placeholder="예: 이번 주만 포장하면 500원 할인"></label>
       <button type="button" class="mj-v2-more" data-act="v2Detail"><span><b>자세히 쓰기</b><span>AI 질문 ${input.questions.length}개 · 누구에게 · 왜 지금 · 참고 자료</span></span><span>›</span></button>
     </div>
-    ${bar("글 만들기", "generate", "", input.allowance)}
+    ${input.hasDrafts ? `<button type="button" class="mj-v2-skip" data-act="remakeDrafts">다시 만들기</button>` : ""}
+    ${bar(input.hasDrafts ? "만든 글 보기" : "글 만들기", input.hasDrafts ? "resumeReview" : "generate", "", input.hasDrafts ? "" : input.allowance)}
     ${sheet}
   </section>`;
 }

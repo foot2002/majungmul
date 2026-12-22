@@ -74,6 +74,7 @@ describe("create v2 step 2", () => {
     expect(html).toContain("다음: 쇼츠");
     expect(html).toContain("이번 글에 쓴 자료");
     expect(html).toContain("바꾸고 다시 쓰기");
+    expect(html).toContain("다시 만들기");
     expect(html).toContain("이렇게 보여요");
     expect(html).toContain("자동 저장됨");
     expect(html).toContain("처음부터 다시하기");
@@ -169,7 +170,7 @@ describe("create v2 steps 3 and 4", () => {
   it("shows the failed shorts actions", () => {
     const html = createV2Shorts({ ...shortsBase, screen: "failed", failedStage: "장면 이미지에서 멈췄어요" });
     expect(html).toContain("장면에서 멈췄어요 · 잠시 뒤 다시 해 보세요");
-    expect(html).toContain("쇼츠 횟수는 빠지지 않았어요");
+    expect(html).toContain("쇼츠 생성 횟수는 차감되지 않았어요");
     expect(html).toContain("이어서 만들기");
     expect(html).toContain("쇼츠 없이 넘어가기");
   });
@@ -264,7 +265,7 @@ describe("create v2 steps 3 and 4", () => {
       style: "menu", voice: "marin", music: "bright", images: "ai", provider: "openai", failedStage: "", videoUrl: "", promoMode: "original", stage: "",
     });
     expect(failed).toContain("장면에서 멈췄어요 · 잠시 뒤 다시 해 보세요");
-    expect(failed).toContain("쇼츠 횟수는 빠지지 않았어요");
+    expect(failed).toContain("쇼츠 생성 횟수는 차감되지 않았어요");
     expect(failed).toContain("이어서 만들기");
     expect(failed).toContain("쇼츠 없이 넘어가기");
   });
@@ -302,6 +303,15 @@ describe("create v2 step 1", () => {
     expect(guest).not.toContain(">한 줄<");
     expect(guest).toContain('aria-label="다른 주제"');
     expect(guest).toContain('aria-label="AI 제안"');
+    const kept = createV2Idea({
+      guest: true, menuOpen: false, detailOpen: false, noteEdit: false, shopGap: "", photo: "", photoCount: 0, seen: "",
+      topic: "유자 라떼", others: ["창가"], frequent: ["시즌 음료"], note: "",
+      industries: [], questions: [], audiences: [], reasons: [], allowance: "무료 0/5회", hasDrafts: true,
+    });
+    expect(kept).toContain("만든 글 보기");
+    expect(kept).toContain('data-act="resumeReview"');
+    expect(kept).toContain("다시 만들기");
+    expect(kept).not.toContain('data-act="generate"');
   });
 });
 

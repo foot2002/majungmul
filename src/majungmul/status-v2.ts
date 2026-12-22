@@ -16,6 +16,8 @@ export function viewV2Status(input: {
   placeNote: string;
   placeOpen: boolean;
   placeLogs: string;
+  placeDir?: string;
+  placeCall?: string;
 }) {
   const chev = v2Icon("chev", 18);
   return `<div class="mj-v2-status">
@@ -62,8 +64,8 @@ export function viewV2Status(input: {
     </section>
     ${input.placeOpen ? `<div class="mj-v2-sheetbg" data-act="v2PlaceClose"><div class="mj-v2-sheet" role="dialog" aria-modal="true" data-stop="1">
       <div class="mj-v2-sheethead"><h2>플레이스 숫자 적기</h2><button type="button" data-act="v2PlaceClose" aria-label="닫기">${v2Icon("x", 22)}</button></div>
-      <label class="mj-v2-field"><span>이번 주 길찾기</span><input id="psDir" class="mj-v2-input" inputmode="numeric"></label>
-      <label class="mj-v2-field"><span>이번 주 전화</span><input id="psCall" class="mj-v2-input" inputmode="numeric"></label>
+      <label class="mj-v2-field"><span>이번 주 길찾기</span><input id="psDir" class="mj-v2-input" inputmode="numeric" value="${esc(input.placeDir || "")}"></label>
+      <label class="mj-v2-field"><span>이번 주 전화</span><input id="psCall" class="mj-v2-input" inputmode="numeric" value="${esc(input.placeCall || "")}"></label>
       <button type="button" class="mj-v2-flow-go" data-act="savePs">기록하기</button>
     </div></div>` : ""}
   </div>`;
