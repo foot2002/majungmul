@@ -287,6 +287,8 @@ describe("create v2 step 1", () => {
     expect(photo).toContain("자료함 전체");
     expect(photo).toContain("사진 없이 글부터 쓰기");
     expect(photo).toContain("얼굴이 나온 사진은 손님 동의가 필요해요 · 가게와 관련된 사진만 써요 · 최대 5장");
+    expect(photo).toContain("먼저 고른 사진이 대표가 돼요");
+    expect(photo).not.toContain("최대 5장 · 먼저 고른 사진이 대표가 돼요");
     expect(photo).toContain("1/4 기본 입력");
     const faced = createV2Photo({
       selected: [{ id: "a", src: "/a.png", order: 1, face: true }],

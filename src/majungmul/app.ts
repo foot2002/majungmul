@@ -1869,14 +1869,29 @@ function photoBlockActions(reason,id){
 }
 function blockedPhotoMats(f){return selectedPhotoMats(f).filter(m=>photoBlockReason(m,f));}
 function usablePhotoCount(f){return selectedPhotoMats(f).filter(m=>!photoBlockReason(m,f)).length;}
+function rememberNoticeOpener(){
+  const el=document.activeElement;
+  UI.noticeOpener=el&&el.dataset?{act:el.dataset.act||'',v:el.dataset.v||''}:null;
+  UI.noticeFocusOpen=true;
+}
+function restoreNoticeOpener(){
+  const opener=UI.noticeOpener; UI.noticeOpener=null; UI.noticeFocusBack=opener||{act:'generate',v:''};
+}
+function rememberNoticeUndo(id){
+  const m=M[id],f=UI.flow; if(!m||!UI.photoNotice)return;
+  UI.photoNotice.undo=UI.photoNotice.undo||{};
+  if(UI.photoNotice.undo[id])return;
+  UI.photoNotice.undo[id]={faceApproved:!!m.faceApproved,faceCleared:!!m.faceCleared,excluded:!!m.excluded,storePhotoAck:!!m.storePhotoAck,photoOnce:photoOnce(f,id),mats:(f&&f.mats||[]).slice(),photoMat:f&&f.photoMat||null,removed:(UI.photoNotice.removed||[]).includes(id)};
+}
 function openPhotoNotice(f){
   const selected=selectedPhotoMats(f);
   const blocked=blockedPhotoMats(f);
-  const prev=UI.photoNotice||{ids:[],removed:[],orders:{}};
+  const prev=UI.photoNotice||{ids:[],removed:[],orders:{},undo:{}};
   const orders={...(prev.orders||{})};
   selected.forEach((m,i)=>{orders[m.id]=i+1;});
   const ids=[...new Set((prev.ids||[]).concat(blocked.map(m=>m.id)))].filter(id=>M[id]);
-  UI.photoNotice={ids,removed:prev.removed||[],orders};
+  if(UI.modal!=='photoNotice')rememberNoticeOpener();
+  UI.photoNotice={ids,removed:prev.removed||[],orders,undo:prev.undo||{}};
   UI.modal='photoNotice';
   f.stage='input';
   f.generateError='';
@@ -1896,7 +1911,7 @@ function photoNoticeModal(){
   const usable=usablePhotoCount(f);
   const title=blocked?`사진 ${blocked}장은 지금 쓸 수 없어요`:usable?'이제 사진을 쓸 수 있어요':'쓸 수 있는 사진이 없어요';
   return v2NoticeDialog({
-    title, body:'사진마다 이유를 보고 골라 주세요.', photos,
+    title, body:blocked?'사진마다 이유를 보고 골라 주세요.':usable?'이대로 글을 만들 수 있어요.':'사진을 다시 골라 주세요.', photos,
     primary:usable?{label:`${usable}장으로 글 만들기`,act:'noticeGenerate'}:{label:'사진 다시 고르기',act:'noticeRepick'},
     secondary:usable?{label:'사진 다시 고르기',act:'noticeRepick'}:{label:'사진 없이 글부터 쓰기',act:'noticeNoPhoto'},
   });
@@ -2415,6 +2430,8 @@ function render(){
   if(v==='landing') initLanding(); else stopLanding();
   if(v==='login'||v==='signup'||v==='account') setTimeout(()=>{const el=$('#authEmail')||$('#acctEmail');el&&el.focus();if(v==='signup')paintSignupRules();},0);
   $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='libAdd'?libAddModal():UI.modal==='delMat'?delMatModal():UI.modal==='photoNotice'?photoNoticeModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():UI.modal==='channelCred'?channelCredModal():UI.modal==='v2Resume'?v2ResumeModal():'';
+  if(UI.noticeFocusOpen){UI.noticeFocusOpen=false;const title=$('#mj-v2-notice-title');if(title)title.focus();}
+  if(UI.noticeFocusBack){const back=UI.noticeFocusBack;UI.noticeFocusBack=null;const node=back.act?document.querySelector(back.v?`[data-act="${back.act}"][data-v="${back.v}"]`:`[data-act="${back.act}"]`):null;if(node)node.focus();}
   if(v==='create'&&UI.flow?.stage==='review'&&flowCreateStep(UI.flow)===3){mountMediaCards(render);mountPromotionImages(promotionContext(UI.flow),render);}
   if(v==='create'&&UI.flow?.stage==='review'&&flowCreateStep(UI.flow)===4)hydratePromotionImages(promotionContext(UI.flow),render);
   if(v==='create'&&UI.flow?.stage==='done'&&UI.v2Sheet==='blog')hydratePromotionImages(promotionContext(UI.flow,true),render);
@@ -2903,7 +2920,7 @@ document.addEventListener('click',async e=>{
     case 'showGuide': S.guideHidden=false; persist(); render(); break;
     case 'textMat': UI.modal='text'; render(); setTimeout(()=>{const t=$('#tmText');t&&t.focus();},0); break;
     case 'saveText': { const t=$('#tmText').value; UI.modal=null; await ingestText(t); toast('자료함에 넣었어요. 정리할게요'); break; }
-    case 'closeModal': { const keepNotice=UI.modal==='photoNotice'; UI.modal=null; UI.delAsk=null; UI.editId=null; UI.editMenus=null; UI.editDraft=null; if(!keepNotice)UI.photoNotice=null; if(UI.flow&&UI.flow.stage==='input'&&!keepNotice)setPhotoFromMats(UI.flow); render(); if(!keepNotice)void preparePhoto(); break; }
+    case 'closeModal': { const keepNotice=UI.modal==='photoNotice'; const wasNotice=UI.modal==='photoNotice'||UI.modal==='delMat'; UI.modal=null; UI.delAsk=null; UI.editId=null; UI.editMenus=null; UI.editDraft=null; if(!keepNotice)UI.photoNotice=null; if(wasNotice)restoreNoticeOpener(); if(UI.flow&&UI.flow.stage==='input'&&!keepNotice)setPhotoFromMats(UI.flow); render(); if(!keepNotice)void preparePhoto(); break; }
     case 'filter': UI.filter=v; render(); break;
     case 'editMat': { const m=M[v]; if(!m||m.status==='pending')break; UI.editId=v; UI.editMenus=(m.menu||[]).slice(); UI.editDraft=null; UI.modal='editMat'; render(); setTimeout(()=>{const el=$('#emSummary');el&&el.focus();},0); break; }
     case 'editMatMenu': { const a=UI.editMenus||[]; UI.editMenus=a.includes(v)?a.filter(x=>x!==v):a.concat([v]); UI.editDraft=snapEditDraft(); render(); break; }
@@ -2911,8 +2928,8 @@ document.addEventListener('click',async e=>{
     case 'pin': { const m=M[v]; m.pinned=!m.pinned; if(m.pinned)m.excluded=false; saveMat(m); render(); toast(m.pinned?'이 자료를 먼저 골라요':'고정을 풀었어요'); break; }
     case 'excl': { const m=M[v]; m.excluded=!m.excluded; if(m.excluded)m.pinned=false; saveMat(m); render(); break; }
     case 'unarchive': { const m=M[v]; if(!m) break; const ends=m.ends; m.archived=false; m.lastUsed=Date.now(); if(m.ends&&new Date(m.ends).getTime()<Date.now())m.ends=null; saveMat(m); UI.modal=null; render(); toast('자료함으로 꺼냈어요',()=>{m.archived=true;m.ends=ends;saveMat(m);render();}); break; }
-    case 'delMat': UI.delAsk=v; UI.libMore=null; UI.modal='delMat'; render(); break;
-    case 'confirmDelMat': { const id=UI.delAsk; if(!id||(!M[id]&&!AUTH.user)){UI.modal=null; UI.delAsk=null; render(); break;} UI.modal=null; UI.delAsk=null; const deleted=await deleteMat(id); if(deleted&&UI.flow){UI.flow.mats=(UI.flow.mats||[]).filter(x=>x!==id); if(UI.flow.photoMat===id) UI.flow.photoMat=null; setPhotoFromMats(UI.flow);} render(); if(deleted)toast(USE_RDS&&AUTH.user?'자료를 지웠어요. 내 계정에서도 지워져요':'자료를 지웠어요'); break; }
+    case 'delMat': rememberNoticeOpener(); UI.delAsk=v; UI.libMore=null; UI.modal='delMat'; render(); break;
+    case 'confirmDelMat': { const id=UI.delAsk; if(!id||(!M[id]&&!AUTH.user)){UI.modal=null; UI.delAsk=null; restoreNoticeOpener(); render(); break;} UI.modal=null; UI.delAsk=null; restoreNoticeOpener(); const deleted=await deleteMat(id); if(deleted&&UI.flow){UI.flow.mats=(UI.flow.mats||[]).filter(x=>x!==id); if(UI.flow.photoMat===id) UI.flow.photoMat=null; setPhotoFromMats(UI.flow);} render(); if(deleted)toast(USE_RDS&&AUTH.user?'자료를 지웠어요. 내 계정에서도 지워져요':'자료를 지웠어요'); break; }
     case 'saveStore': { const ok=await persist(true); toast(ok===false?'클라우드 저장에 실패했어요':'가게 정보를 저장했어요'); break; }
     case 'tone': S.profile.tone=v; persist(); render(); break;
     case 'addMenu': { const n=$('#mName').value.trim(),pr=parseMenuPrice($('#mPrice').value); if(!n||pr===null){toast('메뉴 이름과 올바른 원 단위 가격을 적어주세요');break;} S.profile.menu=applyMenuImport(S.profile.menu,[{name:n,price:String(pr),ok:true}]).menu; S.example=false; persist(true); render(); break; }
@@ -2936,13 +2953,14 @@ document.addEventListener('click',async e=>{
     case 'pickDone': { const f=UI.flow; UI.modal=null; setPhotoFromMats(f); if(f.photoMat)rememberCover(f.photoMat); if(f.stage==='review'){await doGenerate(false,true);} else {render();void preparePhoto(f);} break; }
     case 'pickPhotoOnly': { UI.modal=null; setPhotoFromMats(UI.flow); render();void preparePhoto(); break; }
     case 'unuse': { const f=UI.flow; f.mats=f.mats.filter(x=>x!==v); savePhotoSelection(f); render();void preparePhoto(f);break; }
-    case 'clearFace': { markFaceClear(M[v]); if(UI.modal==='photoNotice'){render();break;} render(); break; }
-    case 'noticeStoreOk': { const m=M[v]; if(!m)break; m.storePhotoAck=true; saveMat(m); persist(); render(); break; }
-    case 'noticeUseOnce': { const f=UI.flow; if(!f)break; f.photoOnce=f.photoOnce||[]; if(!f.photoOnce.includes(v))f.photoOnce.push(v); persistFlow(); render(); break; }
-    case 'noticeDrop': { const f=UI.flow; if(!f)break; f.mats=(f.mats||[]).filter(x=>x!==v); if(f.photoMat===v)f.photoMat=null; UI.photoNotice=UI.photoNotice||{ids:[],removed:[]}; UI.photoNotice.removed=(UI.photoNotice.removed||[]).concat(v); savePhotoSelection(f); render(); break; }
-    case 'noticeGenerate': { const f=UI.flow; if(!f)break; if(blockedPhotoMats(f).length){render();break;} UI.modal=null; UI.photoNotice=null; await doGenerate(); break; }
-    case 'noticeRepick': UI.modal=null; UI.photoNotice=null; UI.v2Prep='photo'; if(UI.flow)UI.flow.stage='input'; render(); window.scrollTo(0,0); break;
-    case 'noticeNoPhoto': { const f=UI.flow; if(!f)break; f.mats=(f.mats||[]).filter(id=>!(M[id]&&M[id].src==='photo')); f.photoMat=null; f.photo=null; UI.modal=null; UI.photoNotice=null; UI.v2Prep='idea'; savePhotoSelection(f); if(canGenerate(f)){await doGenerate();break;} render(); window.scrollTo(0,0); break; }
+    case 'clearFace': { if(UI.modal==='photoNotice')rememberNoticeUndo(v); markFaceClear(M[v]); if(UI.modal==='photoNotice'){render();break;} render(); break; }
+    case 'noticeStoreOk': { const m=M[v]; if(!m)break; rememberNoticeUndo(v); m.storePhotoAck=true; saveMat(m); persist(); render(); break; }
+    case 'noticeUseOnce': { const f=UI.flow; if(!f)break; rememberNoticeUndo(v); f.photoOnce=f.photoOnce||[]; if(!f.photoOnce.includes(v))f.photoOnce.push(v); persistFlow(); render(); break; }
+    case 'noticeDrop': { const f=UI.flow; if(!f)break; rememberNoticeUndo(v); f.mats=(f.mats||[]).filter(x=>x!==v); if(f.photoMat===v)f.photoMat=null; UI.photoNotice=UI.photoNotice||{ids:[],removed:[]}; UI.photoNotice.removed=(UI.photoNotice.removed||[]).concat(v); savePhotoSelection(f); render(); break; }
+    case 'noticeUndo': { const f=UI.flow, snap=UI.photoNotice&&UI.photoNotice.undo&&UI.photoNotice.undo[v], m=M[v]; if(!f||!snap||!m)break; m.faceApproved=snap.faceApproved; m.faceCleared=snap.faceCleared; m.excluded=snap.excluded; m.storePhotoAck=snap.storePhotoAck; f.photoOnce=(f.photoOnce||[]).filter(id=>id!==v); if(snap.photoOnce)f.photoOnce.push(v); if(snap.mats){f.mats=snap.mats.slice(); f.photoMat=snap.photoMat;} UI.photoNotice.removed=(UI.photoNotice.removed||[]).filter(id=>id!==v); delete UI.photoNotice.undo[v]; saveMat(m); persist(); persistFlow(); setPhotoFromMats(f); render(); break; }
+    case 'noticeGenerate': { const f=UI.flow; if(!f)break; if(blockedPhotoMats(f).length){render();break;} UI.modal=null; UI.photoNotice=null; restoreNoticeOpener(); await doGenerate(); break; }
+    case 'noticeRepick': UI.modal=null; UI.photoNotice=null; restoreNoticeOpener(); UI.v2Prep='photo'; if(UI.flow)UI.flow.stage='input'; render(); window.scrollTo(0,0); break;
+    case 'noticeNoPhoto': { const f=UI.flow; if(!f)break; f.mats=(f.mats||[]).filter(id=>!(M[id]&&M[id].src==='photo')); f.photoMat=null; f.photo=null; UI.modal=null; UI.photoNotice=null; restoreNoticeOpener(); UI.v2Prep='idea'; savePhotoSelection(f); if(canGenerate(f)){await doGenerate();break;} render(); window.scrollTo(0,0); break; }
     case 'generate': if(UI.flow&&UI.flow.preparing){toast('사진 읽는 중…');break;} await doGenerate(); break;
     case 'addShortsPhoto': { const f=UI.flow; if(!f) break; f.stage='input'; f.createStep=1; UI.v2Prep='photo'; UI.view='create'; persistFlow(); render(); window.scrollTo(0,0); break; }
     case 'generateExample': await doGenerate(true); break;
@@ -2998,7 +3016,7 @@ document.addEventListener('click',async e=>{
     case 'v2Prep': UI.v2Prep=v==='idea'?'idea':'photo'; UI.v2Detail=false; render(); if(UI.v2Prep==='idea') void preparePhoto(); break;
     case 'v2Detail': UI.v2Detail=!UI.v2Detail; render(); break;
     case 'v2Note': UI.v2Note=!UI.v2Note; render(); break;
-    case 'approveFace': { const m=M[v]; if(!m) break; m.faceApproved=true; m.faceCleared=false; m.excluded=false; saveMat(m); S.inbox=(S.inbox||[]).filter(x=>!(x.type==='face'&&x.mat===m.id)); persist(); render(); break; }
+    case 'approveFace': { const m=M[v]; if(!m) break; if(UI.modal==='photoNotice')rememberNoticeUndo(v); m.faceApproved=true; m.faceCleared=false; m.excluded=false; saveMat(m); S.inbox=(S.inbox||[]).filter(x=>!(x.type==='face'&&x.mat===m.id)); persist(); render(); break; }
     case 'v2Retry': toast(exampleMode||UI.v2Preview?'예시 가게에서는 실제로 올라가지 않아요.':'이 채널은 올리기 화면에서 다시 보낼 수 있어요.'); break;
     case 'v2Resume': {
       UI.modal=null;

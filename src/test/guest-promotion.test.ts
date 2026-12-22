@@ -363,6 +363,12 @@ it("shows the consent action when photo analysis requires approval", async () =>
   expect(promotionCalls()).toHaveLength(1);
   fireEvent.click(el("[data-act=approveFace]"));
   await waitFor(() => expect(document.body.textContent).toContain("쓸 수 있어요"));
+  expect(document.body.textContent).toContain("이대로 글을 만들 수 있어요.");
+  expect(document.querySelector("[data-act=noticeUndo]")).toBeInTheDocument();
+  fireEvent.click(el("[data-act=noticeUndo]"));
+  await waitFor(() => expect(document.body.textContent).toContain("얼굴이 보여요"));
+  fireEvent.click(el("[data-act=approveFace]"));
+  await waitFor(() => expect(document.body.textContent).toContain("쓸 수 있어요"));
   fireEvent.click(el("[data-act=noticeGenerate]"));
   await expectReview();
 });
