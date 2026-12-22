@@ -298,7 +298,7 @@ export function viewV2Fill(input: {
     body = `<div><h1>어떤 말투로 쓸까요?</h1><p>예시 문장을 보고 골라 주세요.</p></div>
       <div class="mj-v2-picks">${tones.map(([id, label, desc, sample]) => `<button type="button" class="mj-v2-pick${input.tone === id ? " is-on" : ""}" data-act="tone" data-v="${id}" role="radio" aria-checked="${input.tone === id}"><span><b>${label}</b><span>${desc}</span><em>${sample}</em></span><i></i></button>`).join("")}</div>`;
   } else {
-    body = `<div class="mj-v2-done"><span>${v2Icon("check", 36, 2.6)}</span><h1>준비 끝!</h1><p>이제 글이 ${esc(input.shop || "우리 가게")}답게 나와요. 정보는 우리 가게에서 언제든 고칠 수 있어요.</p><div class="mj-v2-donebits">${input.doneBits.map((bit) => `<span class="mj-v2-pill">${esc(bit)}</span>`).join("")}</div><button type="button" class="mj-v2-textlink" data-act="v2FillLater">우리 가게 보기</button></div>`;
+    body = `<div class="mj-v2-done"><span>${v2Icon("check", 36, 2.6)}</span><h1>준비 끝!</h1><p>이제 글이 ${esc(input.shop || "우리 가게")}답게 나와요. 정보는 우리 가게에서 언제든 고칠 수 있어요.</p><div class="mj-v2-donebits">${input.doneBits.map((bit) => `<span class="mj-v2-pill">${esc(bit)}</span>`).join("")}</div><button type="button" class="mj-v2-outline" data-act="v2Panel" data-v="channels">채널 연결하기</button><button type="button" class="mj-v2-textlink" data-act="v2FillLater">우리 가게 보기</button></div>`;
   }
   return flowShell({ title: "가게 정보", later: !edit && input.step < 8, back, step: input.step, edit, body, action, actionLabel, save: input.save });
 }
@@ -347,18 +347,18 @@ export function viewV2StorePanel(input: {
         <div class="mj-v2-channel"><span class="mj-v2-mark" style="background:#03C75A">N</span><div>
           <b>네이버 블로그</b><span>글을 복사해서 블로그에 붙여 넣어요</span>
           <label class="mj-v2-field"><span class="sr">블로그 주소</span><input class="mj-v2-input" data-sns="blog" value="${esc(input.blogUrl)}" placeholder="예) https://blog.naver.com/store" inputmode="url"></label>
-          <a class="mj-v2-chlink" href="/guide/accounts/blog">블로그 만드는 법 ›</a>
+          <a class="mj-v2-chlink" href="/guide/accounts/blog" target="_blank" rel="noopener noreferrer">블로그 만드는 법 ›</a>
         </div></div>
         <div class="mj-v2-channel"><span class="mj-v2-mark" style="background:#03C75A">P</span><div>
           <b>플레이스 소식</b><span>스마트플레이스에서 블로그를 한 번 연결해 두면, 블로그 글이 소식에 떠요</span>
           <button type="button" class="mj-v2-switchrow" data-act="v2Place" role="switch" aria-checked="${input.placeOn}"><span>연결해 두었어요</span><i class="${input.placeOn ? "is-on" : ""}"></i></button>
-          <a class="mj-v2-chlink" href="/guide/accounts/smartplace">연결 방법 보기 ›</a>
+          <a class="mj-v2-chlink" href="/guide/accounts/smartplace" target="_blank" rel="noopener noreferrer">연결 방법 보기 ›</a>
         </div></div>
       </section>
       <section class="mj-v2-home-card">
         <h2>바로 올리는 곳</h2>
         ${input.channels.map((item) => `<button type="button" class="mj-v2-row" data-act="openChannelCred" data-v="${esc(item.id)}"><span class="mj-v2-mark" style="background:${esc(item.color)}">${esc(item.mark)}</span><span><b>${esc(item.name)}</b><span>${esc(item.detail)}</span></span><em class="mj-v2-chstate">${esc(item.state)}</em></button>`).join("")}
-        <a class="mj-v2-chlink" href="/guide/accounts">계정이 없나요? 만드는 법 보기 ›</a>
+        <a class="mj-v2-chlink" href="/guide/accounts" target="_blank" rel="noopener noreferrer">계정이 없나요? 만드는 법 보기 ›</a>
       </section>`;
   } else {
     const options = [

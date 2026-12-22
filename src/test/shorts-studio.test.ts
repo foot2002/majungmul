@@ -53,6 +53,10 @@ vi.mock("../majungmul/shorts-renderer", () => ({
   shortsTimeline: () => [],
   recordReferenceShorts: mocks.record,
   prepareShortsAudio: mocks.prepareAudio,
+  holdShortsScreen: async () => false,
+  releaseShortsScreen: () => {},
+  shortsScreenHeld: () => false,
+  shortsWakeLockSupported: () => false,
 }));
 const brief = {
   name: "온기카페",

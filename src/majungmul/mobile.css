@@ -1,4 +1,13 @@
 /* Responsive overrides shared by the production and development screens. */
+.mj-v2-tilewrap{position:relative}
+.mj-v2-tilewrap .mj-v2-tile{width:100%}
+.mj-v2-tile-del,.mj-v2-libdel{border:0;background:rgba(10,42,51,.78);color:#fff;font-size:12px;font-weight:600;border-radius:8px;padding:4px 8px}
+.mj-v2-tile-del{position:absolute;top:8px;left:8px;z-index:1}
+.mj-v2-libitem{position:relative;min-width:0}
+.mj-v2-libitem .mj-v2-libcard{display:block;width:100%}
+.mj-v2-libdel{position:absolute;top:8px;left:8px;z-index:1}
+.mj-v2-reading,.mj-v2-keep{margin:0 0 12px;padding:12px 14px;border-radius:12px;background:#FFF6DB;color:#6B4A00;font-weight:700}
+.mj-v2-keep{background:#FDECEA;color:#B42318}
 html, body { color-scheme: only light; }
 :root, :root[data-theme="light"] {
   --bg: #F3F4F6; --surface: #FFFFFF; --ink: #16181D; --muted: #5B6270; --line: #E3E6EA;

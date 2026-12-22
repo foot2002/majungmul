@@ -22,6 +22,50 @@ export type ShortsProject = {
 };
 export type ShortsTiming = { start: number; end: number; speechStart: number; rate: number };
 
+type ScreenWakeLock = { release: () => Promise<void> };
+let shortsWakeLock: ScreenWakeLock | null = null;
+let shortsWantLock = false;
+let shortsLockWatching = false;
+
+export function shortsWakeLockSupported() {
+  return typeof navigator !== "undefined" && !!(navigator as Navigator & { wakeLock?: { request?: unknown } }).wakeLock?.request;
+}
+
+function onShortsVisible() {
+  if (shortsWantLock && typeof document !== "undefined" && document.visibilityState === "visible") void holdShortsScreen();
+}
+
+export async function holdShortsScreen() {
+  if (!shortsWakeLockSupported()) return false;
+  shortsWantLock = true;
+  if (!shortsLockWatching && typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onShortsVisible);
+    shortsLockWatching = true;
+  }
+  try {
+    shortsWakeLock = await (navigator as Navigator & { wakeLock: { request: (type: "screen") => Promise<ScreenWakeLock> } }).wakeLock.request("screen");
+    return true;
+  } catch {
+    shortsWakeLock = null;
+    return false;
+  }
+}
+
+export function releaseShortsScreen() {
+  shortsWantLock = false;
+  if (shortsLockWatching && typeof document !== "undefined") {
+    document.removeEventListener("visibilitychange", onShortsVisible);
+    shortsLockWatching = false;
+  }
+  const held = shortsWakeLock;
+  shortsWakeLock = null;
+  if (held) void held.release().catch(() => {});
+}
+
+export function shortsScreenHeld() {
+  return !!shortsWakeLock;
+}
+
 /** Real decoded speech durations determine scene boundaries. Never truncate speech. */
 export function shortsTimeline(durations: number[]): ShortsTiming[] {
   if (

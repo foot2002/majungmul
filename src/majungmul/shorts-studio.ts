@@ -26,10 +26,14 @@ import { cacheShortsVideo, releaseShortsVideos } from "./shorts-video";
 import { mediaAccount, uploadMemberFile } from "@/lib/member-media-client";
 import { refreshMemberMediaLibrary } from "./member-media-library";
 import {
+  holdShortsScreen,
   paintShortsFrame,
   prepareShortsAudio,
   recordReferenceShorts,
+  releaseShortsScreen,
+  shortsScreenHeld,
   shortsTimeline,
+  shortsWakeLockSupported,
   type ShortsAsset,
 } from "./shorts-renderer";
 
@@ -312,6 +316,7 @@ export function shortsStudioSnapshot() {
     provider: (provider === "anthropic" ? "anthropic" : "openai") as "openai" | "anthropic",
     shortsLeft: shortsPoints ? shortsLeft(shortsPoints.balance, pointCost) : null,
     guestNote: guestShortsNote,
+    wakeLock: shortsScreenHeld() || shortsWakeLockSupported(),
   };
 }
 
@@ -322,7 +327,15 @@ export function shortsStudioHtml(next: MediaBrief) {
     key = nextKey;
     brief = next;
   }
-  if (!next.photos.length) return "";
+  if (!next.photos.length) {
+    return `<section class="shorts-studio shorts-layout stack" aria-label="쇼츠 사진 필요">
+      <div class="mk-card"><div class="mk-body">
+        <h2>사진을 1장 이상 골라 주세요</h2>
+        <p class="small">쇼츠는 사진이 있어야 만들 수 있어요.</p>
+        <button type="button" class="btn primary" data-act="addShortsPhoto">사진 추가</button>
+      </div></div>
+    </section>`;
+  }
   const busy = !!job,
     selected = status?.providers.find((p) => p.id === provider);
   const incomplete = error === "쇼츠를 다 만들지 못했어요";
@@ -392,7 +405,7 @@ export function shortsStudioHtml(next: MediaBrief) {
         ${result && !busy && !error ? `<!-- 다시 생성 버튼 숨김: ${generateButton} -->` : generateButton}
         ${demo && result && !busy ? `<video class="shorts-output" controls playsinline src="${result.url}" aria-label="예시 15초 쇼츠"></video>` : ""}
         ${!demo && !videoMimeType(true) ? '<p class="small">영상 생성은 최신 Chrome 또는 Safari에서 이용해 주세요.</p>' : ""}
-        ${busy ? `<div class="stack" role="status"><b id="shortsStage">${esc(stage)}</b><progress id="shortsProgress" max="15" value="0" ${stage.startsWith("영상 합성") ? "" : "hidden"}></progress><button class="btn sm" data-act="shortsCancel">만들기 취소</button><p class="xs muted">완성될 때까지 화면을 열어두세요. 장면과 음성을 준비한 뒤 영상까지 자동으로 만들어요.</p></div>` : ""}
+        ${busy ? `<div class="stack" role="status"><b id="shortsStage">${esc(stage)}</b><progress id="shortsProgress" max="15" value="0" ${stage.startsWith("영상 합성") ? "" : "hidden"}></progress><button class="btn sm" data-act="shortsCancel">만들기 취소</button>${shortsWakeLockSupported() ? `<p class="xs muted">만드는 동안 화면이 꺼지지 않게 유지하고 있어요.</p>` : `<p class="banner warn" role="status"><b>만드는 동안 화면을 켜 두세요</b></p>`}</div>` : ""}
         ${error ? `<p class="small" role="alert">${esc(error)}</p>${error === EXAMPLE_SHORTS_NOTICE ? '<button class="btn dark" type="button" data-act="nav" data-v="signup">회원가입</button>' : ""}` : ""}
       </div>
     </div>
@@ -572,6 +585,7 @@ export async function handleShortsAction(
   }
   if (action === "shortsCancel") {
     job?.abort();
+    releaseShortsScreen();
     return true;
   }
   if (action === "shortsConfig") {
@@ -659,6 +673,11 @@ export async function handleShortsAction(
   }
   if (action !== "shortsGenerate") return false;
   if (exampleShop()) return playExampleShorts(render, toast);
+  if (!brief?.photos.length) {
+    toast("사진을 1장 이상 골라 주세요");
+    render();
+    return true;
+  }
   const currentBrief = brief,
     token = ++version,
     controller = new AbortController();
@@ -688,6 +707,7 @@ export async function handleShortsAction(
       throw new Error("남은 쇼츠가 없어요.");
     // Preserve browser audio permission from this click across all AI requests.
     const preparingAudio = prepareShortsAudio();
+    await holdShortsScreen();
     update("쇼츠 생성을 시작하고 있어요…");
     audio = await preparingAudio;
     if (!current()) return true;
@@ -860,6 +880,7 @@ export async function handleShortsAction(
   } finally {
     controller.signal.removeEventListener("abort", closeAudio);
     closeAudio();
+    releaseShortsScreen();
     if (token === version) {
       job = null;
       stage = "";

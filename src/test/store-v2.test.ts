@@ -36,6 +36,7 @@ describe("v2 store", () => {
     expect(html).toContain('data-sns="blog"');
     expect(html).toContain("연결해 두었어요");
     expect(html).toContain("/guide/accounts/smartplace");
+    expect(html).toContain('target="_blank"');
     expect(html).not.toContain("비밀번호 저장");
     expect(html).not.toContain('type="password"');
   });
@@ -63,6 +64,15 @@ describe("v2 store", () => {
     expect(edit).not.toContain("나중에");
     expect(edit).toContain("예) 온기카페");
     expect(edit).toContain("온기카페");
+    const done = viewV2Fill({
+      step: 8, edit: false, save: "", industry: "cafe", industries: [],
+      nameLabel: "가게 이름", name: "온기카페", area: "성수동",
+      hours: { days: ["화"], open: "10:00", close: "21:00", custom: false, breakOn: false, breakStart: "", breakEnd: "" },
+      hoursSaved: "화–일 10:00–21:00", traits: [], item: "메뉴", itemPh: "", sheet: "메뉴판",
+      menu: [], menuBusy: "", strengths: [], strengthEx: [], tone: "warm", shop: "온기카페", doneBits: ["카페"],
+    });
+    expect(done).toContain("채널 연결하기");
+    expect(done).toContain('data-act="v2Panel"');
   });
 
   it("shows shop progress and the continue button", () => {
