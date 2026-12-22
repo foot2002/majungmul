@@ -70,6 +70,154 @@ const input = (media: PublishInput["media"] = []): PublishInput => ({
 });
 afterEach(() => vi.useRealTimers());
 
+describe("Instagram Unified Login", () => {
+  const unified = { ...config, instagramConfigId: "123456789" };
+  const debug = (extra = {}) => ({
+    data: {
+      app_id: config.clientId,
+      is_valid: true,
+      expires_at: 0,
+      scopes: ["instagram_basic", "instagram_content_publish"],
+      ...extra,
+    },
+  });
+  const business = { client_business_id: "client-business", id: "system-user" };
+  const accounts = { data: [{ id: "ig-account", username: "my-shop" }] };
+
+  it("uses the Meta app configuration and session-bound state, without legacy scopes", () => {
+    const target = new URL(authorizationUrl("instagram", unified, "state", "verifier"));
+    expect(target.origin + target.pathname).toBe("https://www.facebook.com/dialog/oauth");
+    expect(target.searchParams.get("client_id")).toBe(config.clientId);
+    expect(target.searchParams.get("config_id")).toBe(unified.instagramConfigId);
+    expect(target.searchParams.get("state")).toBe("state");
+    expect(target.searchParams.get("redirect_uri")).toBe(config.redirectUri);
+    expect(target.searchParams.get("response_type")).toBe("code");
+    expect(target.searchParams.get("prompt")).toBe("login");
+    expect(target.searchParams.has("scope")).toBe(false);
+    expect(target.searchParams.has("force_reauth")).toBe(false);
+    expect(target.href).not.toContain(config.clientSecret);
+  });
+
+  it("exchanges a BISU token and resolves the assigned Instagram account, not /me", async () => {
+    const f = fixture({ access_token: "bisu-token" }, debug(), business, accounts);
+    const result = await exchangeCode("instagram", unified, "code", "v", f.fetcher);
+    expect(result).toMatchObject({
+      accessToken: "bisu-token",
+      instagramLogin: "unified",
+      clientBusinessId: "client-business",
+      selectedAccountId: "ig-account",
+      accounts: [{ id: "ig-account", name: "my-shop" }],
+      expiresAt: Number.MAX_SAFE_INTEGER,
+    });
+    expect(f.calls.every((call) => call.url.hostname === "graph.facebook.com")).toBe(true);
+    expect(f.calls[0]?.url.pathname).toBe("/v27.0/oauth/access_token");
+    expect(f.calls[0]?.url.searchParams.get("code")).toBe("code");
+    expect(f.calls[0]?.url.searchParams.get("redirect_uri")).toBe(config.redirectUri);
+    expect(new Headers(f.calls[1]?.init.headers).get("Authorization")).toBe(
+      "Bearer app-id|app-secret",
+    );
+    expect(f.calls[3]?.url.pathname).toBe("/v27.0/me/assigned_instagram_accounts");
+  });
+
+  it("requires selection for multiple accounts and follows only trusted cursor requests", async () => {
+    const f = fixture(
+      { access_token: "bisu" },
+      debug(),
+      business,
+      { ...accounts, paging: { next: "https://untrusted.example", cursors: { after: "cursor" } } },
+      { data: [{ id: "second", username: "second-shop" }] },
+    );
+    const result = await exchangeCode("instagram", unified, "code", "v", f.fetcher);
+    expect(result.accounts).toHaveLength(2);
+    expect(result.selectedAccountId).toBeUndefined();
+    expect(f.calls[4]?.url.hostname).toBe("graph.facebook.com");
+    expect(f.calls[4]?.url.searchParams.get("after")).toBe("cursor");
+  });
+
+  it.each([
+    { is_valid: false },
+    { app_id: "different-app" },
+    { scopes: ["instagram_basic"] },
+    { expires_at: undefined },
+    { expires_at: null },
+    { expires_at: -1 },
+    { expires_at: 1 },
+  ])("rejects invalid or unauthorized token metadata: %j", async (metadata) => {
+    const f = fixture({ access_token: "bisu" }, debug(metadata));
+    await expect(exchangeCode("instagram", unified, "code", "v", f.fetcher)).rejects.toBeInstanceOf(
+      SocialError,
+    );
+    expect(f.calls).toHaveLength(2);
+    expect(f.calls[1]?.url.pathname).toBe("/v27.0/debug_token");
+  });
+
+  it("uses the earliest token or data access expiry", async () => {
+    const expiry = Math.floor(Date.now() / 1000) + 3600;
+    const f = fixture(
+      { access_token: "bisu" },
+      debug({ expires_at: expiry + 3600, data_access_expires_at: expiry }),
+      business,
+      accounts,
+    );
+    expect((await exchangeCode("instagram", unified, "code", "v", f.fetcher)).expiresAt).toBe(
+      expiry * 1000,
+    );
+  });
+
+  it("rejects a connection with no assigned Instagram accounts", async () => {
+    const f = fixture({ access_token: "bisu" }, debug(), business, { data: [] });
+    await expect(exchangeCode("instagram", unified, "code", "v", f.fetcher)).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(f.calls).toHaveLength(4);
+  });
+
+  it("does not send BISU tokens to the legacy token refresh endpoint", async () => {
+    const f = fixture();
+    const connected = tokens({ instagramLogin: "unified" });
+    expect(await refreshTokens("instagram", unified, connected, f.fetcher)).toEqual(connected);
+    expect(f.calls).toHaveLength(0);
+    await expect(
+      refreshTokens("instagram", unified, { ...connected, expiresAt: 1 }, f.fetcher),
+    ).rejects.toMatchObject({ status: 401 });
+  });
+
+  it.each([true, false])(
+    "requires reconnection when the configured Instagram login mode changes: %s",
+    async (wasUnified) => {
+      const f = fixture();
+      const connected = tokens(wasUnified ? { instagramLogin: "unified" } : {});
+      const settings = wasUnified ? config : unified;
+      await expect(
+        refreshTokens("instagram", settings, connected, f.fetcher),
+      ).rejects.toMatchObject({ status: 401 });
+      await expect(
+        publishOfficial("instagram", settings, connected, input([image()]), f.fetcher),
+      ).rejects.toMatchObject({ status: 401 });
+      expect(f.calls).toHaveLength(0);
+    },
+  );
+
+  it("publishes to the selected Instagram account on Facebook Graph", async () => {
+    const f = fixture(
+      { id: "container" },
+      { status_code: "FINISHED" },
+      { id: "media" },
+      { permalink: "https://www.instagram.com/p/media/" },
+    );
+    const result = await publishOfficial(
+      "instagram",
+      unified,
+      tokens({ instagramLogin: "unified" }),
+      input([image()]),
+      f.fetcher,
+    );
+    expect(result.url).toBe("https://www.instagram.com/p/media/");
+    expect(f.calls.every((call) => call.url.hostname === "graph.facebook.com")).toBe(true);
+    expect(f.calls[0]?.url.pathname).toBe("/v27.0/account/media");
+  });
+});
+
 describe("official authorization", () => {
   it.each(["instagram", "threads", "facebook", "youtube"] as const)(
     "requests required %s scopes with state and callback",
@@ -152,6 +300,71 @@ describe("official authorization", () => {
     expect(result.selectedAccountId).toBeUndefined();
     expect(result.accounts).toEqual([{ id: "a", name: "Cafe", accessToken: "page-a" }]);
     expect(f.calls[3]?.url.pathname).toBe("/v27.0/me/accounts");
+  });
+  it.each([
+    {
+      reason: "facebook_permissions_missing",
+      permissions: [{ permission: "pages_show_list", status: "granted" }],
+      pages: [],
+    },
+    {
+      reason: "facebook_no_pages",
+      permissions: scopes.facebook.map((permission) => ({ permission, status: "granted" })),
+      pages: [{ id: "a", name: "Read only", access_token: "private-page", tasks: ["ANALYZE"] }],
+    },
+  ])("distinguishes $reason after Facebook approval", async ({ reason, permissions, pages }) => {
+    const f = fixture(
+      { access_token: "private-short", expires_in: 3600 },
+      { access_token: "private-long", expires_in: 5_184_000 },
+      { data: permissions },
+      { data: pages },
+    );
+    await expect(
+      exchangeCode("facebook", config, "private-code", "v", f.fetcher),
+    ).rejects.toMatchObject({ reason });
+  });
+  it("retains only numeric provider diagnostics when Facebook rejects an authorization code", async () => {
+    const f = fixture(
+      Response.json(
+        {
+          error: {
+            message: "secret-token secret-code secret-app-key",
+            type: "OAuthException",
+            code: 190,
+            error_subcode: 460,
+            fbtrace_id: "private-trace",
+          },
+        },
+        { status: 400 },
+      ),
+    );
+    const error = await exchangeCode("facebook", config, "private-code", "v", f.fetcher).catch(
+      (e) => e,
+    );
+    expect(error).toMatchObject({
+      reason: "facebook_code_exchange_failed",
+      providerFailure: { httpStatus: 400, code: 190, subcode: 460 },
+    });
+    expect(JSON.stringify(error) + String(error)).not.toMatch(/secret-|private-trace|private-code/);
+  });
+  it("attributes a missing short token to code exchange before attempting extension", async () => {
+    const f = fixture({ expires_in: 3600 });
+    await expect(exchangeCode("facebook", config, "code", "v", f.fetcher)).rejects.toMatchObject({
+      reason: "facebook_code_exchange_failed",
+    });
+    expect(f.calls).toHaveLength(1);
+  });
+  it("reports a failed page lookup separately from an empty authorized page list", async () => {
+    const f = fixture(
+      { access_token: "short" },
+      { access_token: "long", expires_in: 5_184_000 },
+      { data: scopes.facebook.map((permission) => ({ permission, status: "granted" })) },
+      Response.json({ error: { code: 10, message: "private provider body" } }, { status: 403 }),
+    );
+    await expect(exchangeCode("facebook", config, "code", "v", f.fetcher)).rejects.toMatchObject({
+      reason: "facebook_pages_check_failed",
+      providerFailure: { httpStatus: 403, code: 10 },
+    });
   });
   it("validates YouTube scopes and resolves the token-bound channel", async () => {
     const f = fixture(

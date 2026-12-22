@@ -12,6 +12,41 @@ function directory() {
 }
 afterEach(() => directories.splice(0).forEach((path) => rmSync(path, { recursive: true })));
 describe("development credential isolation", () => {
+  it("loads the server-only Instagram webhook verification token", () => {
+    const path = directory();
+    writeFileSync(
+      join(path, ".env_dev"),
+      "INSTAGRAM_WEBHOOK_VERIFY_TOKEN=verification-only\nVITE_INSTAGRAM_WEBHOOK_VERIFY_TOKEN=never-browser",
+    );
+    expect(developmentEnvironment(path)).toEqual({
+      APP_ENV: "dev",
+      INSTAGRAM_WEBHOOK_VERIFY_TOKEN: "verification-only",
+    });
+  });
+  it("loads PortOne billing keys from .env_dev", () => {
+    const path = directory();
+    writeFileSync(
+      join(path, ".env_dev"),
+      "PORTONE_STORE_ID=store-example\nPORTONE_CHANNEL_KEY=channel-key-example\nPORTONE_API_SECRET=portone-secret-example\nPORTONE_WEBHOOK_SECRET=webhook-example\nBILLING_KEY_SECRET=billing-secret-value-32chars!!\nAPP_ORIGIN=http://localhost:5180\nVITE_PORTONE_API_SECRET=never-browser",
+    );
+    expect(developmentEnvironment(path)).toEqual({
+      APP_ENV: "dev",
+      PORTONE_STORE_ID: "store-example",
+      PORTONE_CHANNEL_KEY: "channel-key-example",
+      PORTONE_API_SECRET: "portone-secret-example",
+      PORTONE_WEBHOOK_SECRET: "webhook-example",
+      BILLING_KEY_SECRET: "billing-secret-value-32chars!!",
+      APP_ORIGIN: "http://localhost:5180",
+    });
+  });
+  it("loads Instagram Unified Login configuration from .env_dev", () => {
+    const path = directory();
+    writeFileSync(join(path, ".env_dev"), "INSTAGRAM_CONFIG_ID=123456789");
+    expect(developmentEnvironment(path)).toEqual({
+      APP_ENV: "dev",
+      INSTAGRAM_CONFIG_ID: "123456789",
+    });
+  });
   it("does not load production credentials when the development file is missing", () => {
     const path = directory();
     writeFileSync(

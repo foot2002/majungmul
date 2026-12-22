@@ -44,6 +44,7 @@ import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth.logout'
 import { Route as ApiAuthMeRouteImport } from './routes/api/auth.me'
 import { Route as ApiAuthSignupRouteImport } from './routes/api/auth.signup'
 import { Route as ApiBillingCancelRouteImport } from './routes/api/billing.cancel'
+import { Route as ApiBillingCatalogRouteImport } from './routes/api/billing.catalog'
 import { Route as ApiBillingChangePlanRouteImport } from './routes/api/billing.change-plan'
 import { Route as ApiBillingConfirmRouteImport } from './routes/api/billing.confirm'
 import { Route as ApiBillingIntentRouteImport } from './routes/api/billing.intent'
@@ -71,6 +72,7 @@ import { Route as ApiSupportPhotosRouteImport } from './routes/api/support.photo
 import { Route as ApiSupportSessionRouteImport } from './routes/api/support.session'
 import { Route as GuideAccountsIndexRouteImport } from './routes/guide.accounts.index'
 import { Route as GuideAccountsChannelRouteImport } from './routes/guide.accounts.$channel'
+import { Route as ApiSnsInstagramWebhookRouteImport } from './routes/api/sns.instagram.webhook'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -247,6 +249,11 @@ const ApiBillingCancelRoute = ApiBillingCancelRouteImport.update({
   path: '/api/billing/cancel',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBillingCatalogRoute = ApiBillingCatalogRouteImport.update({
+  id: '/api/billing/catalog',
+  path: '/api/billing/catalog',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiBillingChangePlanRoute = ApiBillingChangePlanRouteImport.update({
   id: '/api/billing/change-plan',
   path: '/api/billing/change-plan',
@@ -382,6 +389,11 @@ const GuideAccountsChannelRoute = GuideAccountsChannelRouteImport.update({
   path: '/$channel',
   getParentRoute: () => GuideAccountsRoute,
 } as any)
+const ApiSnsInstagramWebhookRoute = ApiSnsInstagramWebhookRouteImport.update({
+  id: '/api/sns/instagram/webhook',
+  path: '/api/sns/instagram/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -419,6 +431,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/catalog': typeof ApiBillingCatalogRoute
   '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
   '/api/billing/confirm': typeof ApiBillingConfirmRoute
   '/api/billing/intent': typeof ApiBillingIntentRoute
@@ -446,6 +459,7 @@ export interface FileRoutesByFullPath {
   '/api/support/session': typeof ApiSupportSessionRoute
   '/guide/accounts/$channel': typeof GuideAccountsChannelRoute
   '/guide/accounts/': typeof GuideAccountsIndexRoute
+  '/api/sns/instagram/webhook': typeof ApiSnsInstagramWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -478,6 +492,7 @@ export interface FileRoutesByTo {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/catalog': typeof ApiBillingCatalogRoute
   '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
   '/api/billing/confirm': typeof ApiBillingConfirmRoute
   '/api/billing/intent': typeof ApiBillingIntentRoute
@@ -505,6 +520,7 @@ export interface FileRoutesByTo {
   '/api/support/session': typeof ApiSupportSessionRoute
   '/guide/accounts/$channel': typeof GuideAccountsChannelRoute
   '/guide/accounts': typeof GuideAccountsIndexRoute
+  '/api/sns/instagram/webhook': typeof ApiSnsInstagramWebhookRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -543,6 +559,7 @@ export interface FileRoutesById {
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/catalog': typeof ApiBillingCatalogRoute
   '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
   '/api/billing/confirm': typeof ApiBillingConfirmRoute
   '/api/billing/intent': typeof ApiBillingIntentRoute
@@ -570,6 +587,7 @@ export interface FileRoutesById {
   '/api/support/session': typeof ApiSupportSessionRoute
   '/guide/accounts/$channel': typeof GuideAccountsChannelRoute
   '/guide/accounts/': typeof GuideAccountsIndexRoute
+  '/api/sns/instagram/webhook': typeof ApiSnsInstagramWebhookRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -609,6 +627,7 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/signup'
     | '/api/billing/cancel'
+    | '/api/billing/catalog'
     | '/api/billing/change-plan'
     | '/api/billing/confirm'
     | '/api/billing/intent'
@@ -636,6 +655,7 @@ export interface FileRouteTypes {
     | '/api/support/session'
     | '/guide/accounts/$channel'
     | '/guide/accounts/'
+    | '/api/sns/instagram/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -668,6 +688,7 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/signup'
     | '/api/billing/cancel'
+    | '/api/billing/catalog'
     | '/api/billing/change-plan'
     | '/api/billing/confirm'
     | '/api/billing/intent'
@@ -695,6 +716,7 @@ export interface FileRouteTypes {
     | '/api/support/session'
     | '/guide/accounts/$channel'
     | '/guide/accounts'
+    | '/api/sns/instagram/webhook'
   id:
     | '__root__'
     | '/'
@@ -732,6 +754,7 @@ export interface FileRouteTypes {
     | '/api/auth/me'
     | '/api/auth/signup'
     | '/api/billing/cancel'
+    | '/api/billing/catalog'
     | '/api/billing/change-plan'
     | '/api/billing/confirm'
     | '/api/billing/intent'
@@ -759,6 +782,7 @@ export interface FileRouteTypes {
     | '/api/support/session'
     | '/guide/accounts/$channel'
     | '/guide/accounts/'
+    | '/api/sns/instagram/webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -784,6 +808,7 @@ export interface RootRouteChildren {
   ApiAuthMeRoute: typeof ApiAuthMeRoute
   ApiAuthSignupRoute: typeof ApiAuthSignupRoute
   ApiBillingCancelRoute: typeof ApiBillingCancelRoute
+  ApiBillingCatalogRoute: typeof ApiBillingCatalogRoute
   ApiBillingChangePlanRoute: typeof ApiBillingChangePlanRoute
   ApiBillingConfirmRoute: typeof ApiBillingConfirmRoute
   ApiBillingIntentRoute: typeof ApiBillingIntentRoute
@@ -807,6 +832,7 @@ export interface RootRouteChildren {
   ApiSupportInquiriesRoute: typeof ApiSupportInquiriesRoute
   ApiSupportPhotosRoute: typeof ApiSupportPhotosRoute
   ApiSupportSessionRoute: typeof ApiSupportSessionRoute
+  ApiSnsInstagramWebhookRoute: typeof ApiSnsInstagramWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1056,6 +1082,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiBillingCancelRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/billing/catalog': {
+      id: '/api/billing/catalog'
+      path: '/api/billing/catalog'
+      fullPath: '/api/billing/catalog'
+      preLoaderRoute: typeof ApiBillingCatalogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/billing/change-plan': {
       id: '/api/billing/change-plan'
       path: '/api/billing/change-plan'
@@ -1245,6 +1278,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GuideAccountsChannelRouteImport
       parentRoute: typeof GuideAccountsRoute
     }
+    '/api/sns/instagram/webhook': {
+      id: '/api/sns/instagram/webhook'
+      path: '/api/sns/instagram/webhook'
+      fullPath: '/api/sns/instagram/webhook'
+      preLoaderRoute: typeof ApiSnsInstagramWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -1379,6 +1419,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthMeRoute: ApiAuthMeRoute,
   ApiAuthSignupRoute: ApiAuthSignupRoute,
   ApiBillingCancelRoute: ApiBillingCancelRoute,
+  ApiBillingCatalogRoute: ApiBillingCatalogRoute,
   ApiBillingChangePlanRoute: ApiBillingChangePlanRoute,
   ApiBillingConfirmRoute: ApiBillingConfirmRoute,
   ApiBillingIntentRoute: ApiBillingIntentRoute,
@@ -1402,6 +1443,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSupportInquiriesRoute: ApiSupportInquiriesRoute,
   ApiSupportPhotosRoute: ApiSupportPhotosRoute,
   ApiSupportSessionRoute: ApiSupportSessionRoute,
+  ApiSnsInstagramWebhookRoute: ApiSnsInstagramWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -39,7 +39,9 @@ export const Route = createFileRoute("/api/shop/state")({
         try {
           const user = await getUserFromRequest(request);
           if (!user) return json({ ok: false, error: "unauthorized" }, { status: 401 });
-          const body = (await request.json().catch(() => ({}))) as { state?: unknown };
+          const body = (await request.json().catch(() => ({}))) as { state?: unknown; expectedUserId?: string };
+          if (body.expectedUserId && body.expectedUserId !== user.id)
+            return json({ ok: false, error: "로그인 계정이 바뀌었어요. 화면을 새로고침해 주세요." }, { status: 409 });
           if (!body.state || typeof body.state !== "object" || Array.isArray(body.state)) {
             return json({ ok: false, error: "state required" }, { status: 400 });
           }

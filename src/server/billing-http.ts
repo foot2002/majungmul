@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { getUserFromRequest, isAdminGrade, json, type AuthUser } from "./auth";
-import { createPostgresBilling, ensureBillingServices } from "./billing-db";
+import { createPostgresBilling, ensureBillingServices, readServicePrices } from "./billing-db";
 import {
   cancelSubscription,
   changePlan,
@@ -17,7 +17,7 @@ import { registerManualPayment } from "./admin";
 import { getDb, hasDatabaseUrl } from "./db";
 import { SHORTS_POINT_COST, readPointBalance } from "./points";
 import { periodStart } from "./post-quota";
-import { createToss } from "./toss";
+import { createPortOne, portOneReady } from "./portone";
 
 function asUser(user: AuthUser): BillingUser {
   return { id: user.id, email: user.email, name: user.name || "" };
@@ -27,14 +27,25 @@ async function ready() {
   if (!hasDatabaseUrl()) return json({ ok: false, error: "DATABASE_URL missing" }, { status: 503 });
   const db = getDb();
   await ensureBillingServices(db);
-  const secret = process.env["TOSS_SECRET_KEY"]?.trim() || "";
   return {
     db,
     deps: {
       store: createPostgresBilling(db),
-      toss: createToss({ secretKey: secret }),
+      portone: createPortOne({
+        apiSecret: process.env["PORTONE_API_SECRET"]?.trim() || "",
+        storeId: process.env["PORTONE_STORE_ID"]?.trim() || "",
+        channelKey: process.env["PORTONE_CHANNEL_KEY"]?.trim() || "",
+      }),
+      priceOf: async (code: "basic" | "pro" | "topup") => (await readServicePrices(db))[code],
     },
   };
+}
+
+export async function billingCatalog() {
+  if (!hasDatabaseUrl()) return json({ ok: false, error: "DATABASE_URL missing" }, { status: 503 });
+  const db = getDb();
+  await ensureBillingServices(db);
+  return json({ ok: true, prices: await readServicePrices(db) });
 }
 
 async function member(request: Request) {
@@ -60,10 +71,30 @@ export async function billingMe(request: Request) {
     user,
     deps: {
       store: createPostgresBilling(db),
-      toss: createToss({ secretKey: process.env["TOSS_SECRET_KEY"]?.trim() || "" }),
+      portone: createPortOne({
+        apiSecret: process.env["PORTONE_API_SECRET"]?.trim() || "",
+        storeId: process.env["PORTONE_STORE_ID"]?.trim() || "",
+        channelKey: process.env["PORTONE_CHANNEL_KEY"]?.trim() || "",
+      }),
+      priceOf: async (code: "basic" | "pro" | "topup") => (await readServicePrices(db))[code],
     },
   };
   const live = await context.deps.store.liveSubscription(context.user.id);
+  const receipt = new URL(request.url).searchParams.get("receipt")?.trim() || "";
+  let nextBillingAt = live?.currentPeriodEnd.toISOString() || null;
+  if (receipt) {
+    const rows = await db`
+      select s.current_period_end
+      from payments p
+      join subscriptions s on s.id = p.subscription_id
+      where p.user_id = ${context.user.id}::uuid
+        and p.receipt_url = ${receipt}
+      order by p.created_at desc
+      limit 1
+    `;
+    const end = rows[0]?.["current_period_end"];
+    if (end) nextBillingAt = new Date(end as string | Date).toISOString();
+  }
   const customer = await context.deps.store.customer(context.user.id);
   const payments = await context.deps.store.paymentsFor(context.user.id, 12);
   const points = await readPointBalance(context.db, context.user.id, new Date(), false);
@@ -108,13 +139,14 @@ export async function billingMe(request: Request) {
       `;
   return json({
     ok: true,
+    nextBillingAt,
     plan: live
       ? {
           code: live.planCode,
           name: PLANS[live.planCode].name,
-          amount: PLANS[live.planCode].amount,
+          amount: (await readServicePrices(db))[live.planCode],
           status: live.status,
-          nextBillingAt: live.currentPeriodEnd.toISOString(),
+          nextBillingAt: nextBillingAt || live.currentPeriodEnd.toISOString(),
           cancelAtPeriodEnd: live.cancelAtPeriodEnd,
           pendingPlanCode: live.pendingPlanCode,
           dailyLimit: PLANS[live.planCode].createLimit,
@@ -149,6 +181,9 @@ export async function billingMe(request: Request) {
 export async function billingIntent(request: Request) {
   const context = await member(request);
   if (context instanceof Response) return context;
+  if (!portOneReady()) {
+    return json({ ok: false, message: "결제 설정이 아직 없어요" }, { status: 503 });
+  }
   const body = (await request.json().catch(() => ({}))) as { kind?: string; plan?: string; amount?: number };
   return reply(await createBillingIntent(context.deps, asUser(context.user), body));
 }
@@ -156,10 +191,13 @@ export async function billingIntent(request: Request) {
 export async function billingConfirm(request: Request) {
   const context = await member(request);
   if (context instanceof Response) return context;
+  if (!portOneReady()) {
+    return json({ ok: false, message: "결제 설정이 아직 없어요" }, { status: 503 });
+  }
   const body = (await request.json().catch(() => ({}))) as {
     intentId?: string;
     customerKey?: string;
-    authKey?: string;
+    billingKey?: string;
     amount?: number;
   };
   const result = await confirmBilling(context.deps, asUser(context.user), body);
@@ -172,12 +210,18 @@ export async function billingConfirm(request: Request) {
 export async function billingTopup(request: Request) {
   const context = await member(request);
   if (context instanceof Response) return context;
+  if (!portOneReady()) {
+    return json({ ok: false, message: "결제 설정이 아직 없어요" }, { status: 503 });
+  }
   return reply(await topupWithCard(context.deps, asUser(context.user)));
 }
 
 export async function billingChange(request: Request) {
   const context = await member(request);
   if (context instanceof Response) return context;
+  if (!portOneReady()) {
+    return json({ ok: false, message: "결제 설정이 아직 없어요" }, { status: 503 });
+  }
   const body = (await request.json().catch(() => ({}))) as { plan?: string };
   return reply(await changePlan(context.deps, asUser(context.user), String(body.plan || "")));
 }
@@ -256,6 +300,9 @@ export async function adminPayments(request: Request) {
     });
     if (!saved.ok) return json({ ok: false, error: saved.error }, { status: 400 });
     return json({ ok: true });
+  }
+  if (!portOneReady()) {
+    return json({ ok: false, message: "결제 설정이 아직 없어요" }, { status: 503 });
   }
   return reply(
     await refundBillingPayment(context.deps, String(body.paymentId || ""), {

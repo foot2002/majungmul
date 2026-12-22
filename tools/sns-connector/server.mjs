@@ -163,6 +163,8 @@ export function createServer(
         return send(200, await connector.status(session));
       if (req.method === "DELETE" && url.pathname === "/naver/account")
         return send(200, await connector.forget(session));
+      if (req.method === "POST" && url.pathname === "/naver/connections")
+        return send(202, await connector.connect(session, await readJson(req, 4096)));
       if (req.method === "POST" && url.pathname === "/naver/jobs")
         return send(202, await connector.create(session, await readJson(req)));
       if (req.method === "GET" && url.pathname === "/naver/requests")

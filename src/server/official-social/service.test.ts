@@ -7,6 +7,7 @@ import { createOfficialSocialService } from "./service";
 import { officialConfig } from "./config";
 import { OfficialStore, ignoreDirectorySyncError } from "./store";
 import { SocialError, type Tokens } from "./shared";
+import { exchangeCode } from "./providers";
 
 const origin = "https://app.example";
 const directories: string[] = [];
@@ -29,6 +30,8 @@ async function fixture(options: { pages?: number; key?: boolean } = {}) {
     SNS_OFFICIAL_ROOT: root,
     SNS_OAUTH_ORIGIN: origin,
     CHANNEL_CREDENTIAL_KEY: options.key === false ? "" : "test-encryption-key",
+    GOOGLE_CLIENT_ID: "google-client",
+    GOOGLE_CLIENT_SECRET: "google-secret",
     FACEBOOK_CLIENT_ID: "client",
     FACEBOOK_CLIENT_SECRET: "client-secret",
     THREADS_CLIENT_ID: "client",
@@ -51,7 +54,8 @@ async function fixture(options: { pages?: number; key?: boolean } = {}) {
     config: () => config,
     now: () => now,
     getUser: async (request: Request) =>
-      request.headers.get("cookie")?.includes("mj_session=member-a") ? { id: "member-a" } : null,
+      request.headers.get("cookie")?.includes("mj_session=member-a") ? { id: "member-a" }
+        : request.headers.get("cookie")?.includes("mj_session=member-b") ? { id: "member-b" } : null,
     providers: {
       authorizationUrl: (_platform: unknown, _config: unknown, state: string) =>
         `${origin}/oauth?state=${state}`,
@@ -134,6 +138,71 @@ async function fixture(options: { pages?: number; key?: boolean } = {}) {
 }
 
 describe("official OAuth session and encrypted state", () => {
+  it("returns an actionable Facebook failure and logs no OAuth secrets", async () => {
+    const f = await fixture();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      f.adapter.exchangeCode = () =>
+        exchangeCode("facebook", f.config.providers.facebook!, "private-code", "v", (async () =>
+          Response.json(
+            {
+              error: {
+                message: "private-access-token private-code client-secret",
+                code: 190,
+                error_subcode: 460,
+              },
+            },
+            { status: 400 },
+          )) as typeof fetch);
+      const login = await f.connect();
+      const result = await f.callback(login.state, login.cookie);
+      expect(result.headers.get("location")).toContain("sns_error=facebook_code_exchange_failed");
+      expect(log.mock.calls).toContainEqual([
+        "[official oauth]",
+        {
+          platform: "facebook",
+          stage: "exchange",
+          reason: "facebook_code_exchange_failed",
+          httpStatus: 400,
+          code: 190,
+          subcode: 460,
+        },
+      ]);
+      expect(JSON.stringify(log.mock.calls) + result.headers.get("location")).not.toMatch(
+        /private-access-token|private-code|client-secret|official-code/,
+      );
+      expect(await (await f.request("status", undefined, login.cookie)).json()).toMatchObject({
+        connected: false,
+      });
+    } finally {
+      log.mockRestore();
+    }
+  });
+  it("does not expose unexpected callback errors in the redirect or diagnostic log", async () => {
+    const f = await fixture();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      f.adapter.exchangeCode = async () => {
+        throw new Error("private-token private-code");
+      };
+      const login = await f.connect();
+      const result = await f.callback(login.state, login.cookie);
+      expect(result.headers.get("location")).toContain("sns_error=connection_failed");
+      expect(log.mock.calls).toContainEqual([
+        "[official oauth]",
+        {
+          platform: "facebook",
+          stage: "exchange",
+          reason: "connection_failed",
+        },
+      ]);
+      expect(JSON.stringify(log.mock.calls) + result.headers.get("location")).not.toContain(
+        "private-",
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
   it("reports missing encryption configuration without touching disk or crashing", async () => {
     const f = await fixture({ key: false });
     const response = await f.request("status");
@@ -354,6 +423,21 @@ describe("configuration and journal safety", () => {
         GOOGLE_CLIENT_SECRET: "secret",
       }).providers.youtube,
     ).toBeUndefined();
+  });
+  it("configures Unified Login only with a valid Instagram configuration ID", () => {
+    const env = {
+      SNS_OAUTH_ORIGIN: origin,
+      CHANNEL_CREDENTIAL_KEY: "key",
+      INSTAGRAM_CLIENT_ID: "meta-app",
+      INSTAGRAM_CLIENT_SECRET: "meta-secret",
+    };
+    expect(
+      officialConfig({ ...env, INSTAGRAM_CONFIG_ID: " 123456789 " }).providers.instagram,
+    ).toMatchObject({ clientId: "meta-app", instagramConfigId: "123456789" });
+    expect(
+      officialConfig({ ...env, INSTAGRAM_CONFIG_ID: "invalid" }).providers.instagram,
+    ).toBeUndefined();
+    expect(officialConfig(env).providers.instagram).not.toHaveProperty("instagramConfigId");
   });
   it("does not erase an encrypted journal when a transaction fails or the key changes", async () => {
     const f = await fixture();
@@ -619,4 +703,59 @@ describe("late authorization and ambiguous final writes", () => {
     expect((await upload("text/html", "1")).status).toBe(415);
     expect((await upload("video/mp4", String(100 * 1024 * 1024 + 1))).status).toBe(413);
   });
+});
+
+it("keeps two members' YouTube channels, refresh tokens, uploads and disconnects separate", async () => {
+  const f = await fixture();
+  const call = (member: string, action: string, body?: object, extra = '') => f.handle(new Request(
+    `${origin}/api/sns/official?mode=member&platform=youtube&action=${action}${extra}`, {
+      method: body ? 'POST' : 'GET', headers: {cookie:`mj_session=${member}`, origin, 'content-type':'application/json'},
+      ...(body ? {body:JSON.stringify(body)} : {}),
+    }));
+  const callback = (member: string, state: string, error = false) => f.handle(new Request(
+    `${origin}/api/sns/official?callback=youtube&state=${state}&${error?'error=access_denied':'code=google-code'}`,
+    {headers:{cookie:`mj_session=${member}`}}));
+  const start = async (member: string) => {
+    const value = await (await call(member, 'connect', {returnPath:'/'})).json();
+    return new URL(value.url).searchParams.get('state')!;
+  };
+  for (const suffix of ['a','b']) {
+    const member = `member-${suffix}`;
+    const state = await start(member);
+    Object.assign(f.tokens, {accessToken:`access-${suffix}`,refreshToken:`refresh-${suffix}`,accounts:[{id:`channel-${suffix}`,name:`채널 ${suffix}`}]});
+    expect((await callback(member, state)).headers.get('location')).toContain('sns_connected=youtube');
+  }
+  f.restart();
+  const a = await (await call('member-a','status')).json();
+  const b = await (await call('member-b','status')).json();
+  expect(a).toMatchObject({connected:true,selectedAccountId:'channel-a',accounts:[{id:'channel-a',name:'채널 a'}]});
+  expect(b).toMatchObject({connected:true,selectedAccountId:'channel-b',accounts:[{id:'channel-b',name:'채널 b'}]});
+  expect(JSON.stringify([a,b])).not.toMatch(/access-[ab]|refresh-[ab]/);
+  const canceled = await start('member-a');
+  expect((await callback('member-a', canceled, true)).headers.get('location')).toContain('access_denied');
+  expect(await (await call('member-a','status')).json()).toMatchObject({connected:true,selectedAccountId:'channel-a'});
+  f.advance(86400_000);
+  const refreshed: string[] = [], uploaded: string[] = [];
+  f.adapter.refreshTokens = async (_platform, _config, old) => {
+    refreshed.push(old.refreshToken!);
+    return {...old,accessToken:`renewed-${old.selectedAccountId}`,expiresAt:Date.now()+3600_000};
+  };
+  f.adapter.publishOfficial = async (...args: unknown[]) => {
+    const tokens = args[2] as Tokens;
+    uploaded.push(`${tokens.selectedAccountId}:${tokens.accessToken}`);
+    return {id:`video-${uploaded.length}`,url:`https://www.youtube.com/watch?v=video-${uploaded.length}`};
+  };
+  const post = {title:'직접 만든 쇼츠',text:'내 가게 소개',mediaIds:['own-video'],madeForKids:false,alteredContent:true};
+  const first = await (await call('member-a','publish',{...post,requestId:'92f68bed-c127-4eac-a4ef-76fb211f2758',userId:'member-b',accountId:'channel-b'})).json();
+  await f.tasks.shift()!();
+  const second = await (await call('member-b','publish',{...post,requestId:'13e97027-bebe-4fd5-95c4-d29947f071ae'})).json();
+  await f.tasks.shift()!();
+  expect(refreshed).toEqual(['refresh-a','refresh-b']);
+  expect(uploaded).toEqual(['channel-a:renewed-channel-a','channel-b:renewed-channel-b']);
+  expect(await (await call('member-a','job',undefined,`&id=${first.id}`)).json()).toMatchObject({status:'done',url:'https://www.youtube.com/watch?v=video-1'});
+  expect((await call('member-b','job',undefined,`&id=${first.id}`)).status).toBe(404);
+  expect((await call('member-a','job',undefined,`&id=${second.id}`)).status).toBe(404);
+  await call('member-a','disconnect',{});
+  expect(await (await call('member-a','status')).json()).toMatchObject({connected:false});
+  expect(await (await call('member-b','status')).json()).toMatchObject({connected:true,selectedAccountId:'channel-b'});
 });

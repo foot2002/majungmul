@@ -1,5 +1,5 @@
 import type { getDb } from "./db";
-import { catalogByCode, FREE_MEMBER_POSTS, type PaidPlanCode } from "./billing-plans";
+import { catalogByCode, FREE_MEMBER_POSTS, PLANS, TOPUP, type PaidPlanCode } from "./billing-plans";
 import type {
   BillingStore,
   Customer,
@@ -75,6 +75,19 @@ function subscription(row: Row): Subscription {
     graceUntil: dateOf(row["grace_until"]),
     serviceGrantId: row["service_grant_id"] ? String(row["service_grant_id"]) : null,
   };
+}
+
+export async function readServicePrices(db: Sql) {
+  const prices = { basic: PLANS.basic.amount, pro: PLANS.pro.amount, topup: TOPUP.amount };
+  const rows = await db`select code, price from services where code in ('basic', 'pro', 'topup')`;
+  for (const row of rows) {
+    const code = String(row["code"] || "");
+    const price = Number(row["price"]);
+    if ((code === "basic" || code === "pro" || code === "topup") && Number.isInteger(price) && price >= 0) {
+      prices[code] = price;
+    }
+  }
+  return prices;
 }
 
 export async function ensureBillingServices(db: Sql) {

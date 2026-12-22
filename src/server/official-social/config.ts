@@ -52,12 +52,16 @@ export function officialConfig(environment = officialEnvironment()): OfficialCon
       const prefix = platform === "youtube" ? "GOOGLE" : platform.toUpperCase();
       const clientId = environment[`${prefix}_CLIENT_ID`]?.trim();
       const clientSecret = environment[`${prefix}_CLIENT_SECRET`]?.trim();
+      const instagramConfigId =
+        platform === "instagram" ? environment["INSTAGRAM_CONFIG_ID"]?.trim() : undefined;
+      if (instagramConfigId && !/^\d+$/.test(instagramConfigId)) continue;
       if (clientId && clientSecret)
         providers[platform] = {
           clientId,
           clientSecret,
           graphVersion,
           redirectUri: `${origin}/api/sns/official?callback=${platform}`,
+          ...(instagramConfigId ? { instagramConfigId } : {}),
         };
     }
   }

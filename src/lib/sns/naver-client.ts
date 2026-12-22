@@ -1,5 +1,6 @@
 const BASE = "http://127.0.0.1:43127";
 export type NaverJob = {
+  kind: "connect" | "publish";
   id: string;
   requestId: string;
   status: string;
@@ -13,6 +14,9 @@ export type NaverJob = {
   cancelRequestedAt?: number;
 };
 export type NaverStatus = {
+  connected: boolean;
+  blogUrl?: string;
+  expiresAt?: number;
   saved: boolean;
   username: string;
   jobs: NaverJob[];
@@ -63,6 +67,7 @@ export class NaverClient {
     private allowServer = true,
     protected remoteEndpoint = "/api/sns/naver",
     private serverOnly = false,
+    private expectedUserId?: string,
   ) {
     // This capability identifies only the guest's connector session; no password is stored in the page.
     if (!member && !serverOnly)
@@ -111,7 +116,7 @@ export class NaverClient {
   ): Promise<T> {
     let response: Response;
     try {
-      const params = new URLSearchParams({ ...query, mode: this.member ? "member" : "guest" });
+      const params = new URLSearchParams({ ...query, mode: this.member ? "member" : "guest", ...(this.member && this.expectedUserId ? { expectedUserId: this.expectedUserId } : {}) });
       response = await fetch(`${this.remoteEndpoint}?${params}`, {
         method,
         credentials: "same-origin",
@@ -243,6 +248,13 @@ export class NaverClient {
   }
   async status(): Promise<NaverStatus> {
     return this.read<NaverStatus>("/naver/status");
+  }
+  async connectAccount(input: {
+    requestId: string;
+    credentials?: { username: string; password: string };
+  }) {
+    await this.connect();
+    return this.request<NaverJob>("/naver/connections", "POST", input);
   }
   async publish(post: NaverPost) {
     await this.connect();

@@ -195,7 +195,7 @@ describe("create v2 steps 3 and 4", () => {
   it("uses the right particle and does not say an example post was sent", () => {
     const html = createV2Done({
       posted: [
-        { id: "blog", name: "네이버 블로그", mark: "N", color: "#2B8A00", status: "copy" },
+        { id: "blog", name: "네이버 블로그", mark: "N", color: "#2B8A00", status: "pending" },
         { id: "insta", name: "인스타그램", mark: "IG", color: "#C13584", status: "done", url: "https://example.test/p" },
       ],
       pending: [{ id: "facebook", name: "페이스북 페이지", mark: "f", color: "#1877F2" }],
@@ -204,12 +204,12 @@ describe("create v2 steps 3 and 4", () => {
       example: true,
     });
     expect(html).toContain("1곳에 올렸어요");
-    expect(html).toContain("직접 올리기 남음");
-    expect(html).toContain("복사하기");
+    expect(html).toContain("게시 상태 확인");
+    expect(html).not.toContain("복사하기");
     expect(html).not.toContain("예약발행 등록됨");
     expect(html).toContain("올렸어요");
     expect(html).toContain("보기");
-    expect(html).toContain("연결하면 다음부터 같이 올라가요");
+    expect(html).toContain("연결 후 스위치를 켜서 선택해 주세요");
     expect(html).toContain("연결하기");
     expect(html).toContain("예시 가게라 실제로 올리지는 않았어요");
     expect(html).not.toContain("보내는 화면이에요");
@@ -236,42 +236,20 @@ describe("create v2 steps 3 and 4", () => {
     expect(devV2PreviewPlace("publishDone")).toEqual({ step: 4, screen: "publish" });
   });
 
-  it("keeps the blog as a copy row outside the publish count", () => {
-    const html = createV2Publish({
-      channels: [
-        { id: "blog", name: "네이버 블로그", on: false, enabled: false, summary: "복사해서 직접 올려요", warn: false, connectLabel: "", guideHref: "", manual: true },
-        { id: "insta", name: "인스타그램", on: true, enabled: true, summary: "AI 홍보 이미지 1장 · 74/2200자", warn: false, connectLabel: "", guideHref: "" },
-      ],
-      menuOpen: false,
-      example: true,
-      guest: false,
-      note: "",
-      sheet: { id: "blog", name: "네이버 블로그", official: false, copy: true, posted: false, title: "제목", text: "본문", photos: ["/media/demo/yuja-latte.png"], notice: "" },
-    });
-    expect(html).toContain("1곳에 지금 올리기");
-    expect(html).toContain("복사해서 직접 올려요");
-    expect(html).toContain("열기 ›");
-    expect(html).toContain("제목 복사");
-    expect(html).toContain("본문 복사");
-    expect(html).toContain("사진 저장");
-    expect(html).toContain("네이버 블로그 열기");
-    expect(html).toContain("네이버에 올렸어요");
-    expect(html).toContain("mj-v2-sheet-head");
-    expect(html).toContain("mj-v2-sheet-foot");
-    const fileRow = createV2Publish({
-      channels: [{ id: "shorts", name: "유튜브 쇼츠", on: false, enabled: false, summary: "올릴 쇼츠가 없어요 · MP4 파일 고르기", warn: false, connectLabel: "", guideHref: "", filePick: true }],
-      menuOpen: false, example: true, guest: false, note: "", sheet: null,
-    });
-    expect(fileRow).toContain('data-act="v2PickFile"');
-    expect(fileRow).toContain("MP4 파일 고르기");
-    expect(html).not.toContain("예약발행");
-    expect(html).not.toContain('data-act="v2PublishOne"');
-    const alone = createV2Publish({
-      channels: [{ id: "blog", name: "네이버 블로그", on: false, enabled: false, summary: "복사해서 직접 올려요", warn: false, connectLabel: "", guideHref: "", manual: true }],
-      menuOpen: false, example: false, guest: true, note: "", sheet: null,
-    });
-    expect(alone).toContain("블로그 글 복사하러 가기");
-    expect(alone).not.toContain("곳에 지금 올리기");
+  it("counts connected Naver alongside official channels and opens its publishing controls", () => {
+    const channels = [
+      { id: "blog", name: "네이버 블로그", on: true, enabled: true, summary: "연결됨 · 사진 5장", warn: false, connectLabel: "", guideHref: "" },
+      { id: "insta", name: "인스타그램", on: true, enabled: true, summary: "연결됨", warn: false, connectLabel: "", guideHref: "" },
+    ];
+    const html = createV2Publish({ channels, menuOpen: false, example: false, guest: false, note: "",
+      sheet: { id: "blog", name: "네이버 블로그", official: false, title: "제목", text: "본문", photos: [], notice: "" } });
+    expect(html).toContain("2곳에 지금 올리기");
+    expect(html).toContain('aria-label="네이버 블로그 올리기"');
+    expect(html).toContain('id="naver-channel-panel"');
+    expect(html).not.toContain('data-act="v2BlogCopy"');
+    expect(html).not.toContain("직접 복사해서 올리기");
+    expect(html).not.toContain("복사해서 직접 올려요");
+    expect(createV2Publish({ channels: channels.slice(0,1), menuOpen: false, example: false, guest: true, note: "", sheet: null })).toContain("1곳에 지금 올리기");
   });
 
   it("names the shorts stages the generator already reports", () => {
@@ -339,14 +317,29 @@ describe("create v2 step 1", () => {
 });
 
 describe("publish list gates", () => {
-  it("keeps an unready channel out of the count and asks for a photo when instagram has none", () => {
-    expect(v2ListChannel({ id: "insta", selected: true, gate: "preparing", needsMedia: false, summary: "사진 0장" })).toMatchObject({ on: false, enabled: false, summary: "연결 준비 중이에요", drop: true });
-    expect(v2ListChannel({ id: "facebook", selected: true, gate: "connect", needsMedia: false, summary: "사진 0장" })).toMatchObject({ on: false, summary: "연결이 필요해요", connectLabel: "연결하기", drop: true });
-    expect(v2ListChannel({ id: "insta", selected: true, gate: "ready", needsMedia: true, summary: "사진 0장" })).toMatchObject({ on: false, summary: "사진이나 영상이 필요해요", drop: true });
-    expect(v2ListChannel({ id: "blog", selected: true, gate: "local", needsMedia: false, summary: "네이버 예약발행으로 올려요" })).toMatchObject({ on: true, enabled: true, drop: false });
-    expect(v2ListChannel({ id: "shorts", selected: true, gate: "example", needsMedia: false, blocked: "올릴 쇼츠가 없어요 · MP4 파일 고르기", summary: "완성된 쇼츠 · 답할 것 2개" })).toMatchObject({ on: false, enabled: false, drop: true, summary: "올릴 쇼츠가 없어요 · MP4 파일 고르기" });
-    expect(v2ListChannel({ id: "shorts", selected: true, gate: "preparing", needsMedia: false, blocked: "올릴 쇼츠가 없어요 · MP4 파일 고르기", summary: "완성된 쇼츠 · 답할 것 2개" })).toMatchObject({ summary: "연결 준비 중이에요", drop: true });
-    expect(v2ResumeSummary({ title: "유자 라떼", step: "4/4 올리기", photo: "/media/demo/yuja-latte.png" })).toContain("4/4 올리기");
+  it.each([
+    ["loading", false, "연결 상태를 확인하고 있어요"],
+    ["error", false, "연결 상태를 확인하지 못했어요"],
+    ["preparing", false, "연결 준비 중이에요"],
+    ["connect", false, "연결이 필요해요"],
+    ["ready", true, "사진이나 영상이 필요해요"],
+  ] as const)("keeps a selectable target while %s and explains what is missing", (gate, needsMedia, summary) => {
+    for (const selected of [true, false]) {
+      const row = v2ListChannel({id:"insta", selected, gate, needsMedia, summary:"사진 0장"});
+      expect(row).toMatchObject({on:selected, enabled:true, summary, drop:false});
+      const html = createV2Publish({channels:[{...row, id:"insta",name:"인스타그램",warn:false,guideHref:""}], menuOpen:false,example:false,guest:true,note:"",sheet:null});
+      const page = document.createElement("div"); page.innerHTML = html;
+      expect(page.querySelector('[role=switch]')).toHaveAttribute('aria-checked', String(selected));
+      expect(page.querySelector('[role=switch]')).not.toBeDisabled();
+      expect(page.querySelector('[data-act=approve]')).toHaveTextContent(`${selected?1:0}곳에 지금 올리기`);
+      if (gate === 'connect') expect(page.querySelector('[data-act=openChannelCred]')).toHaveTextContent('연결하기');
+    }
+  });
+
+  it.each(["pending", "unavailable"])("preserves YouTube selection when media is %s", state => {
+    const row = v2ListChannel({id:"shorts",selected:true,gate:"ready",needsMedia:false,mediaPending:state==='pending',blocked:state==='unavailable'?'올릴 쇼츠가 없어요 · MP4 파일 고르기':'',summary:'완성된 쇼츠'});
+    expect(row).toMatchObject({on:true,enabled:true,drop:false});
+    expect(row.summary).toBe(state==='pending'?'영상을 불러오고 있어요':'올릴 쇼츠가 없어요 · MP4 파일 고르기');
   });
 });
 

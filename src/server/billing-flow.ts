@@ -11,9 +11,9 @@ import {
   type PaidPlanCode,
 } from "./billing-plans";
 import { newId, type BillingStore, type Intent, type Payment, type Subscription } from "./billing-store";
-import type { createToss } from "./toss";
+import type { createPortOne } from "./portone";
 
-type Toss = ReturnType<typeof createToss>;
+type PortOne = ReturnType<typeof createPortOne>;
 const INTENT_MS = 30 * 60 * 1000;
 const INTENT_LIMIT = 10;
 const HOUR_MS = 60 * 60 * 1000;
@@ -22,11 +22,20 @@ const GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 export type BillingUser = { id: string; email: string; name: string };
 export type BillingDeps = {
   store: BillingStore;
-  toss: Toss;
+  portone: PortOne;
   now?: () => Date;
   encrypt?: (value: string) => string;
   decrypt?: (value: string) => string;
+  priceOf?: (code: PaidPlanCode | "topup") => Promise<number>;
 };
+
+async function catalogAmount(deps: BillingDeps, code: PaidPlanCode | "topup") {
+  if (deps.priceOf) {
+    const price = await deps.priceOf(code);
+    if (Number.isInteger(price) && price >= 0) return price;
+  }
+  return code === "topup" ? TOPUP.amount : PLANS[code].amount;
+}
 
 function nowOf(deps: BillingDeps) {
   return deps.now?.() ?? new Date();
@@ -131,7 +140,7 @@ export async function createBillingIntent(
     if (live && live.status !== "expired") return fail("ALREADY_SUBSCRIBED", "이미 이용 중인 요금제가 있어요.", 409);
   }
   const plan = input.plan && isPaidPlan(input.plan) ? input.plan : null;
-  const amount = kind === "subscribe" && plan ? PLANS[plan].amount : kind === "topup" ? TOPUP.amount : 0;
+  const amount = kind === "subscribe" && plan ? await catalogAmount(deps, plan) : kind === "topup" ? await catalogAmount(deps, "topup") : 0;
   const customer = await customerOf(deps, user.id);
   const intent: Intent = {
     id: newId(),
@@ -149,7 +158,8 @@ export async function createBillingIntent(
     ok: true as const,
     intentId: intent.id,
     customerKey: customer.customerKey,
-    clientKey: process.env["TOSS_CLIENT_KEY"] || "",
+    storeId: process.env["PORTONE_STORE_ID"] || "",
+    channelKey: process.env["PORTONE_CHANNEL_KEY"] || "",
     customerEmail: user.email,
     customerName: user.name,
     amount,
@@ -199,7 +209,7 @@ async function openSubscription(
 export async function confirmBilling(
   deps: BillingDeps,
   user: BillingUser,
-  input: { intentId?: string; customerKey?: string; authKey?: string; amount?: number },
+  input: { intentId?: string; customerKey?: string; billingKey?: string; amount?: number },
 ) {
   const now = nowOf(deps);
   const intent = await deps.store.lockIntent(String(input.intentId || ""), user.id, now);
@@ -230,8 +240,8 @@ export async function confirmBilling(
     await deps.store.saveIntent(intent);
     return fail("CUSTOMER_MISMATCH", "카드 등록 정보가 맞지 않아요.", 403);
   }
-  const issued = await deps.toss.issueBillingKey({
-    authKey: String(input.authKey || ""),
+  const issued = await deps.portone.verifyBillingKey({
+    billingKey: String(input.billingKey || ""),
     customerKey: customer.customerKey,
   });
   if (!issued.ok) {
@@ -257,15 +267,23 @@ export async function confirmBilling(
   const amount = intent.amount;
   const orderId = intent.kind === "topup" ? `topup-${newId()}` : `sub-${intent.id}`;
   const name = intent.kind === "topup" ? "마중물ON 쇼츠 충전" : plan ? orderName(plan) : "마중물ON";
-  const charged = await deps.toss.charge(issued.data.billingKey, {
+  const phone = issued.data.phoneNumber.trim();
+  if (!phone) {
+    intent.status = "failed";
+    intent.result = fail("PHONE_REQUIRED", "카드에 등록된 휴대폰 번호가 없어요.");
+    await deps.store.saveIntent(intent);
+    return intent.result;
+  }
+  const charged = await deps.portone.charge(issued.data.billingKey, {
     customerKey: customer.customerKey,
     amount,
     orderId,
     orderName: name,
     customerEmail: user.email,
     customerName: user.name,
+    customerPhone: phone,
   });
-  if (!charged.ok || charged.data.status !== "DONE") {
+  if (!charged.ok || charged.data.status !== "PAID") {
     const unknown = !charged.ok && charged.unknown;
     const payment = paymentRow({
       userId: user.id,
@@ -337,8 +355,8 @@ async function chargeRenewal(deps: BillingDeps, user: BillingUser, subscription:
   const existing = await deps.store.paymentByPeriod(subscription.id, periodStart) || await deps.store.paymentByOrder(orderId);
   if (existing?.status === "done") return { ok: true as const, skipped: true };
   if (existing?.status === "unknown") {
-    const looked = await deps.toss.findOrder(orderId);
-    if (looked.ok && looked.data.status === "DONE") {
+    const looked = await deps.portone.findOrder(orderId);
+    if (looked.ok && looked.data.status === "PAID") {
       existing.status = "done";
       existing.paymentKey = looked.data.paymentKey;
       existing.receiptUrl = looked.data.receiptUrl;
@@ -350,7 +368,7 @@ async function chargeRenewal(deps: BillingDeps, user: BillingUser, subscription:
   }
   const customer = await deps.store.customer(user.id);
   if (!customer?.billingKey) return { ok: false as const, code: "NO_CARD", message: "등록된 카드가 없어요." };
-  const spec = PLANS[plan];
+  const amount = existing?.amount ?? await catalogAmount(deps, plan);
   let payment = existing;
   if (!payment) {
     payment = paymentRow({
@@ -361,26 +379,44 @@ async function chargeRenewal(deps: BillingDeps, user: BillingUser, subscription:
       periodStart,
       orderId,
       orderName: orderName(plan),
-      amount: spec.amount,
+      amount,
       status: "pending",
       createdAt: now,
     });
     await deps.store.savePayment(payment);
   }
-  const charged = await deps.toss.charge(plainKey(deps, customer.billingKey), {
+  const plain = plainKey(deps, customer.billingKey);
+  const issued = await deps.portone.verifyBillingKey({ billingKey: plain, customerKey: customer.customerKey });
+  if (!issued.ok) {
+    payment.status = "failed";
+    payment.failureCode = issued.code;
+    payment.failureMessage = issued.message;
+    await deps.store.savePayment(payment);
+    return fail(issued.code, issued.message, 402);
+  }
+  const phone = issued.data.phoneNumber.trim();
+  if (!phone) {
+    payment.status = "failed";
+    payment.failureCode = "PHONE_REQUIRED";
+    payment.failureMessage = "카드에 등록된 휴대폰 번호가 없어요.";
+    await deps.store.savePayment(payment);
+    return fail("PHONE_REQUIRED", "카드에 등록된 휴대폰 번호가 없어요.", 402);
+  }
+  const charged = await deps.portone.charge(plain, {
     customerKey: customer.customerKey,
-    amount: spec.amount,
+    amount: payment.amount,
     orderId,
     orderName: orderName(plan),
     customerEmail: user.email,
     customerName: user.name,
+    customerPhone: phone,
   });
   if (!charged.ok && charged.unknown) {
     payment.status = "unknown";
     await deps.store.savePayment(payment);
     return { ok: false as const, unknown: true };
   }
-  if (!charged.ok || charged.data.status !== "DONE") {
+  if (!charged.ok || charged.data.status !== "PAID") {
     payment.status = "failed";
     payment.failureCode = charged.ok ? charged.data.status : charged.code;
     payment.failureMessage = charged.ok ? "결제가 완료되지 않았어요." : charged.message;
@@ -466,7 +502,13 @@ export async function changePlan(deps: BillingDeps, user: BillingUser, plan: str
     return { ok: true as const, pending: true, from: subscription.currentPeriodEnd.toISOString() };
   }
   if (!(subscription.planCode === "basic" && plan === "pro")) return fail("BAD_PLAN", "바꿀 수 있는 요금제가 아니에요.");
-  const amount = upgradeAmount(now, subscription.currentPeriodStart, subscription.currentPeriodEnd);
+  const amount = upgradeAmount(
+    now,
+    subscription.currentPeriodStart,
+    subscription.currentPeriodEnd,
+    await catalogAmount(deps, "basic"),
+    await catalogAmount(deps, "pro"),
+  );
   if (amount === 0) {
     subscription.planCode = "pro";
     subscription.pendingPlanCode = null;
@@ -481,15 +523,21 @@ export async function changePlan(deps: BillingDeps, user: BillingUser, plan: str
   const customer = await deps.store.customer(user.id);
   if (!customer?.billingKey) return fail("NO_CARD", "등록된 카드가 없어요.", 409);
   const orderId = `upgrade-${newId()}`;
-  const charged = await deps.toss.charge(plainKey(deps, customer.billingKey), {
+  const plain = plainKey(deps, customer.billingKey);
+  const issued = await deps.portone.verifyBillingKey({ billingKey: plain, customerKey: customer.customerKey });
+  if (!issued.ok) return fail(issued.code, issued.message, 402);
+  const phone = issued.data.phoneNumber.trim();
+  if (!phone) return fail("PHONE_REQUIRED", "카드에 등록된 휴대폰 번호가 없어요.", 402);
+  const charged = await deps.portone.charge(plain, {
     customerKey: customer.customerKey,
     amount,
     orderId,
     orderName: "마중물ON 프로 변경",
     customerEmail: user.email,
     customerName: user.name,
+    customerPhone: phone,
   });
-  if (!charged.ok || charged.data.status !== "DONE") {
+  if (!charged.ok || charged.data.status !== "PAID") {
     return fail(charged.ok ? charged.data.status : charged.code, charged.ok ? "결제가 완료되지 않았어요." : charged.message, 402);
   }
   await deps.store.savePayment(paymentRow({
@@ -543,15 +591,22 @@ export async function topupWithCard(deps: BillingDeps, user: BillingUser) {
   if (!customer?.billingKey) return fail("NO_CARD", "등록된 카드가 없어요.", 409);
   const now = nowOf(deps);
   const orderId = `topup-${newId()}`;
-  const charged = await deps.toss.charge(plainKey(deps, customer.billingKey), {
+  const amount = await catalogAmount(deps, "topup");
+  const plain = plainKey(deps, customer.billingKey);
+  const issued = await deps.portone.verifyBillingKey({ billingKey: plain, customerKey: customer.customerKey });
+  if (!issued.ok) return fail(issued.code, issued.message, 402);
+  const phone = issued.data.phoneNumber.trim();
+  if (!phone) return fail("PHONE_REQUIRED", "카드에 등록된 휴대폰 번호가 없어요.", 402);
+  const charged = await deps.portone.charge(plain, {
     customerKey: customer.customerKey,
-    amount: TOPUP.amount,
+    amount,
     orderId,
     orderName: "마중물ON 쇼츠 충전",
     customerEmail: user.email,
     customerName: user.name,
+    customerPhone: phone,
   });
-  if (!charged.ok || charged.data.status !== "DONE") {
+  if (!charged.ok || charged.data.status !== "PAID") {
     return fail(charged.ok ? charged.data.status : charged.code, charged.ok ? "결제가 완료되지 않았어요." : charged.message, 402);
   }
   const payment = paymentRow({
@@ -559,7 +614,7 @@ export async function topupWithCard(deps: BillingDeps, user: BillingUser) {
     kind: "topup",
     orderId,
     orderName: "마중물ON 쇼츠 충전",
-    amount: TOPUP.amount,
+    amount,
     status: "done",
     paymentKey: charged.data.paymentKey,
     receiptUrl: charged.data.receiptUrl,
@@ -589,8 +644,9 @@ export async function refundBillingPayment(
   const left = payment.amount - payment.canceledAmount;
   const amount = input.cancelAmount ?? left;
   if (!Number.isInteger(amount) || amount <= 0 || amount > left) return fail("BAD_AMOUNT", "환불 금액을 확인해 주세요.");
-  const canceled = await deps.toss.cancel(payment.paymentKey, {
+  const canceled = await deps.portone.cancel(payment.paymentKey, {
     cancelReason: input.cancelReason,
+    currentCancellableAmount: left,
     ...(amount < left ? { cancelAmount: amount } : {}),
   }, `cancel-${payment.id}-${payment.canceledAmount + amount}`);
   if (!canceled.ok) return fail(canceled.code, canceled.message, 402);

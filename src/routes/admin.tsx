@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PLANS, TOPUP } from "@/billing/plans";
 import { AdminSupport } from "@/site/admin-support";
 
 export const Route = createFileRoute("/admin")({
@@ -33,6 +32,7 @@ type Service = Grant & {
   name: string;
   description: string;
   pointAmount: number;
+  price: number;
   monthlyPostLimit: number;
   storageLabel: "7일" | "1GB" | "5GB";
   makePriority: "normal" | "first";
@@ -119,6 +119,7 @@ const EMPTY_SERVICE: Service = {
   createLimit: 1,
   editLimit: 3,
   pointAmount: 4,
+  price: 0,
   monthlyPostLimit: 30,
   storageLabel: "1GB",
   makePriority: "normal",
@@ -128,10 +129,7 @@ function memberChoiceLabel(member: Member) {
   return name === member.email ? member.email : `${name} · ${member.email}`;
 }
 function suggestedPaymentAmount(service: Service) {
-  if (service.code === "basic") return PLANS.basic.amount;
-  if (service.code === "pro") return PLANS.pro.amount;
-  if (service.code === "topup") return TOPUP.amount;
-  return 0;
+  return service.price || 0;
 }
 function paymentKindLabel(kind: string) {
   if (kind === "subscribe") return "첫 결제";
@@ -858,6 +856,7 @@ function AdminPage() {
                   <thead>
                     <tr>
                       <th>이름</th>
+                      <th>금액</th>
                       <th>상태</th>
                       <th>글 만들고 발행</th>
                       <th>쇼츠 영상</th>
@@ -870,6 +869,7 @@ function AdminPage() {
                     {services.map((service) => (
                       <tr key={service.id}>
                         <td><b>{service.name}</b></td>
+                        <td>{service.price.toLocaleString("ko-KR")}원</td>
                         <td>{service.status === "active" ? "사용" : "중지"}</td>
                         <td>{postLimitLabel(service)}</td>
                         <td>{shortsLimitLabel(service)}</td>
@@ -890,7 +890,7 @@ function AdminPage() {
                         </td>
                       </tr>
                     ))}
-                    {loaded === "settings" && !services.length ? <tr><td colSpan={7}>등록한 서비스가 없어요.</td></tr> : null}
+                    {loaded === "settings" && !services.length ? <tr><td colSpan={8}>등록한 서비스가 없어요.</td></tr> : null}
                   </tbody>
                 </table>
               </div>
@@ -905,6 +905,7 @@ function AdminPage() {
                 <button className="btn sm" type="button" onClick={() => { setDraft(EMPTY_SERVICE); setServiceEditor(false); }}>닫기</button>
               </div>
               <label className="stack" style={{ gap: 6 }}><span className="lbl">이름</span><input className="inp" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+              <label className="stack" style={{ gap: 6 }}><span className="lbl">금액</span><input className="inp" type="number" min={0} max={10000000} value={draft.price} onChange={(event) => setDraft({ ...draft, price: Number(event.target.value) })} /></label>
               <div className="admin-service-areas">
                     <section className="admin-service-area">
                       <h3>상태</h3>
@@ -955,7 +956,7 @@ function AdminPage() {
                   </div>
               <div className="row" style={{ justifyContent: "flex-end" }}>
                 <button className="btn" type="button" onClick={() => { setDraft(EMPTY_SERVICE); setServiceEditor(false); }}>취소</button>
-                <button className="btn dark" type="button" onClick={() => save({ section: "service", id: draft.id || undefined, name: draft.name, description: draft.description, status: draft.status, createLimit: draft.createLimit, editLimit: draft.editLimit, pointAmount: draft.pointAmount, monthlyPostLimit: draft.monthlyPostLimit, storageLabel: draft.storageLabel, makePriority: draft.makePriority }, async () => { setDraft(EMPTY_SERVICE); setServiceEditor(false); await load("settings"); })}>{draft.id ? "수정 저장" : "서비스 등록"}</button>
+                <button className="btn dark" type="button" onClick={() => save({ section: "service", id: draft.id || undefined, name: draft.name, description: draft.description, status: draft.status, createLimit: draft.createLimit, editLimit: draft.editLimit, pointAmount: draft.pointAmount, price: draft.price, monthlyPostLimit: draft.monthlyPostLimit, storageLabel: draft.storageLabel, makePriority: draft.makePriority }, async () => { setDraft(EMPTY_SERVICE); setServiceEditor(false); await load("settings"); })}>{draft.id ? "수정 저장" : "서비스 등록"}</button>
               </div>
             </div>
           </div>

@@ -101,6 +101,7 @@ export function v2ParseHours(sentence: string): V2HoursDraft | null {
 export function v2HoursSentence(draft: V2HoursDraft) {
   const openDays = V2_DAYS.filter((day) => draft.days.includes(day));
   if (!openDays.length || !draft.open || !draft.close) return "";
+  if (draft.breakOn && (!draft.breakStart || !draft.breakEnd)) return "";
   const closed = V2_DAYS.filter((day) => !draft.days.includes(day));
   const range = compressDays(openDays);
   const br = draft.breakOn && draft.breakStart && draft.breakEnd ? ` · 브레이크 ${draft.breakStart}–${draft.breakEnd}` : "";
@@ -250,11 +251,11 @@ export function viewV2Fill(input: {
       <label class="mj-v2-field"><span>동네</span><input class="mj-v2-input" data-field="area" value="${esc(input.area)}" placeholder="예) 성수동"></label>
       ${edit ? `<button type="button" class="mj-v2-textlink" data-act="v2Edit" data-v="3">영업시간 고치기 · ${esc(input.hoursSaved || "아직 없어요")}</button>` : ""}`;
   } else if (input.step === 3) {
-    const sentence = input.hoursFree ? (input.hoursText || input.hoursSaved) : (v2HoursSentence(input.hours) || input.hoursSaved);
+    const sentence = input.hoursFree ? (input.hoursText || input.hoursSaved) : v2HoursSentence(input.hours);
     const presetOn = (open: string, close: string) => !input.hours.custom && input.hours.open === open && input.hours.close === close;
     const savedField = input.hoursFree ? `<label class="mj-v2-field"><span>지금 저장된 영업시간</span><input class="mj-v2-input" data-v2hoursfree value="${esc(input.hoursText || input.hoursSaved)}"></label><p class="mj-v2-helptext">이 문장은 칩으로 옮길 수 없어요. 아래를 고르면 새 영업시간으로 바뀌어요.</p>` : "";
     body = `<div><h1>언제 문을 여나요?</h1></div>
-      ${savedField}
+      ${savedField ? `<div data-v2hours-free>${savedField}</div>` : ""}
       <div><b class="mj-v2-label">여는 날 <span>· 쉬는 날은 눌러서 끄세요</span></b>
         <div class="mj-v2-days">${V2_DAYS.map((day) => chip(day, input.hours.days.includes(day), "v2HourDay", `data-v="${day}"`)).join("")}</div>
       </div>
@@ -268,7 +269,7 @@ export function viewV2Fill(input: {
       </div>
       <button type="button" class="mj-v2-switchrow" data-act="v2Break" role="switch" aria-checked="${input.hours.breakOn}"><span>브레이크 타임이 있어요</span><i class="${input.hours.breakOn ? "is-on" : ""}"></i></button>
       ${input.hours.breakOn ? `<div class="mj-v2-times"><label><span class="sr">브레이크 시작</span><input class="mj-v2-input" type="time" data-v2hour="breakStart" value="${esc(input.hours.breakStart)}"></label><span>~</span><label><span class="sr">브레이크 끝</span><input class="mj-v2-input" type="time" data-v2hour="breakEnd" value="${esc(input.hours.breakEnd)}"></label></div>` : ""}
-      <div class="mj-v2-preview"><span>글에는 이렇게 들어가요</span><b>${esc(sentence || "여는 날과 시간을 골라 주세요")}</b></div>`;
+      <div class="mj-v2-preview"><span>글에는 이렇게 들어가요</span><b data-v2hours-preview>${esc(sentence || "여는 날과 시간을 모두 골라 주세요")}</b></div>`;
   } else if (input.step === 4) {
     body = `<div><h1>우리 가게는 어떤 곳인가요?</h1></div>
       ${input.traits.map((group) => `<div><b class="mj-v2-label">${esc(group.label)}</b><div class="mj-v2-chips">${group.options.map((option) => chip(option, group.selected.includes(option), "fieldChip", `data-k="${esc(group.key)}" data-v="${esc(option)}"`)).join("")}</div></div>`).join("")}
@@ -341,14 +342,9 @@ export function viewV2StorePanel(input: {
       <div class="mj-v2-chips">${input.suggest.map((word) => chip(`＋ ${word}`, false, "v2BanSuggest", `data-v="${esc(word)}"`)).join("")}</div>
       <p class="mj-v2-helptext">고친 내용은 바로 저장돼요.</p>`;
   } else if (input.kind === "channels") {
-    body = `<div class="mj-v2-lock">${v2Icon("lock", 20)}<span>비밀번호는 받지 않아요. 블로그는 복사해서 올리고, SNS는 공식 로그인 화면에서 허용만 하면 돼요.</span></div>
+    body = `<div class="mj-v2-lock">${v2Icon("lock", 20)}<span>네이버는 로그인과 보안인증을 완료하면 연결돼요. 다른 SNS는 공식 로그인 화면에서 연결을 허용해 주세요. 연결 후 올리기 화면에서 스위치를 켜고 게시할 수 있어요.</span></div>
       <section class="mj-v2-home-card">
-        <h2>직접 올리는 곳</h2>
-        <div class="mj-v2-channel"><span class="mj-v2-mark" style="background:#03C75A">N</span><div>
-          <b>네이버 블로그</b><span>글을 복사해서 블로그에 붙여 넣어요</span>
-          <label class="mj-v2-field"><span class="sr">블로그 주소</span><input class="mj-v2-input" data-sns="blog" value="${esc(input.blogUrl)}" placeholder="예) https://blog.naver.com/store" inputmode="url"></label>
-          <a class="mj-v2-chlink" href="/guide/accounts/blog" target="_blank" rel="noopener noreferrer">블로그 만드는 법 ›</a>
-        </div></div>
+        <h2>플레이스 연결</h2>
         <div class="mj-v2-channel"><span class="mj-v2-mark" style="background:#03C75A">P</span><div>
           <b>플레이스 소식</b><span>스마트플레이스에서 블로그를 한 번 연결해 두면, 블로그 글이 소식에 떠요</span>
           <button type="button" class="mj-v2-switchrow" data-act="v2Place" role="switch" aria-checked="${input.placeOn}"><span>연결해 두었어요</span><i class="${input.placeOn ? "is-on" : ""}"></i></button>

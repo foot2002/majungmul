@@ -6,6 +6,7 @@ import {
   mountOfficialPublish,
   publishOfficialSelected,
   resetOfficialPublish,
+  officialVideoAvailability,
   type OfficialContext,
 } from "@/majungmul/official-publish";
 import type { OfficialJob, OfficialPlatform, OfficialStatus } from "@/lib/sns/official-client";
@@ -127,6 +128,75 @@ const click = (action: string) =>
 const change = (name: string, value: string) =>
   fireEvent.change(document.querySelector(`[name="official-${name}"]`)!, { target: { value } });
 
+it("opens Google channel change from a connected YouTube sheet without deleting the old connection", async () => {
+  document.getElementById("official-publish-panel")!.dataset["sheet"] = "v2";
+  const assign = vi.fn();
+  vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign });
+  handler = call => Response.json(call.action === "connect"
+    ? { url: "https://accounts.google.com/o/oauth2/v2/auth?state=fixture" }
+    : connected());
+  await mount("youtube", context({ account: "member-a@example.invalid" }));
+  await waitFor(() => expect(document.body.textContent).toContain("우리 가게"));
+  const button = document.querySelector<HTMLButtonElement>('[data-official="connect"]');
+  expect(button).not.toBeNull();
+  fireEvent.click(button!);
+  await waitFor(() => expect(assign).toHaveBeenCalled());
+  expect(calls.filter(call => call.action === "disconnect")).toHaveLength(0);
+  expect(calls.find(call => call.action === "connect")?.query.get("mode")).toBe("member");
+  expect(calls.filter(call => call.action === "publish")).toHaveLength(0);
+});
+
+it("propagates disconnect to the publishing list and disables posting until connected", async () => {
+  document.getElementById("official-publish-panel")!.dataset["sheet"] = "v2";
+  const onConnection = vi.fn();
+  handler = call => Response.json(call.action === "disconnect"
+    ? { configured: true, connected: false, accounts: [], jobs: [] }
+    : connected());
+  await mount("youtube", context({ onConnection }));
+  await waitFor(() => expect(document.body.textContent).toContain("우리 가게"));
+  const button = document.querySelector<HTMLButtonElement>('[data-official="disconnect"]');
+  expect(button).not.toBeNull();
+  fireEvent.click(button!);
+  await waitFor(() => expect(onConnection).toHaveBeenLastCalledWith("youtube",
+    expect.objectContaining({ connected: false })));
+  expect(document.querySelector('[data-official="publish"]')).toBeNull();
+  expect(document.querySelector<HTMLButtonElement>('[data-official="connect"]')!.disabled).toBe(false);
+});
+
+it("restores the generated video for the channel list without requiring an open sheet", async () => {
+  const flowId = crypto.randomUUID();
+  const blob = new Blob(["generated video"], { type: "video/mp4" });
+  const entry = await cacheOfficialVideo(blob, { account: "member-a", flowId, sourceKey: "photo-a" });
+  const flow = { officialMediaCache: { flowId, generated: entry, platforms: {} } };
+  const onMediaReady = vi.fn();
+  let sourceKey = "photo-a";
+  const ctx = context({ account: "member-a", flow, onMediaReady,
+    videoSourceKey: () => sourceKey, getVideo: () => null });
+  mountOfficialPublish(ctx, null);
+  await waitFor(() => expect(onMediaReady).toHaveBeenCalled());
+  expect(officialVideoAvailability("youtube", ctx.account, flow)).toBe("ready");
+  expect(calls.some(call => call.action === "publish")).toBe(false);
+  sourceKey = "other-photo";
+  mountOfficialPublish(ctx, null);
+  await waitFor(() => expect(officialVideoAvailability("youtube", ctx.account, flow)).toBe("unavailable"));
+  mountOfficialPublish({ ...ctx, account: "member-b" }, null);
+  expect(officialVideoAvailability("youtube", "member-b", flow)).not.toBe("ready");
+});
+
+it.each(["expired", "missing"])("does not enable YouTube from %s cached video metadata", async kind => {
+  const flowId = crypto.randomUUID();
+  const entry = await cacheOfficialVideo(new Blob(["video"], { type: "video/mp4" }),
+    { account: "guest", flowId, sourceKey: "photo" });
+  if (kind === "expired") entry.expiresAt = Date.now() - 1;
+  else entry.id = crypto.randomUUID();
+  const onMediaReady = vi.fn();
+  const flow = { officialMediaCache: { flowId, generated: entry, platforms: {} } };
+  mountOfficialPublish(context({ flow,
+    videoSourceKey: () => "photo", getVideo: () => null, onMediaReady }), null);
+  await waitFor(() => expect(onMediaReady).toHaveBeenCalled());
+  expect(officialVideoAvailability("youtube", "guest", flow)).toBe("unavailable");
+});
+
 it("disables connect and publish when the operator has not configured the official app", async () => {
   handler = () => Response.json({ configured: false, connected: false, accounts: [], jobs: [] });
   await mount("instagram");
@@ -223,9 +293,22 @@ it("preflights every selected channel before publishing any of them", async () =
   const onSelect = vi.fn();
   const ctx = context({ onSelect });
   mountOfficialPublish(ctx, "threads");
-  await expect(publishOfficialSelected(["threads", "youtube"])).rejects.toThrow("영상");
+  const naverPublish = vi.fn();
+  await expect(publishOfficialSelected(["threads", "youtube"], naverPublish)).rejects.toThrow("영상");
+  expect(naverPublish).not.toHaveBeenCalled();
   expect(onSelect).toHaveBeenCalledWith("youtube");
   expect(calls.filter((call) => ["publish", "media"].includes(call.action))).toHaveLength(0);
+});
+
+it("publishes the prepared Naver request only after every selected official channel is ready", async () => {
+  mountOfficialPublish(context(), "threads");
+  const naverPublish = vi.fn(async () => {
+    expect(calls.some(call => call.action === "status")).toBe(true);
+    expect(calls.filter(call => call.action === "publish")).toHaveLength(0);
+  });
+  await publishOfficialSelected(["threads"], naverPublish);
+  expect(naverPublish).toHaveBeenCalledTimes(1);
+  expect(calls.filter(call => call.action === "publish")).toHaveLength(1);
 });
 
 it("requires a real MP4 and both YouTube choices then sends the completed video", async () => {
@@ -540,6 +623,63 @@ it("preserves the generated video while connecting Instagram in photo mode and r
   expect((await restored.panel.prepare()).blobs).toEqual([blob]);
 });
 
+it.each(["guest", "member@example.invalid"])(
+  "uploads the selected shorts for %s after returning from Threads login",
+  async (account) => {
+    const assign = vi.fn();
+    vi.spyOn(window, "location", "get").mockReturnValue({
+      ...window.location,
+      assign,
+    });
+    const blob = new Blob(["completed shorts"], { type: "video/mp4" });
+    const ctx = context({
+      account,
+      getVideo: () => blob,
+      videoSourceKey: () => "current-draft",
+      flow: {
+        officialMediaCache: {
+          flowId: crypto.randomUUID(),
+          platforms: {
+            threads: { mode: "generated", madeForKids: "", alteredContent: "" },
+          },
+        },
+      },
+    });
+    const originalHandler = handler;
+    handler = (call) =>
+      Response.json(
+        call.action === "connect"
+          ? { url: "https://www.threads.com/oauth/authorize" }
+          : { ...connected(), connected: false },
+      );
+    const first = await mount("threads", ctx);
+    click("connect");
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    first.panel.invalidate();
+    handler = originalHandler;
+    calls = [];
+    const restored = await mount(
+      "threads",
+      context({
+        account,
+        flow: JSON.parse(JSON.stringify(ctx.flow)),
+        getVideo: () => null,
+        videoSourceKey: () => "current-draft",
+      }),
+    );
+    await restored.panel.publish();
+    expect(calls.filter((call) => call.action === "media")).toHaveLength(1);
+    expect(calls.find((call) => call.action === "media")!.init.body).toBe(blob);
+    const published = calls.find((call) => call.action === "publish")!;
+    expect(published.query.get("mode")).toBe(
+      account === "guest" ? "guest" : "member",
+    );
+    expect(JSON.parse(String(published.init.body))).toMatchObject({
+      mediaIds: ["media-1"],
+    });
+  },
+);
+
 it("stays on the page when a prepared video cannot be cached before OAuth", async () => {
   const assign = vi.fn();
   vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign });
@@ -693,4 +833,24 @@ it("blocks emoji-heavy Threads text at the shared provider limit before uploadin
   await expect(publishOfficialSelected(["facebook", "threads"])).rejects.toThrow("500");
   expect(document.body.textContent).toContain("504/500");
   expect(calls.filter((call) => ["publish", "media"].includes(call.action))).toHaveLength(0);
+});
+
+it.each(['webm','oversized'])('can connect with a selected MP4 when the unused generated video is %s', async kind => {
+  const assign=vi.fn();
+  vi.spyOn(window,'location','get').mockReturnValue({...window.location,assign});
+  const unsupported = kind === 'webm' ? new Blob(['webm'],{type:'video/webm'}) : new Blob(['large'],{type:'video/mp4'});
+  if(kind === 'oversized')Object.defineProperty(unsupported,'size',{value:101*1024*1024});
+  vi.mocked(cacheOfficialVideo).mockImplementation(async(blob,scope,name)=>{
+    if(blob.type!=='video/mp4'||blob.size>100*1024*1024)throw new Error('unsupported generated video');
+    return {...scope,id:crypto.randomUUID(),expiresAt:Date.now()+7200000,name:name||''};
+  });
+  handler=call=>Response.json(call.action==='connect'?{url:'https://accounts.google.com/o/oauth2/v2/auth'}:{...connected(),connected:false});
+  await mount('youtube',context({getVideo:()=>unsupported}));
+  change('mode','file');
+  const selected=new File(['mp4'],'own.mp4',{type:'video/mp4'});
+  fireEvent.change(document.querySelector('[name="official-video"]')!,{target:{files:[selected]}});
+  click('connect');
+  await waitFor(()=>expect(assign).toHaveBeenCalled());
+  expect(cacheOfficialVideo).toHaveBeenCalledWith(selected,expect.anything(),'own.mp4');
+  expect(vi.mocked(cacheOfficialVideo).mock.calls.some(([blob])=>blob===unsupported)).toBe(false);
 });

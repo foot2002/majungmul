@@ -164,6 +164,7 @@ async function uploadPhoto(count = 1, waitReady = true) {
     target: { files: Array.from({ length: count }, (_, i) => new File(["photo"], `photo-${i}.jpg`, { type: "image/jpeg" })) },
   });
   await waitFor(() => expect(document.querySelector(".mj-v2-tile.is-on")).toBeInTheDocument());
+  await waitFor(() => expect(document.getElementById("photoBusyLayer")?.style.display).toBe("none"));
   fireEvent.click(el('[data-act=v2Prep][data-v=idea]'));
   await waitFor(() => expect(document.querySelector("#fTopic")).toBeInTheDocument());
   if (waitReady) await waitFor(() => expect(document.querySelector("[data-act=generate]")).not.toBeDisabled());
@@ -581,11 +582,13 @@ it('stops an old media upload from publishing when the owner starts a new draft'
   await startGuest(); await uploadPhoto();
   fireEvent.click(el('[data-act=generate]')); await expectReview(); await openPublish();
   fireEvent.click(el('[data-act=v2Channel][data-v=threads]'));
-  await waitFor(() => expect(el('[data-official=publish]')).not.toBeDisabled());
+  await waitFor(() => expect(el('[data-official=mode][data-v=file]')).not.toBeDisabled());
   fireEvent.click(el('[data-official=mode][data-v=file]'));
   await waitFor(() => expect(el('[name=official-video]')).toBeInTheDocument());
   fireEvent.change(el('[name=official-video]'), { target:{files:[new File(['video'],'test.mp4',{type:'video/mp4'})]} });
-  fireEvent.click(el('[data-official=publish]'));
+  fireEvent.click(el('[data-act=v2SheetClose]'));
+  await setChannel('threads',true);
+  fireEvent.click(el('[data-act=approve]'));
   await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('action=media'))).toBe(true));
   vi.spyOn(window,'confirm').mockReturnValue(true);
   fireEvent.click(el('[data-act=v2Menu]'));
@@ -638,4 +641,318 @@ it('returns members to their saved publishing draft after OAuth and waits for qu
   expect(written[1]!.state.draftFlow).not.toHaveProperty('officialSubmitting');
   saves[1]!.resolve(Response.json({ok:true}));
   await waitFor(()=>expect(connects()).toHaveLength(1));
+});
+
+it.each(['available', 'missing', 'expired'])('restores the YouTube publishing screen with %s generated media after Google login', async availability => {
+  const { webcrypto } = await import('node:crypto');
+  const { Blob: NodeBlob } = await import('node:buffer');
+  vi.stubGlobal('crypto', webcrypto);
+  vi.stubGlobal('Blob', NodeBlob);
+  const entries = new Map<string, Response>();
+  const cacheRead = deferred<void>();
+  if(availability !== "available") cacheRead.resolve();
+  vi.stubGlobal('caches', { open: async () => ({
+    put: async (key: string, response: Response) => { entries.set(key, response.clone()); },
+    match: async (key: string | Request) => { await cacheRead.promise; return entries.get(typeof key === 'string' ? key : key.url)?.clone(); },
+    delete: async (key: string | Request) => entries.delete(typeof key === 'string' ? key : key.url),
+    keys: async () => [...entries.keys()].map(key => new Request(key)),
+  }) });
+  const images = await import('@/majungmul/promotion-images');
+  vi.spyOn(images, 'promotionImageKey').mockReturnValue('saved-photo');
+  const { cacheOfficialVideo } = await import('@/lib/sns/official-media-cache');
+  const user = { id:'youtube-member', email:'youtube-member@example.invalid', name:'영상 회원' };
+  const flowId = crypto.randomUUID();
+  const entry = await cacheOfficialVideo(new Blob(['member generated mp4'], {type:'video/mp4'}),
+    {account:user.email,flowId,sourceKey:'saved-photo'});
+  if (availability === 'missing') entries.clear();
+  if (availability === 'expired') entry.expiresAt = Date.now() - 1;
+  const state = { seenLanding:true, setupDone:true, accountEmail:user.email,
+    profile:{industry:'cafe',industryPicked:true,name:'영상 카페',area:'동네',hours:'',menu:[],strengths:[],tone:'warm',banned:[],extra:{},fields:{}}, posts:[],
+    draftFlow:{stage:'review',createStep:4,topic:'보관한 영상',tab:'shorts',drafts,orig:drafts,mats:[],selected:['shorts'],
+      officialMediaCache:{flowId,generated:entry,platforms:{youtube:{mode:'generated',madeForKids:'false',alteredContent:'true'}}}} };
+  let channelConnected = true;
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    const path = String(url);
+    if (path.includes('/api/sns/official')) {
+      const action = new URL(path, location.origin).searchParams.get('action');
+      if (action === 'disconnect') channelConnected = false;
+      if (action === 'media') return Response.json({ id:'member-video' });
+      if (action === 'publish') return Response.json({id:'yt-job',platform:'youtube',requestId:JSON.parse(String(init?.body)).requestId,status:'done',message:'완료',url:'https://www.youtube.com/watch?v=test',createdAt:1,updatedAt:2});
+      return Response.json({configured:true,connected:channelConnected,accounts:channelConnected?[{id:'own-channel',name:'내 가게 채널'}]:[],selectedAccountId:channelConnected?'own-channel':undefined,jobs:[]});
+    }
+    return Response.json(path.includes('/api/auth/me') ? {ok:true,db:true,user}
+      :path.includes('/api/shop/state') && init?.method !== 'PUT' ? {ok:true,state}
+      :path.includes('/api/shop/materials') ? {ok:true,materials:{}}
+      :path.includes('/api/channels/credentials') ? {ok:true,channels:{}}
+      :path.includes('/api/post/quota') ? {ok:true,quota:{status:'active',createLimit:10,remaining:10,created:0,period:'day'}} : {ok:true});
+  });
+  window.history.replaceState(null, '', '/?sns_connected=youtube');
+  document.body.innerHTML = SHELL_HTML;
+  const { startMajungmul } = await import('@/majungmul/app'); startMajungmul();
+  if(availability === 'available') {
+    try {
+      await waitFor(() => expect(el('[data-act=toggleSel][data-v=shorts]')?.closest('.mj-v2-channel')?.textContent).toContain('영상을 불러오고 있어요'));
+      expect(el('[data-act=toggleSel][data-v=shorts]')).toHaveAttribute('aria-checked','true');
+    } finally {
+      cacheRead.resolve();
+    }
+  }
+  await waitFor(() => expect(document.body.textContent).toContain('내 가게 채널'));
+  const posting = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('action=publish'));
+  expect(posting()).toHaveLength(0);
+  expect(document.querySelector('input[type=password]')).toBeNull();
+  if (availability === 'available') {
+    await waitFor(() => expect(el('[data-act=toggleSel][data-v=shorts]')).not.toBeDisabled());
+    expect(el('[data-act=toggleSel][data-v=shorts]')).toHaveAttribute('aria-checked','true');
+    fireEvent.click(el('[data-act=v2SheetClose]'));
+    fireEvent.click(el('[data-act=createStep][data-v="3"]'));
+    await waitFor(() => expect(el('[data-act=createStep][data-v="4"]')).toBeInTheDocument());
+    fireEvent.click(el('[data-act=createStep][data-v="4"]'));
+    await waitFor(() => expect(el('[data-act=toggleSel][data-v=shorts]')).not.toBeDisabled());
+    expect(el('[data-act=toggleSel][data-v=shorts]')).toHaveAttribute('aria-checked','true');
+    fireEvent.click(el('[data-act=approve]'));
+    await waitFor(() => expect(posting()).toHaveLength(1));
+    const post = JSON.parse(String(posting()[0]![1]?.body));
+    expect(post).toMatchObject({title:drafts["shorts"]!.title,text:drafts["shorts"]!.body,mediaIds:['member-video'],madeForKids:false,alteredContent:true});
+    expect(String(posting()[0]![0])).toContain('mode=member');
+    expect(document.body.textContent).not.toContain('올릴 쇼츠가 없어요');
+  } else {
+    expect(el('[data-act=toggleSel][data-v=shorts]')).not.toBeDisabled();
+    expect(el('[data-act=toggleSel][data-v=shorts]')).toHaveAttribute('aria-checked','true');
+    expect(document.querySelector('[data-official=publish]')).toBeNull();
+    expect(document.body.textContent).toContain('올릴 쇼츠가 없어요');
+    expect(posting()).toHaveLength(0);
+    fireEvent.click(el('[data-official=disconnect]'));
+    await waitFor(() => expect(document.querySelector('[data-act=openChannelCred][data-v=shorts]')).toBeInTheDocument());
+    fireEvent.click(el('[data-act=v2SheetClose]'));
+    fireEvent.click(el('[data-act=openChannelCred][data-v=shorts]'));
+    await waitFor(() => expect(document.querySelector('#official-publish-panel')).toBeInTheDocument());
+    expect(document.querySelector('#official-account-panel')).toBeNull();
+  }
+  const {resetOfficialPublish} = await import('@/majungmul/official-publish'); resetOfficialPublish();
+});
+
+it('preserves the generated video when connecting YouTube from the publishing list', async () => {
+  const {webcrypto} = await import('node:crypto');
+  vi.stubGlobal('crypto',webcrypto);
+  const shorts = await import('@/majungmul/shorts-studio');
+  const video = new Blob(['ready mp4'],{type:'video/mp4'});
+  vi.spyOn(shorts,'completedShorts').mockReturnValue({blob:video} as never);
+  const mediaCache = await import('@/lib/sns/official-media-cache');
+  const cache = vi.spyOn(mediaCache,'cacheOfficialVideo').mockImplementation(async (_blob,scope) => ({...scope,id:crypto.randomUUID(),expiresAt:Date.now()+7200000}));
+  const assign = vi.fn();
+  vi.spyOn(window,'location','get').mockReturnValue({...window.location,assign});
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url,init) => {
+    if(String(url).includes('/api/sns/official')) return Response.json(String(url).includes('action=connect')
+      ?{url:'https://accounts.google.com/o/oauth2/v2/auth?state=fixture'}
+      :{configured:true,connected:false,accounts:[],jobs:[]});
+    return fallback(url,init);
+  });
+  await startGuest(); await uploadPhoto();
+  fireEvent.click(el('[data-act=generate]')); await expectReview(); await openPublish();
+  await waitFor(()=>expect(el('[data-act=openChannelCred][data-v=shorts]')).not.toBeDisabled());
+  fireEvent.click(el('[data-act=openChannelCred][data-v=shorts]'));
+  await waitFor(()=>expect(el('[data-official=connect]')).not.toBeDisabled());
+  fireEvent.click(el('[data-official=connect]'));
+  await waitFor(()=>expect(assign).toHaveBeenCalled());
+  expect(cache).toHaveBeenCalledWith(video,expect.objectContaining({account:'guest'}),'완성된 쇼츠.mp4');
+  expect(vi.mocked(fetch).mock.calls.some(([url])=>String(url).includes('action=publish'))).toBe(false);
+  const {resetOfficialPublish}=await import('@/majungmul/official-publish');resetOfficialPublish();
+});
+
+it('loads all channel statuses when Google returns to account settings without a draft', async () => {
+  const user={id:'no-draft-user',email:'no-draft@example.invalid',name:'회원'};
+  const state={seenLanding:true,setupDone:true,accountEmail:user.email,profile:{industry:'cafe',industryPicked:true,name:'가게',area:'동네',hours:'',menu:[],strengths:[],tone:'warm',banned:[],extra:{},fields:{}},posts:[]};
+  const statuses=new Set<string>();
+  vi.mocked(fetch).mockImplementation(async (url,init) => {
+    const path=String(url);
+    if(path.includes('/api/sns/official')) {
+      const query=new URL(path,location.origin).searchParams;
+      if(query.get('action')==='status')statuses.add(query.get('platform')!);
+      return Response.json({configured:true,connected:true,accounts:[{id:'own-channel',name:'내 채널'}],selectedAccountId:'own-channel',jobs:[]});
+    }
+    return Response.json(path.includes('/api/auth/me')?{ok:true,db:true,user}
+      :path.includes('/api/shop/state')&&init?.method!=='PUT'?{ok:true,state}
+      :path.includes('/api/shop/materials')?{ok:true,materials:{}}
+      :path.includes('/api/channels/credentials')?{ok:true,channels:{}}
+      :path.includes('/api/post/quota')?{ok:true,quota:{status:'active',remaining:10}}:{ok:true});
+  });
+  window.history.replaceState(null,'','/?sns_connected=youtube');
+  document.body.innerHTML=SHELL_HTML;
+  const {startMajungmul}=await import('@/majungmul/app');startMajungmul();
+  await waitFor(()=>expect([...statuses].sort()).toEqual(['facebook','instagram','threads','youtube']));
+  await waitFor(()=>expect(document.body.textContent).not.toContain('확인 중'));
+});
+
+
+// Use the real app, draft persistence and official client; all network responses are fixtures.
+async function startSwitchDraft(mode: 'guest' | 'member', connected: boolean, receiptOnly = false, naver?: (url: string, init?: RequestInit) => Response) {
+  const user = {id:'switch-member',email:'switch@example.invalid',name:'회원'};
+  const state = {seenLanding:true,setupDone:true,accountEmail:user.email,
+    profile:{industry:'cafe',industryPicked:true,name:'스위치 카페',area:'동네',hours:'',menu:[],strengths:[],tone:'warm',banned:[],extra:{},fields:{}},posts:[],
+    draftFlow:{stage:'review',createStep:4,topic:'게시할 글',tab:'threads',drafts,orig:drafts,mats:[],selected:[],
+      officialMediaCache:{flowId:'switch-draft',platforms:{threads:{mode:'text'},facebook:{mode:'text'}}},
+      ...(receiptOnly?{officialReceipts:{threads:{requestId:'saved-request',jobId:'saved-job',job:{id:'saved-job',platform:'threads',requestId:'saved-request',status:'done',message:'완료',url:'https://example.test/saved',createdAt:1,updatedAt:2}}}}:{})}};
+  const guestKey = '8ed744ce-f84f-4ec6-b09d-83ed8d4ca00c';
+  const saved: typeof state[] = [];
+  if (mode === 'guest') {
+    localStorage.setItem('mj_free_key',guestKey);
+    localStorage.setItem(`gk2-free:${guestKey}:state`,JSON.stringify(state));
+  }
+  const published: {platform:string;body:Record<string,unknown>}[] = [];
+  const firstPost = deferred<void>();
+  vi.mocked(fetch).mockImplementation(async (url,init) => {
+    const path=String(url);
+    if(path.includes('/api/sns/naver') && naver) return naver(path, init);
+    if(path.includes('/api/sns/official')) {
+      const query=new URL(path,location.origin).searchParams;
+      if(query.get('action')==='publish') {
+        const platform=query.get('platform')!; const body=JSON.parse(String(init?.body));
+        published.push({platform,body});
+        if(published.length===1) await firstPost.promise;
+        return Response.json({id:`${platform}-job`,platform,requestId:body.requestId,status:'done',message:'완료',url:`https://example.test/${platform}`,createdAt:1,updatedAt:2});
+      }
+      if(query.get('action')==='lookup') return Response.json({error:'fixture unavailable'},{status:503});
+      return Response.json({configured:true,connected,accounts:connected?[{id:'own-account',name:'내 계정'}]:[],selectedAccountId:connected?'own-account':undefined,jobs:[]});
+    }
+    if(path.includes('/api/shop/state') && init?.method==='PUT') saved.push(JSON.parse(String(init.body)).state);
+    return Response.json(path.includes('/api/auth/me')?{ok:true,db:true,user:mode==='member'?user:null}
+      :path.includes('/api/shop/state') && init?.method!=='PUT'?{ok:true,state}
+      :path.includes('/api/shop/materials')?{ok:true,materials:{}}
+      :path.includes('/api/channels/credentials')?{ok:true,channels:{}}
+      :path.includes('/quota')?{ok:true,quota:{status:'active',createLimit:10,remaining:10,created:0,period:'day',used:0,limit:10}}:{ok:true});
+  });
+  window.history.replaceState(null,'',`/?${mode==='guest'?'mode=guest&':''}sns_connected=threads`);
+  document.body.innerHTML=SHELL_HTML;
+  const {startMajungmul}=await import('@/majungmul/app'); startMajungmul();
+  await waitFor(()=>expect(document.querySelector('#official-publish-panel')).toBeInTheDocument());
+  await waitFor(()=>expect(document.body.textContent).toContain(connected?'내 계정':'연결하기'));
+  fireEvent.click(el('[data-act=v2SheetClose]'));
+  await waitFor(()=>expect(document.querySelector('#official-publish-panel')).toBeNull());
+  return {published,firstPost,selection:()=>mode==='guest'
+    ?JSON.parse(localStorage.getItem(`gk2-free:${guestKey}:state`)!).draftFlow.selected
+    :saved.at(-1)?.draftFlow.selected};
+}
+async function setChannel(id: string, on: boolean) {
+  const selector=`[data-act=toggleSel][data-v=${id}]`;
+  expect(el(selector)).not.toBeDisabled();
+  if(el(selector)?.getAttribute('aria-checked')!==String(on)) fireEvent.click(el(selector));
+  await waitFor(()=>expect(el(selector)).toHaveAttribute('aria-checked',String(on)));
+}
+
+it.each(['guest','member'] as const)('lets %s select every disconnected channel, saves switches, and opens connection settings only on publish', async mode => {
+  const fixture = await startSwitchDraft(mode,false);
+  expect(document.querySelectorAll('[role=switch][data-act=toggleSel]')).toHaveLength(5);
+  for(const [index,id] of ['blog','insta','shorts','threads','facebook'].entries()) {
+    await setChannel(id,true);
+    expect(el('[data-act=approve]')).toHaveTextContent(`${index+1}곳에 지금 올리기`);
+  }
+  await waitFor(()=>expect(fixture.selection()).toEqual(['blog','insta','shorts','threads','facebook']));
+  for(const id of ['blog','insta','shorts','facebook']) await setChannel(id,false);
+  await waitFor(()=>expect(fixture.selection()).toEqual(['threads']));
+  expect(el('[data-act=approve]')).toHaveTextContent('1곳에 지금 올리기');
+  expect(fixture.published).toHaveLength(0);
+  fireEvent.click(el('[data-act=approve]'));
+  await waitFor(()=>expect(document.querySelector('[role=dialog][aria-label="스레드 세부"]')).toBeInTheDocument());
+  await waitFor(()=>expect(el('[data-official=connect]')).not.toBeDisabled());
+  expect(fixture.published).toHaveLength(0);
+  const {resetOfficialPublish}=await import('@/majungmul/official-publish'); resetOfficialPublish();
+});
+
+it.each(['guest','member'] as const)('publishes only the %s switch selection and locks controls during the batch', async mode => {
+  const fixture = await startSwitchDraft(mode,true);
+  await setChannel('threads',true); await setChannel('facebook',true);
+  fireEvent.click(el('[data-act=approve]'));
+  await waitFor(()=>expect(fixture.published).toHaveLength(1));
+  expect(el('[data-act=approve]')).toBeDisabled();
+  expect(el('[data-act=approve]')).toHaveTextContent('게시 중');
+  for(const button of document.querySelectorAll('[data-act=toggleSel]')) expect(button).toBeDisabled();
+  fireEvent.click(el('[data-act=approve]'));
+  fireEvent.click(el('[data-act=v2Channel][data-v=insta]'));
+  await waitFor(()=>expect(document.querySelector('[role=dialog][aria-label="인스타그램 세부"]')).toBeInTheDocument());
+  expect(document.querySelector('[data-official=publish]')).toBeNull();
+  for(const button of document.querySelectorAll('[data-official=mode]')) expect(button).toBeDisabled();
+  fireEvent.click(el('[data-act=v2SheetClose]'));
+  fixture.firstPost.resolve();
+  await waitFor(()=>expect(fixture.published).toHaveLength(2));
+  expect(fixture.published.map(post=>post.platform)).toEqual(['threads','facebook']);
+  expect(fixture.published.map(post=>post.body['text'])).toEqual([drafts['threads']!.body,drafts['facebook']!.body]);
+  expect(vi.mocked(fetch).mock.calls.filter(([url])=>String(url).includes('action=publish')).every(([url])=>String(url).includes(`mode=${mode}`))).toBe(true);
+  await waitFor(()=>expect(el('[data-act=approve]')).not.toBeDisabled());
+  for(const id of ['threads','facebook']) {
+    await waitFor(()=>expect(el(`[data-act=toggleSel][data-v=${id}]`).closest('.mj-v2-channel')).toHaveTextContent('게시 완료'));
+  }
+  const {resetOfficialPublish}=await import('@/majungmul/official-publish'); resetOfficialPublish();
+});
+
+it('starts a fresh guest publishing draft with every channel switch off', async () => {
+  await startGuest(); await uploadPhoto();
+  fireEvent.click(el('[data-act=generate]')); await expectReview(); await openPublish();
+  expect(document.querySelectorAll('[data-act=toggleSel]')).toHaveLength(5);
+  for(const button of document.querySelectorAll('[data-act=toggleSel]')) {
+    expect(button).not.toBeDisabled(); expect(button).toHaveAttribute('aria-checked','false');
+  }
+});
+
+it('keeps an unchecked channel settings sheet from publishing outside the switch selection', async () => {
+  const fixture = await startSwitchDraft('guest',true);
+  fireEvent.click(el('[data-act=v2Channel][data-v=threads]'));
+  await waitFor(()=>expect(el('[data-official=mode][data-v=text]')).not.toBeDisabled());
+  expect(el('[data-act=toggleSel][data-v=threads]')).toHaveAttribute('aria-checked','false');
+  expect(document.querySelector('[data-official=publish]')).toBeNull();
+  expect(fixture.published).toHaveLength(0);
+  const {resetOfficialPublish}=await import('@/majungmul/official-publish'); resetOfficialPublish();
+});
+
+it('shows a saved receipt result on the list even without the secondary job copy', async () => {
+  const fixture=await startSwitchDraft('member',true,true);
+  expect(el('[data-act=toggleSel][data-v=threads]').closest('.mj-v2-channel')).toHaveTextContent('게시 완료');
+  expect(fixture.published).toHaveLength(0);
+  const {resetOfficialPublish}=await import('@/majungmul/official-publish'); resetOfficialPublish();
+});
+
+
+it.each(['guest','member'] as const)('connects Naver in one click for %s, waits for auth, then posts only via switch and common button', async mode => {
+  let authenticated = false;
+  let connected = false;
+  let connection: Record<string, unknown> | undefined;
+  let published: Record<string, unknown> | undefined;
+  let connectCount = 0;
+  const job = () => ({id:'naver-connect-job',requestId:connection?.['requestId'],kind:'connect',authStep:'manual_login',status:authenticated?'done':'needs_auth',message:authenticated?'연결 완료':'네이버 화면에서 로그인해 주세요.'});
+  await startSwitchDraft(mode, false, false, (url, init) => {
+    const query = new URL(url, location.origin).searchParams;
+    if(query.get('op') === 'config') return Response.json({enabled:true});
+    if(query.get('op') === 'connect') return Response.json({expires:Date.now()+7200000});
+    const path = query.get('path');
+    if(path === '/naver/status') return Response.json({connected,saved:connected&&mode==='member',username:connected?'my_blog':'',jobs:[]});
+    if(path === '/naver/connections') { connectCount++; connection = JSON.parse(String(init?.body)); return Response.json(job()); }
+    if(path?.endsWith('/screen')) return Response.json({id:'frame',image:'data:image/png;base64,AA==',width:400,height:600});
+    if(path === '/naver/jobs/naver-connect-job') { connected = authenticated; return Response.json(job()); }
+    if(path === '/naver/jobs') { published = JSON.parse(String(init?.body)); return Response.json({id:'published-job',kind:'publish',requestId:published?.['requestId'],status:'done',message:'게시 완료',url:'https://blog.naver.com/my_blog/12345'}); }
+    return Response.json({error:'not found'},{status:404});
+  });
+  await waitFor(()=>expect(el('[data-act=openChannelCred][data-v=blog]')).toHaveTextContent('연결하기'));
+  fireEvent.click(el('[data-act=openChannelCred][data-v=blog]'));
+  await waitFor(()=>expect(connectCount).toBe(1));
+  expect(connection).not.toHaveProperty('credentials');
+  await waitFor(()=>expect(document.querySelector('[name=naver-auth-text]')).toBeInTheDocument());
+  expect(document.querySelector('[name=naver-password]')).toBeNull();
+  expect(document.querySelector('[data-act=v2BlogCopy]')).toBeNull();
+  expect(published).toBeUndefined();
+  authenticated = true;
+  await waitFor(()=>expect(document.querySelector('#naver-channel-panel')).toBeNull(),{timeout:4000});
+  expect(el('[data-channel-row=blog]')).toHaveTextContent('연결됨');
+  expect(el('[data-act=toggleSel][data-v=blog]')).toHaveAttribute('aria-checked','false');
+  expect(published).toBeUndefined();
+  await setChannel('blog',true);
+  fireEvent.click(el('[data-act=approve]'));
+  await waitFor(()=>expect(published).toBeDefined());
+  expect(published).toEqual(expect.objectContaining({title:drafts['blog']!.title,text:drafts['blog']!.body,visibility:'public'}));
+  expect(published).not.toHaveProperty('credentials');
+  expect(connectCount).toBe(1);
+  await waitFor(()=>expect(el('[data-channel-row=blog]')).toHaveTextContent('게시 완료'));
+  fireEvent.click(el('[data-act=v2Channel][data-v=blog]'));
+  await waitFor(()=>expect(document.querySelector('a[href="https://blog.naver.com/my_blog/12345"]')).toBeInTheDocument());
+  expect(document.querySelector('[data-act=v2BlogPosted]')).toBeNull();
 });
