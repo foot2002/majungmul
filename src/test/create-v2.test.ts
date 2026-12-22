@@ -280,9 +280,10 @@ describe("create v2 step 1", () => {
       guest: false,
       note: "",
     });
-    expect(photo).toContain("사진 찍기");
-    expect(photo).toContain("stroke=\"#0B6E8A\"");
+    expect(photo).not.toContain("사진 찍기");
     expect(photo).toContain("앨범에서 고르기");
+    expect(photo).toContain('data-act="delMat"');
+    expect(photo).toContain('data-mid="a"');
     expect(photo).toContain("자료함 전체");
     expect(photo).toContain("사진 없이 글부터 쓰기");
     expect(photo).toContain("1/4 기본 입력");

@@ -97,6 +97,19 @@ it("sends camera capture and album picks to different file inputs", async () => 
   vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function click(this: HTMLInputElement) {
     clicks.push(`${this.id}:${this.getAttribute("capture") || ""}:${this.accept}`);
   });
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: (query: string) => ({
+      matches: query.includes("pointer: coarse"),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => {},
+    }),
+  });
   await startAt("/?mode=guest");
   await waitFor(() => expect(document.querySelector('[data-act=nav][data-v=create], [data-act=homePhoto], [data-act=photoAlbum]')).toBeTruthy());
   const start = document.querySelector("[data-act=homePhoto]") || document.querySelector('[data-act=nav][data-v=create]');

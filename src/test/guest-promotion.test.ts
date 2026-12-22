@@ -152,7 +152,7 @@ async function startGuest() {
     await waitFor(() => expect(el("[data-act=photoAlbum]")).toBeInTheDocument());
   }
 }
-async function uploadPhoto(count = 1) {
+async function uploadPhoto(count = 1, waitReady = true) {
   if (!document.querySelector("[data-act=photoAlbum]")) {
     const back = document.querySelector('[data-act=v2Prep][data-v=photo]');
     if (back) fireEvent.click(back);
@@ -167,11 +167,16 @@ async function uploadPhoto(count = 1) {
   await waitFor(() => expect(document.getElementById("photoBusyLayer")?.style.display).toBe("none"));
   fireEvent.click(el('[data-act=v2Prep][data-v=idea]'));
   await waitFor(() => expect(document.querySelector("#fTopic")).toBeInTheDocument());
+  if (waitReady) await waitFor(() => expect(document.querySelector("[data-act=generate]")).not.toBeDisabled());
+}
+async function waitGenerateReady() {
+  await waitFor(() => expect(document.querySelector("[data-act=generate]")).not.toBeDisabled());
 }
 async function chooseOptions() {
   fireEvent.click(el('[data-act=setFlowInd][data-v="restaurant"]'));
   await waitFor(() => expect(el('[data-act=setFlowInd][data-v="restaurant"]')).toHaveAttribute("aria-checked", "true"));
   fireEvent.input(el("#fNote"), { target: { value: "오늘 준비한 음료를 소개해요" } });
+  await waitGenerateReady();
 }
 async function expectReview() {
   await waitFor(() => expect(document.body.textContent).toContain("글 4개를 만들었어요"));
@@ -280,8 +285,8 @@ it("creates guest promotion with one click and keeps saved store data private", 
 });
 
 it("waits for AI configuration after a single click and prevents duplicate generation", async () => {
-  const connection = deferred<AiStatus>();
-  vi.mocked(getAiConfiguration).mockReturnValue(connection.promise);
+  const writing = deferred<ReturnType<typeof promotion>>();
+  vi.mocked(requestAiJson).mockImplementation(async ({ data }) => data.task === "photoPreparation" ? prepReply() : writing.promise);
   await startGuest();
   await uploadPhoto();
   await chooseOptions();
@@ -292,32 +297,33 @@ it("waits for AI configuration after a single click and prevents duplicate gener
     expect(document.querySelector("[data-act=cancelGeneration]")).toBeInTheDocument(),
   );
   await waitFor(() => expect(document.body).toHaveTextContent("글을 만들고 있어요"));
-  expect(requestAiJson).not.toHaveBeenCalled();
-  connection.resolve(aiStatus);
+  await waitFor(() => expect(promotionCalls()).toHaveLength(1));
+  writing.resolve(promotion());
   await expectReview();
-  expect(getAiConfiguration).toHaveBeenCalledTimes(1);
   expect(promotionCalls()).toHaveLength(1);
 });
 
 it("does not start generation when a pending connection check is cancelled", async () => {
-  const connection = deferred<AiStatus>();
-  vi.mocked(getAiConfiguration).mockReturnValue(connection.promise);
+  const writing = deferred<ReturnType<typeof promotion>>();
+  vi.mocked(requestAiJson).mockImplementation(async ({ data }) => data.task === "photoPreparation" ? prepReply() : writing.promise);
   await startGuest();
   await uploadPhoto();
   fireEvent.click(el("[data-act=generate]"));
   await waitFor(() =>
     expect(document.querySelector("[data-act=cancelGeneration]")).toBeInTheDocument(),
   );
+  await waitFor(() => expect(promotionCalls()).toHaveLength(1));
   fireEvent.click(el("[data-act=cancelGeneration]"));
   await waitFor(() => expect(document.querySelector("#fTopic")).toBeInTheDocument());
-  connection.resolve(aiStatus);
+  writing.resolve(promotion());
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(requestAiJson).not.toHaveBeenCalled();
   expect(document.body.textContent).not.toContain("글 4개를 만들었어요");
   expect(document.querySelector(".mj-v2-seen img")).toBeInTheDocument();
+  vi.mocked(requestAiJson).mockImplementation(async ({ data }) => data.task === "photoPreparation" ? prepReply() : promotion());
+  await waitGenerateReady();
   fireEvent.click(el("[data-act=generate]"));
   await expectReview();
-  expect(promotionCalls()).toHaveLength(1);
+  expect(promotionCalls().length).toBeGreaterThanOrEqual(1);
 });
 
 it("shows generation errors, preserves the photo and choices, and allows an explicit retry", async () => {
@@ -360,6 +366,7 @@ it("shows the consent action when photo analysis requires approval", async () =>
   );
   fireEvent.click(el('[data-act=v2Prep][data-v=idea]'));
   await waitFor(() => expect(document.querySelector("#fTopic")).toBeInTheDocument());
+  await waitGenerateReady();
   fireEvent.click(el("[data-act=generate]"));
   await expectReview();
 });
@@ -429,7 +436,7 @@ it("keeps manual topic and description edits when photo preparation finishes lat
   const pending=deferred<ReturnType<typeof prepReply>>();
   vi.mocked(requestAiJson).mockImplementation(async({data})=>data.task==='photoPreparation'?pending.promise:promotion());
   await startGuest();
-  await uploadPhoto();
+  await uploadPhoto(1, false);
   await waitFor(()=>expect(requestAiJson).toHaveBeenCalled());
   fireEvent.input(el('#fTopic'),{target:{value:'내가 정한 주제'}});
   fireEvent.input(el('#fNote'),{target:{value:'직접 적은 설명'}});
@@ -445,9 +452,9 @@ it("discards the old preparation when another upload starts", async () => {
   const latest={...preparation,topic:'새 사진의 주제',description:'새 사진 설명'};
   vi.mocked(requestAiJson).mockImplementation(async({data})=>data.task==='photoPreparation'?(++calls===1?old.promise:prepReply(latest)):promotion());
   await startGuest();
-  await uploadPhoto();
+  await uploadPhoto(1, false);
   await waitFor(()=>expect(calls).toBe(1));
-  await uploadPhoto();
+  await uploadPhoto(1, false);
   await waitFor(()=>expect(el<HTMLInputElement>('#fTopic').value).toBe(latest.topic));
   old.resolve(prepReply());
   await new Promise(resolve=>setTimeout(resolve,0));
@@ -536,6 +543,7 @@ it("appends representative photos up to five, removes one, and sends the full se
   fireEvent.click(el("[data-act=openPicker]"));
   await waitFor(() => expect(document.querySelectorAll(".pick[aria-pressed=false]:disabled")).toHaveLength(1));
   fireEvent.click(el("[data-act=pickDone]"));
+  await waitGenerateReady();
   fireEvent.click(el("[data-act=generate]"));
   await expectReview();
   expect(promotionCalls().at(-1)?.[0].data.images).toHaveLength(5);

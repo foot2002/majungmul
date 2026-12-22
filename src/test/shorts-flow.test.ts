@@ -47,6 +47,10 @@ vi.mock("@/majungmul/shorts-renderer", () => ({
   shortsTimeline: () => [],
   prepareShortsAudio: async () => ({ state: "running", close: async () => {} }),
   recordReferenceShorts: mocks.record,
+  holdShortsScreen: async () => false,
+  releaseShortsScreen: () => {},
+  shortsScreenHeld: () => false,
+  shortsWakeLockSupported: () => false,
 }));
 
 const key = "8ed744ce-f84f-4ec6-b09d-83ed8d4ca00c";

@@ -20,9 +20,9 @@ describe("help phase 1", () => {
 
   it("points inquiry answers at the help form and keeps unused channels out", () => {
     const text = HELP_FAQ.map((item) => `${item.question} ${item.answer}`).join("\n");
-    expect(HELP_FAQ.find((item) => item.id === "shorts-fail")?.answer).toContain("문의 남기기");
+    expect(HELP_FAQ.find((item) => item.id === "shorts-fail")?.answer).toContain("소통하기 › 문의에서");
     expect(HELP_FAQ.find((item) => item.id === "shorts-fail")?.answer).toContain("쇼츠 생성 횟수는 차감되지 않아요");
-    expect(HELP_FAQ.find((item) => item.id === "refund")?.answer).toContain("문의 남기기");
+    expect(HELP_FAQ.find((item) => item.id === "refund")?.answer).toContain("소통하기 › 문의에서");
     expect(text).not.toContain("카카오");
     expect(helpFaqFor("자주 묻는").length).toBeGreaterThan(1);
     expect(HELP_FAQ.find((item) => item.id === "blog")?.answer).toContain("스위치를 켜고 올리기");
