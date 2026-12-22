@@ -338,16 +338,34 @@ it("shows generation errors, preserves the photo and choices, and allows an expl
   await chooseOptions();
   fireEvent.click(el("[data-act=generate]"));
   await waitFor(() =>
-    expect(el("[role=alert]")).toHaveTextContent("AI 응답 시간이 길어지고 있어요"),
+    expect(el("#mj-v2-notice-title")).toHaveTextContent("글을 만들지 못했어요"),
   );
+  expect(el(".mj-v2-notice-body")).toHaveTextContent("AI 응답 시간이 길어지고 있어요");
   expect(document.querySelector("#fTopic")).toBeInTheDocument();
   expect(document.querySelector(".mj-v2-seen img")).toBeInTheDocument();
   expect(el<HTMLInputElement>("#fNote").value).toBe("오늘 준비한 음료를 소개해요");
   expect(el('[data-act=setFlowInd][data-v="restaurant"]')).toHaveAttribute("aria-checked", "true");
   expect(promotionCalls()).toHaveLength(1);
-  fireEvent.click(el("[data-act=generate]"));
+  fireEvent.click(el("[data-act=noticeRetryGenerate]"));
   await expectReview();
   expect(promotionCalls()).toHaveLength(2);
+});
+
+it("keeps a cleared topic empty and removes the hint when a topic is chosen", async () => {
+  await startGuest();
+  fireEvent.click(el('[data-act=v2Prep][data-v=idea]'));
+  await waitFor(() => expect(document.querySelector("#fTopic")).toBeInTheDocument());
+  fireEvent.click(el('[data-act=setFlowInd][data-v="cafe"]'));
+  await waitFor(() => expect(el<HTMLInputElement>("#fTopic").value).not.toBe(""));
+  fireEvent.input(el("#fTopic"), { target: { value: "" } });
+  fireEvent.click(el("[data-act=generate]"));
+  await waitFor(() => expect(el(".mj-v2-fieldhint")).toHaveTextContent("사진을 올리거나 주제를 적어 주세요"));
+  expect(el<HTMLInputElement>("#fTopic").value).toBe("");
+  expect(el("#fTopic")).toHaveAttribute("aria-invalid", "true");
+  expect(el("#fTopic")).toHaveAttribute("aria-describedby", "mj-hint-topic");
+  fireEvent.input(el("#fTopic"), { target: { value: "창가 자리 소개" } });
+  expect(document.querySelector(".mj-v2-fieldhint")).toBeNull();
+  expect(el("#fTopic")).not.toHaveAttribute("aria-invalid");
 });
 
 it("shows the consent action when photo analysis requires approval", async () => {

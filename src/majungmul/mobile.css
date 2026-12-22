@@ -15,6 +15,7 @@ body:has(.mj-v2-noticebg){overflow:hidden}
 .mj-v2-notice .mj-v2-sheethead h2:focus{outline:none}
 .mj-v2-notice-x{min-width:44px;height:44px;border:0;background:transparent;color:#0B6E8A;font-size:24px;line-height:1}
 .mj-v2-notice-body{margin:0;font-size:15px;line-height:1.5;color:#33474F}
+.mj-v2-notice-note{margin:0;font-size:13px;line-height:1.45;color:#5E6E76}
 .mj-v2-notice-photos{display:flex;flex-direction:column;gap:10px}
 .mj-v2-notice-photo{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid #E3E8EA;border-radius:14px;background:#fff}
 .mj-v2-notice-n{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#0B6E8A;color:#fff;font-size:13px;font-weight:700}
@@ -34,6 +35,7 @@ body:has(.mj-v2-noticebg){overflow:hidden}
 }
 .mj-v2-keep{background:#FDECEA;color:#B42318}
 .mj-v2-fieldhint{margin:8px 0 0;color:#C2410C;font-size:13px;font-weight:600;line-height:1.4}
+#fTopic,#mj-field-industry,[data-field="name"],[data-field="area"],.mj-v2-channels,.mj-v2-picks,.mj-v2-proposal,[data-act="setFlowInd"],[data-act="setInd"],.mj-v2-channels [role="switch"]{scroll-margin-top:104px}
 .mj-v2-tile:disabled,.mj-v2-sources button:disabled{opacity:.45;cursor:not-allowed}
 html, body { color-scheme: only light; }
 :root, :root[data-theme="light"] {
