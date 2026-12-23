@@ -34,6 +34,7 @@ fi
 npm run build:ec2
 mkdir -p .output/deploy
 cp "deploy/ec2/majungmul-$target-official.conf" .output/deploy/official-social-state.conf
+cp scripts/prepare-ec2-runtime.mjs .output/deploy/
 if [[ "$target" == dev ]]; then
   mkdir -p .output/sns-worker .output/deploy
   cp deploy/ec2/nginx-dev.conf deploy/ec2/nginx-dev-https.conf deploy/ec2/nginx-domains.conf deploy/ec2/update-dev-domain.py .output/deploy/
@@ -75,6 +76,8 @@ if [[ -f "$base/releases/$release/server/package.json" ]] && node -e '
   const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
   process.exit(manifest.dependencies?.["@napi-rs/canvas"] ? 0 : 1);
 ' "$base/releases/$release/server/package.json"; then
+  native_target=$(node -p '`${process.platform}-${process.arch}-${process.report.getReport().header.glibcVersionRuntime ? "gnu" : "musl"}`')
+  node "$base/releases/$release/deploy/prepare-ec2-runtime.mjs" "$base/releases/$release/server" "$native_target"
   npm --prefix "$base/releases/$release/server" install --omit=dev --ignore-scripts --no-audit --no-fund
   node --input-type=module - "$base/releases/$release" <<'NATIVE_CHECK'
 import { createRequire } from 'node:module';

@@ -13,7 +13,7 @@ function fixture(t, manifest) {
   const server = join(root, "server");
   mkdirSync(server);
   if (manifest) writeFileSync(join(server, "package.json"), JSON.stringify(manifest));
-  return { server, run: () => spawnSync(process.execPath, [script, server], { encoding: "utf8" }) };
+  return { server, run: (...args) => spawnSync(process.execPath, [script, server, ...args], { encoding: "utf8" }) };
 }
 
 test("a Mac-traced release can install its exact canvas version on Linux", t => {
@@ -40,4 +40,13 @@ test("releases without native modules retain their dependency manifest", t => {
 test("a release without a runtime manifest needs no native preparation", t => {
   const f = fixture(t), result = f.run();
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("the deployment target pins its native binary even when npm skips optional dependencies", t => {
+  const f = fixture(t, { dependencies: { "@napi-rs/canvas": "1.2.0", "@napi-rs/canvas-darwin-arm64": "1.2.0" } });
+  const result = f.run("linux-x64-gnu");
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(f.server, "package.json"))).dependencies, {
+    "@napi-rs/canvas": "1.2.0", "@napi-rs/canvas-linux-x64-gnu": "1.2.0",
+  });
 });
