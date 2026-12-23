@@ -1,4 +1,6 @@
-import { createAiSample, getAiConfiguration, resolveAiProvider } from "../lib/ai/client";
+import { backgroundShorts, CancellationUnconfirmed, forgetJob, savedJob, type BackgroundReceipt } from "./shorts-background";
+import { SHORTS_CAPTIONS, shortsCaptionPreview, type ShortsCaptionPreset } from "./shorts-captions";
+import { aiRequestHeaders, createAiSample, getAiConfiguration, resolveAiProvider } from "../lib/ai/client";
 import { PROVIDER_LABELS, type AiProvider, type AiStatus } from "../lib/ai/contracts";
 import {
   getShortsConfiguration,
@@ -7,6 +9,7 @@ import {
   requestShortsVideo,
   checkShortsVideo,
   chargeFinishedShorts,
+  beginShortsCompletion,
 } from "../lib/ai/shorts-functions";
 import {
   shortsScriptPrompt,
@@ -22,6 +25,7 @@ import {
 } from "../lib/ai/shorts-contracts";
 import { loadMediaImage, videoMimeType, type MediaBrief } from "./media";
 import { MUSIC_LABELS, type VideoMusic } from "./video-music";
+import { cacheShortsCompletion, readShortsCompletion, markShortsCompletionSettled, type ShortsCompletionScope } from "./shorts-completion-cache";
 import { cacheShortsVideo, releaseShortsVideos } from "./shorts-video";
 import { mediaAccount, uploadMemberFile } from "@/lib/member-media-client";
 import { refreshMemberMediaLibrary } from "./member-media-library";
@@ -33,7 +37,6 @@ import {
   releaseShortsScreen,
   shortsScreenHeld,
   shortsTimeline,
-  shortsWakeLockSupported,
   type ShortsAsset,
 } from "./shorts-renderer";
 
@@ -52,6 +55,13 @@ let guestShortsNote = "";
 let shortsPoints: ShortsPoints | null = null;
 let shortsPointsError = "";
 let shortsPointsLoading = false;
+let pointsRequest = 0;
+let studioOwner = "";
+
+function shortsOwner() {
+  if (!guestShop()) return `member:${mediaAccount() || ""}`;
+  return `guest:${localStorage.getItem("mj_free_key") || ""}`;
+}
 
 function exampleShop() {
   if (typeof location === "undefined") return false;
@@ -74,6 +84,8 @@ function shortsLeft(balance: number, cost: number) {
 
 async function refreshShortsPoints(render: () => void) {
   if (!pointsApply() || shortsPointsLoading) return;
+  const request = ++pointsRequest;
+  const owner = shortsOwner();
   shortsPointsLoading = true;
   shortsPointsError = "";
   try {
@@ -84,6 +96,7 @@ async function refreshShortsPoints(render: () => void) {
       points?: ShortsPoints;
       quota?: { shortsRemaining?: number; shortsUsed?: number; shortsLimit?: number; shortsDailyFull?: boolean };
     };
+    if (request !== pointsRequest || owner !== shortsOwner()) return;
     if (guestShop()) {
       if (!res.ok || !data.ok || !data.quota) throw new Error(data.error || "무료 쇼츠 횟수를 불러오지 못했어요.");
       const left = Math.max(0, Number(data.quota.shortsRemaining || 0));
@@ -99,10 +112,13 @@ async function refreshShortsPoints(render: () => void) {
       guestShortsNote = "";
     }
   } catch (reason) {
+    if (request !== pointsRequest || owner !== shortsOwner()) return;
     shortsPointsError = reason instanceof Error ? reason.message : "포인트를 불러오지 못했어요.";
   } finally {
-    shortsPointsLoading = false;
-    render();
+    if (request === pointsRequest && owner === shortsOwner()) {
+      shortsPointsLoading = false;
+      render();
+    }
   }
 }
 
@@ -112,6 +128,18 @@ let brief: MediaBrief | null = null,
   key = "",
   version = 0;
 let script: ShortsScript | null = null;
+let captionPreset: ShortsCaptionPreset = "basic";
+let background = false;
+function flowKey() {
+  return JSON.stringify([studioOwner, brief?.recoveryId || brief?.photos.map(p => p.id), mode]);
+}
+function loadCaptionPreset(): ShortsCaptionPreset {
+  try {
+    const saved = localStorage.getItem("mj-shorts-caption:" + flowKey());
+    if (saved && Object.hasOwn(SHORTS_CAPTIONS, saved)) return saved as ShortsCaptionPreset;
+  } catch { /* Storage is optional for settings. */ }
+  return "basic";
+}
 let assets: (ShortsAsset | null)[] = [];
 let provider: AiProvider | "off" = "off",
   voice: ShortsVoice = "marin",
@@ -122,7 +150,7 @@ let scriptStyle: ShortsScriptStyle = "menu",
   editorOpen = false,
   settingsOpen = false;
 let status: AiStatus | null = null,
-  config: (ShortsConfiguration & { video?: boolean; videoResolution?: "480p" | "720p" }) | null =
+  config: (ShortsConfiguration & { video?: boolean; serverRender?: boolean; videoResolution?: "480p" | "720p" }) | null =
     null,
   configLoading = false,
   configError = "";
@@ -141,8 +169,77 @@ type ShortsResult = {
   sourceIds: string[];
   storage: "local" | "saving" | "saved" | "error";
   storageError?: string;
+  completionPersisted?: boolean;
+  sourceBriefKey?: string;
 };
 let result: ShortsResult | null = null;
+let pendingResult: ShortsResult | null = null;
+let settlingResult: ShortsResult | null = null;
+let completionRequestId = "";
+let restoredCompletionScope = "";
+let completionRestoreError = "";
+let restoringCompletion: { scope: string; promise: Promise<void> } | null = null;
+const completionScope = (): ShortsCompletionScope => ({
+  owner: shortsOwner(),
+  // Signed download URLs change on reload; material IDs identify the same source photos.
+  briefKey: brief ? shortsBriefKey({ ...brief, photos: brief.photos.map(photo => ({ ...photo, src: photo.id || photo.src })) }) : key,
+  mode,
+  ...(brief?.recoveryId ? { recoveryId: brief.recoveryId } : {}),
+});
+async function restoreCompletion(render: () => void) {
+  if (!pointsApply() || !brief || result || pendingResult) return;
+  const scope = completionScope();
+  const tag = JSON.stringify(scope);
+  if (restoredCompletionScope === tag && !completionRestoreError) return;
+  if (restoringCompletion?.scope === tag) return restoringCompletion.promise;
+  const token = version;
+  const previousRecoveryError = completionRestoreError;
+  completionRestoreError = "";
+  const current = () => token === version && tag === JSON.stringify(completionScope()) && !job;
+  const promise = (async () => {
+    try {
+      const recovered = await readShortsCompletion(scope);
+      if (!current()) return;
+      restoredCompletionScope = tag;
+      if (error === previousRecoveryError) error = "";
+      const remote = savedJob(scope);
+      if (remote && (!recovered || (recovered.settled && recovered.requestId !== remote.id))) {
+        completionRequestId = remote.id;
+        queueMicrotask(() => {
+          if (current()) void handleShortsAction("shortsResume", "", render, () => {});
+        });
+        return;
+      }
+      if (!recovered) return;
+      if (remote?.id === recovered.requestId) forgetJob(scope, remote.id);
+      const restored: ShortsResult = {
+        ...recovered,
+        url: URL.createObjectURL(recovered.blob),
+        storage: "local",
+        completionPersisted: true,
+      };
+      if (recovered.settled) result = restored;
+      else {
+        pendingResult = restored;
+        completionRequestId = restored.requestId;
+        error = "완성된 영상을 보관하고 있어요. 완료 확인을 다시 시도해 주세요.";
+      }
+    } catch (reason) {
+      if (current()) {
+        completionRestoreError = reason instanceof Error ? reason.message : "보관한 쇼츠를 확인하지 못했어요. 다시 시도해 주세요.";
+        error = completionRestoreError;
+      }
+      throw reason;
+    } finally {
+      if (token === version && restoringCompletion?.scope === tag) {
+        restoringCompletion = null;
+        render();
+      }
+    }
+  })();
+  restoringCompletion = { scope: tag, promise };
+  return promise;
+}
 async function saveShortsResult(value: ShortsResult, render: () => void) {
   if (!value.accountId || value.storage === "saving" || value.storage === "saved") return;
   value.storage = "saving";
@@ -171,10 +268,10 @@ async function saveShortsResult(value: ShortsResult, render: () => void) {
 }
 function shortsBriefKey(next: MediaBrief): string {
   return JSON.stringify({ name: next.name, area: next.area, hours: next.hours,
-    topic: next.topic, menus: next.menus, storeInfo: next.storeInfo, photos: next.photos });
+    topic: next.topic, menus: next.menus, storeInfo: next.storeInfo, photos: next.photos, recoveryId: next.recoveryId });
 }
 export function completedShorts(expected?: MediaBrief): { url: string; extension: string; blob: Blob } | null {
-  if (!result || result.accountId !== mediaAccount() || (expected && key !== shortsBriefKey(expected))) return null;
+  if (!result || result.accountId !== (guestShop() ? null : mediaAccount()) || (expected && key !== shortsBriefKey(expected)) || (result.sourceBriefKey && result.sourceBriefKey !== completionScope().briefKey)) return null;
   return result;
 }
 const snapshot = () => ({
@@ -186,15 +283,22 @@ const snapshot = () => ({
   useAiImages,
   narrated,
   scriptStyle,
+  captionPreset,
   editorOpen,
   error,
   previewIndex,
   result,
+  pendingResult,
+  completionRequestId,
 });
 const savedModes: Partial<Record<ShortsMode, ReturnType<typeof snapshot>>> = {};
 function selectMode(next: ShortsMode) {
+  restoringCompletion = null;
+  restoredCompletionScope = "";
+  completionRestoreError = "";
   savedModes[mode] = snapshot();
   mode = next;
+  captionPreset = loadCaptionPreset();
   const saved = savedModes[next];
   if (saved) {
     ({
@@ -206,15 +310,20 @@ function selectMode(next: ShortsMode) {
       useAiImages,
       narrated,
       scriptStyle,
+      captionPreset,
       editorOpen,
       error,
       previewIndex,
       result,
+      pendingResult,
+      completionRequestId,
     } = saved);
   } else {
     script = null;
     assets = [];
     result = null;
+    pendingResult = null;
+    completionRequestId = "";
     error = "";
     editorOpen = false;
     previewIndex = 0;
@@ -225,19 +334,34 @@ function selectMode(next: ShortsMode) {
   stage = "";
 }
 
-function clearResult() {
+function clearResult(changed = true) {
+  if (changed && brief && completionRequestId) forgetJob(completionScope(), completionRequestId);
   if (result) URL.revokeObjectURL(result.url);
+  if (pendingResult && pendingResult !== settlingResult) URL.revokeObjectURL(pendingResult.url);
   result = null;
+  pendingResult = null;
+  completionRequestId = "";
 }
 export function clearShortsStudio() {
   version++;
   job?.abort();
+  releaseShortsScreen();
+  background = false;
   job = null;
-  clearResult();
+  pointsRequest++;
+  restoringCompletion = null;
+  restoredCompletionScope = "";
+  completionRestoreError = "";
+  shortsPoints = null;
+  shortsPointsLoading = false;
+  shortsPointsError = "";
+  guestShortsNote = "";
+  clearResult(false);
   releaseShortsVideos(assets);
   for (const saved of Object.values(savedModes)) {
     releaseShortsVideos(saved?.assets || []);
     if (saved?.result) URL.revokeObjectURL(saved.result.url);
+    if (saved?.pendingResult && saved.pendingResult !== settlingResult) URL.revokeObjectURL(saved.pendingResult.url);
   }
   delete savedModes.narration;
   delete savedModes.video;
@@ -291,6 +415,7 @@ function project() {
     name: brief!.name,
     area: brief!.area,
     script: script!,
+    captionPreset,
     narrated,
     mode,
     assets: script!.scenes.map((_, i) => ({
@@ -306,9 +431,15 @@ export function shortsStudioSnapshot() {
   return {
     mode,
     busy: !!job,
+    finalizing: !!job && pendingResult === settlingResult && settlingResult !== null,
+    completionPending: !!pendingResult,
+    restoringCompletion: !!restoringCompletion,
+    recoveryError: !!completionRestoreError,
     stage,
     error,
     resultUrl: result?.url || "",
+    resultExtension: result?.extension || pendingResult?.extension || "mp4",
+    resultStale: !!((result || pendingResult)?.sourceBriefKey && (result || pendingResult)!.sourceBriefKey !== completionScope().briefKey),
     style: scriptStyle,
     voice: (narrated ? voice : "none") as "marin" | "cedar" | "none",
     music,
@@ -316,18 +447,23 @@ export function shortsStudioSnapshot() {
     provider: (provider === "anthropic" ? "anthropic" : "openai") as "openai" | "anthropic",
     shortsLeft: shortsPoints ? shortsLeft(shortsPoints.balance, pointCost) : null,
     guestNote: guestShortsNote,
-    wakeLock: shortsScreenHeld() || shortsWakeLockSupported(),
+    wakeLock: shortsScreenHeld(),
+    captionPreset,
+    background,
   };
 }
 
 export function shortsStudioHtml(next: MediaBrief) {
   const nextKey = shortsBriefKey(next);
-  if (key !== nextKey) {
+  if (key !== nextKey || studioOwner !== shortsOwner()) {
     clearShortsStudio();
+    studioOwner = shortsOwner();
     key = nextKey;
     brief = next;
+    if (!exampleShop() && !savedJob(completionScope()) && savedJob({ ...completionScope(), mode: "video" })) mode = "video";
+    captionPreset = loadCaptionPreset();
   }
-  if (!next.photos.length) {
+  if (!next.photos.length && !pendingResult && !result && !restoringCompletion && !completionRestoreError && !savedJob(completionScope())) {
     return `<section class="shorts-studio shorts-layout stack" aria-label="쇼츠 사진 필요">
       <div class="mk-card"><div class="mk-body">
         <h2>사진을 1장 이상 골라 주세요</h2>
@@ -339,11 +475,11 @@ export function shortsStudioHtml(next: MediaBrief) {
   const busy = !!job,
     selected = status?.providers.find((p) => p.id === provider);
   const incomplete = error === "쇼츠를 다 만들지 못했어요";
-  const generateLabel = busy ? "쇼츠 생성 중…" : incomplete ? "이어서 만들기" : error ? "이어서 쇼츠 생성" : result ? "선택한 설정으로 다시 생성" : `15초 ${MODE_LABELS[mode]} 생성`;
+  const generateLabel = busy ? "쇼츠 생성 중…" : pendingResult ? "완료 확인 다시 시도" : incomplete ? "이어서 만들기" : error ? "이어서 쇼츠 생성" : result ? "선택한 설정으로 다시 생성" : `15초 ${MODE_LABELS[mode]} 생성`;
   const demo = exampleShop();
   const pointCost = shortsPoints?.cost ?? SHORTS_POINT_COST;
-  const pointsShort = pointsApply() && (!shortsPoints || shortsPoints.balance < pointCost);
-  const generateDisabled = demo ? busy : busy || pointsShort || !selected?.configured || !config || (narrated && !config.speech) || (mode === "narration" && useAiImages && !config.image) || (mode === "video" && (!config.video || !config.speech)) || !videoMimeType(true);
+  const pointsShort = !pendingResult && pointsApply() && (!shortsPoints || shortsPoints.balance < pointCost);
+  const generateDisabled = demo ? busy : busy || !!restoringCompletion || (!pendingResult && !savedJob(completionScope()) && (pointsShort || !selected?.configured || !config || (narrated && !config.speech) || (mode === "narration" && useAiImages && !config.image) || (mode === "video" && (!config.video || !config.speech)) || (!config.serverRender && !videoMimeType(true))));
   const generateButton = `<button class="create" data-act="shortsGenerate" ${generateDisabled ? "disabled" : ""}>${generateLabel}${pointsApply() ? "<small>1편</small>" : ""}</button>`;
   const option = (on: boolean, act: string, value: string, label: string, disabled = false) =>
     `<button class="option${on ? " on" : ""}" data-act="${act}" data-v="${value}" aria-pressed="${on}" ${disabled || busy ? "disabled" : ""}>${label}</button>`;
@@ -358,6 +494,7 @@ export function shortsStudioHtml(next: MediaBrief) {
       <div class="setting-block"><label>장면 이미지</label><div class="option-row">${option(useAiImages, "shortsImages", "ai", "AI 연출 3장", !config?.image)}${option(!useAiImages, "shortsImages", "photos", "원본 사진만")}</div></div>` : ""}
       <div class="setting-block"><label>한국어 내레이션</label><div class="option-row">${([["marin", "부드러운 목소리"], ["cedar", "차분한 목소리"], ["none", "음성 없이"]] as const).filter(([id]) => mode !== "video" || id !== "none").map(([id, label]) => option(id === "none" ? !narrated : narrated && voice === id, "shortsVoice", id, label, id !== "none" && !config?.speech)).join("")}</div></div>
       <div class="setting-block"><label>배경음악</label><div class="option-row">${Object.entries(MUSIC_LABELS).map(([id, label]) => option(music === id, "shortsMusic", id, label)).join("")}</div></div>
+      <div class="setting-block full"><label>자막 글꼴과 크기</label><div class="option-row">${Object.entries(SHORTS_CAPTIONS).map(([id, preset]) => option(captionPreset === id, "shortsCaption", id, preset.label)).join("")}</div>${shortsCaptionPreview(captionPreset)}</div>
       <div class="setting-block full"><label>대본 스타일</label><div class="option-row">${Object.entries(SHORTS_SCRIPT_STYLES).map(([id, label]) => option(scriptStyle === id, "shortsStyle", id, label)).join("")}</div></div>
     </div>
     ${mode === "video" ? '<div class="connection-note">영상 쇼츠는 사진을 움직이는 영상으로 만들고 한국어 음성·자막·음악을 함께 넣어요.</div>' : ""}
@@ -404,12 +541,12 @@ export function shortsStudioHtml(next: MediaBrief) {
         ${demo ? "" : mode === "video" && config && (!config.video || !config.speech || !selected?.configured) ? '<p class="small" role="alert">영상과 한국어 음성을 만들 연결이 필요해요. 연결 설정을 확인해 주세요.</p><button class="btn sm" data-act="shortsConfig">연결 다시 확인</button>' : ""}
         ${result && !busy && !error ? `<!-- 다시 생성 버튼 숨김: ${generateButton} -->` : generateButton}
         ${demo && result && !busy ? `<video class="shorts-output" controls playsinline src="${result.url}" aria-label="예시 15초 쇼츠"></video>` : ""}
-        ${!demo && !videoMimeType(true) ? '<p class="small">영상 생성은 최신 Chrome 또는 Safari에서 이용해 주세요.</p>' : ""}
-        ${busy ? `<div class="stack" role="status"><b id="shortsStage">${esc(stage)}</b><progress id="shortsProgress" max="15" value="0" ${stage.startsWith("영상 합성") ? "" : "hidden"}></progress><button class="btn sm" data-act="shortsCancel">만들기 취소</button>${shortsWakeLockSupported() ? `<p class="xs muted">만드는 동안 화면이 꺼지지 않게 유지하고 있어요.</p>` : `<p class="banner warn" role="status"><b>만드는 동안 화면을 켜 두세요</b></p>`}</div>` : ""}
+        ${!demo && !config?.serverRender && !videoMimeType(true) ? '<p class="small">영상 생성은 최신 Chrome 또는 Safari에서 이용해 주세요.</p>' : ""}
+        ${busy ? `<div class="stack" role="status"><b id="shortsStage">${esc(stage)}</b><progress id="shortsProgress" max="15" value="0" ${stage.startsWith("영상 합성") ? "" : "hidden"}></progress>${pendingResult && pendingResult === settlingResult ? "" : '<button class="btn sm" data-act="shortsCancel">만들기 취소</button>'}${background ? '<p class="xs muted">화면을 꺼도 서버에서 계속 만들어요. 돌아오면 완성된 영상을 확인할 수 있어요.</p>' : shortsScreenHeld() ? `<p class="xs muted">만드는 동안 화면이 꺼지지 않게 유지하고 있어요.</p>` : `<p class="banner warn" role="status"><b>만드는 동안 화면을 켜 두세요</b></p>`}</div>` : ""}
         ${error ? `<p class="small" role="alert">${esc(error)}</p>${error === EXAMPLE_SHORTS_NOTICE ? '<button class="btn dark" type="button" data-act="nav" data-v="signup">회원가입</button>' : ""}` : ""}
       </div>
     </div>
-    ${script && !incomplete ? `<div class="mk-card">
+    ${(script || result) && !incomplete ? `<div class="mk-card">
       <div class="mk-head"><span class="num">5</span><h2>생성된 쇼츠 확인</h2><small>확인 후 다음 단계</small></div>
       <div class="mk-body">
         <div class="guide">쇼츠가 준비됐어요. 미리 확인한 뒤 그대로 사용하거나 다시 만들 수 있어요.</div>
@@ -419,7 +556,7 @@ export function shortsStudioHtml(next: MediaBrief) {
           ${result.storage === "saved" ? '<p class="small" role="status">내 자료함에 저장했어요. 다시 로그인해도 볼 수 있어요.</p>' : result.storage === "saving" ? '<p class="small" role="status">내 자료함에 영상을 저장하고 있어요. 완료될 때까지 화면을 열어두세요.</p>' : result.storage === "error" ? `<p class="small" role="alert">${esc(result.storageError || "영상을 보관하지 못했어요.")} 영상은 생성되었으니 다운로드로도 보관할 수 있어요.</p><button class="btn" data-act="shortsSave">자료함 저장 다시 시도</button>` : '<p class="xs muted">내용을 확인하고 새로고침 전에 파일을 저장해 주세요.</p>'}` : ""}
           <p class="xs muted">720 × 1280 · 장면별 확대·이동 · 문장별 자막${narrated ? " · AI 내레이션" : ""}<br>${mode === "video" ? `AI 생성 영상 원본 ${config?.videoResolution || "480p"} · 움직이는 세 장면을 합성합니다.` : "편집한 이미지 중심의 쇼츠입니다."}</p>
         </div>
-        ${!busy && settingsOpen ? `<details class="shorts-editor media-advanced" ${editorOpen ? "open" : ""}><summary>대본·장면 확인 및 수정 (선택)</summary><div class="stack">
+        ${script && !busy && settingsOpen ? `<details class="shorts-editor media-advanced" ${editorOpen ? "open" : ""}><summary>대본·장면 확인 및 수정 (선택)</summary><div class="stack">
           <div class="shorts-title-fields"><label class="stack"><span class="lbl">고정 제목</span><input class="inp" data-shorts-title="title" maxlength="18" value="${esc(script.title)}" ${busy ? "disabled" : ""}></label><label class="stack"><span class="lbl">강조 문구</span><input class="inp" data-shorts-title="accent" maxlength="18" value="${esc(script.accent)}" ${busy ? "disabled" : ""}></label></div>
           <p class="xs muted">대본과 가격·시간을 확인해 주세요. 문장은 장면마다 36자 이하로 적어주세요. 장면 길이는 실제 음성에 맞춰 배분해 총 15초가 됩니다.</p>
           <ol class="shorts-scene-list">${script.scenes.map((s, i) => `<li><button class="shorts-thumb" data-act="shortsPreview" data-v="${i}" aria-label="${i + 1}번 장면 미리보기"><img src="${esc(assets[i]?.image || original(i).src)}" alt="${i + 1}번 장면"><span>${i + 1} / ${SHORTS_SCENES}</span></button><div class="stack"><label class="stack"><span class="xs muted">기준 사진</span><select class="inp small" data-shorts-photo="${i}" ${busy ? "disabled" : ""}>${next.photos.map((p, n) => `<option value="${n}" ${s.photoIndex === n ? "selected" : ""}>${n + 1}. ${esc(p.caption.slice(0, 50) || "등록한 사진")}</option>`).join("")}</select></label><label class="stack"><span class="lbl">${i + 1}. 내레이션·자막</span><textarea class="inp" rows="2" maxlength="36" data-shorts-line="${i}" ${busy ? "disabled" : ""}>${esc(s.narration)}</textarea></label>${mode === "video" || (useAiImages && AI_SLOTS.includes(i)) ? `<label class="stack"><span class="xs muted">${mode === "video" ? "영상 움직임" : "AI 이미지 연출"}</span><textarea class="inp small" rows="2" maxlength="260" data-shorts-visual="${i}" ${busy ? "disabled" : ""}>${esc(s.visual)}</textarea></label>` : '<span class="xs muted">등록한 원본 사진 사용</span>'}<span class="xs muted">${mode === "video" ? (assets[i]?.video ? "영상 준비됨" : assets[i]?.videoTicket ? "영상 접수됨" : "영상 대기") : assets[i]?.image ? "이미지 준비됨" : "이미지 대기"}${narrated ? (assets[i]?.audio ? " · 음성 준비됨" : " · 음성 대기") : " · 음성 없이"}</span>${mode === "video" && assets[i]?.videoFailed ? `<button class="btn sm" data-act="shortsRetryVideo" data-v="${i}">영상 새로 요청</button>` : ""}${assets[i]?.video ? `<video controls playsinline preload="metadata" src="${esc(assets[i]!.video!)}" aria-label="${i + 1}번 AI 장면"></video>` : ""}${assets[i]?.audio && narrated ? `<audio controls preload="metadata" src="${assets[i]!.audio}" aria-label="${i + 1}번 AI 내레이션 듣기"></audio>` : ""}</div></li>`).join("")}</ol>
@@ -436,7 +573,8 @@ async function refreshConfig(render: () => void) {
   configError = "";
   try {
     [status, config] = await Promise.all([getAiConfiguration(), getShortsConfiguration()]);
-    if (provider === "off") provider = resolveAiProvider(status);
+    if (mode === "video") provider = "openai";
+    else if (provider === "off") provider = resolveAiProvider(status);
     if (!config.image) useAiImages = false;
     if (!config.speech && mode === "narration") narrated = false;
   } catch {
@@ -451,6 +589,8 @@ export function mountShortsStudio(render: () => void) {
   if (!brief) return;
   if (!exampleShop() && !status && !configLoading && !configError) void refreshConfig(render);
   if (pointsApply() && !shortsPoints && !shortsPointsLoading && !shortsPointsError) void refreshShortsPoints(render);
+  if (pointsApply() && !job && !result && !pendingResult && !restoringCompletion && !completionRestoreError && restoredCompletionScope !== JSON.stringify(completionScope()))
+    void restoreCompletion(render).catch(() => {});
   const token = version;
   const editor = document.querySelector<HTMLDetailsElement>(".shorts-editor");
   if (editor)
@@ -463,7 +603,7 @@ export function mountShortsStudio(render: () => void) {
     )
     .forEach((el) => {
       el.onchange = () => {
-        if (!script || job) return;
+        if (!script || job || pendingResult) return;
         const title = el.dataset["shortsTitle"];
         if (title === "title" || title === "accent") script[title] = el.value;
         else if (el.dataset["shortsLine"] !== undefined) {
@@ -584,8 +724,17 @@ export async function handleShortsAction(
     return true;
   }
   if (action === "shortsCancel") {
-    job?.abort();
-    releaseShortsScreen();
+    if (!pendingResult || pendingResult !== settlingResult) {
+      job?.abort("shortsCancel");
+      releaseShortsScreen();
+    }
+    return true;
+  }
+  if (action === "shortsRestore") {
+    if (!job && brief) {
+      await restoreCompletion(render).catch(() => {});
+      render();
+    }
     return true;
   }
   if (action === "shortsConfig") {
@@ -598,6 +747,10 @@ export async function handleShortsAction(
     return true;
   }
   if (!brief || job) return true;
+  if (pendingResult && !["shortsGenerate", "shortsMode", "shortsPreview"].includes(action)) {
+    toast("완성된 영상의 완료 확인을 먼저 다시 시도해 주세요.");
+    return true;
+  }
   if (action === "shortsMode") {
     if ((value === "narration" || value === "video") && value !== mode && (status || exampleShop())) selectMode(value);
     render();
@@ -665,15 +818,41 @@ export async function handleShortsAction(
     render();
     return true;
   }
+  if (action === "shortsCaption") {
+    if (captionPreset !== value && Object.hasOwn(SHORTS_CAPTIONS, value)) {
+      captionPreset = value as ShortsCaptionPreset;
+      if (!exampleShop()) {
+        try { localStorage.setItem("mj-shorts-caption:" + flowKey(), captionPreset); } catch { /* optional */ }
+      }
+      clearResult();
+      render();
+    }
+    return true;
+  }
   if (action === "shortsMusic") {
     if (Object.hasOwn(MUSIC_LABELS, value)) music = value as VideoMusic;
     clearResult();
     render();
     return true;
   }
-  if (action !== "shortsGenerate") return false;
+  const resumeOnly = action === "shortsResume";
+  if (action !== "shortsGenerate" && !resumeOnly) return false;
   if (exampleShop()) return playExampleShorts(render, toast);
-  if (!brief?.photos.length) {
+  const requestedVersion = version;
+  const requestedOwner = shortsOwner();
+  const requestedBrief = key;
+  const requestedMode = mode;
+  const recoveryOnly = !!completionRestoreError;
+  try {
+    await restoreCompletion(render);
+  } catch {
+    render();
+    return true;
+  }
+  if (recoveryOnly || !brief || job || version !== requestedVersion || key !== requestedBrief || mode !== requestedMode || shortsOwner() !== requestedOwner) return true;
+  const previousJob = savedJob(completionScope());
+  if (resumeOnly && !previousJob) return true;
+  if (!brief.photos.length && !pendingResult && !previousJob) {
     toast("사진을 1장 이상 골라 주세요");
     render();
     return true;
@@ -681,7 +860,11 @@ export async function handleShortsAction(
   const currentBrief = brief,
     token = ++version,
     controller = new AbortController();
-  const generationAccount = mediaAccount();
+  const generationAccount = guestShop() ? null : mediaAccount();
+  const generationOwner = shortsOwner();
+  const billingRequired = pointsApply();
+  const requestHeaders = aiRequestHeaders();
+  const durableScope = completionScope();
   job = controller;
   error = "";
   editorOpen = false;
@@ -690,13 +873,91 @@ export async function handleShortsAction(
     if (audio && audio.state !== "closed") void audio.close().catch(() => {});
   };
   controller.signal.addEventListener("abort", closeAudio, { once: true });
-  const current = () => token === version && !controller.signal.aborted;
+  const current = () => token === version && !controller.signal.aborted && generationOwner === shortsOwner();
   const update = (message: string) => {
     if (!current()) return;
     stage = message;
     render();
   };
+  const finish = async (completed: ShortsResult) => {
+    if (!current() || completed.accountId !== generationAccount) return;
+    settlingResult = completed;
+    update("영상이 완성됐어요. 완료를 확인하고 있어요…");
+    try {
+      if (billingRequired) {
+        if (!completed.completionPersisted) {
+          await cacheShortsCompletion(durableScope, completed);
+          completed.completionPersisted = true;
+          forgetJob(durableScope, completed.requestId);
+        }
+        if (!current()) return;
+        const charged = await chargeFinishedShorts({ data: { requestId: completed.requestId }, headers: requestHeaders });
+        if (!charged.ok) throw new Error(charged.error || "완료를 확인하지 못했어요. 다시 시도해 주세요.");
+        // The original artifact remains recoverable even if marking the acknowledgement fails.
+        await markShortsCompletionSettled(durableScope, completed.requestId).catch(() => {});
+      }
+      if (current()) {
+        if (result && result !== completed) URL.revokeObjectURL(result.url);
+        result = completed;
+        pendingResult = null;
+        completionRequestId = "";
+        toast("15초 홍보 쇼츠가 완성됐어요.");
+      }
+      // The completed file is still saved if navigation changed while settlement was in flight.
+      if (completed.accountId && completed.accountId === mediaAccount())
+        void saveShortsResult(completed, render);
+    } finally {
+      if (settlingResult === completed) settlingResult = null;
+      if (!current() && completed !== result && completed !== pendingResult) URL.revokeObjectURL(completed.url);
+    }
+  };
+  const downloadServerJob = async (receipt: BackgroundReceipt, start = false) => {
+    const photos = [];
+    if (start) {
+      update("서버로 보낼 사진을 준비하고 있어요…");
+      for (const photo of currentBrief.photos) {
+        photos.push({ image: await sourceImage(photo.src), caption: photo.caption });
+        if (!current()) return;
+      }
+    }
+    const recording = await backgroundShorts({
+      signal: controller.signal, headers: requestHeaders, receipt, scope: durableScope, resumeOnly,
+      ...(start && provider !== "off" ? { input: {
+        facts: facts(currentBrief), photos, storeInfo: currentBrief.storeInfo || "",
+        provider, mode, style: scriptStyle, voice: narrated ? voice : "none" as const,
+        music, captionPreset, useAiImages, ...(script ? { script } : {}),
+      } } : {}),
+      update(message) {
+        if (!current()) return;
+        background = true;
+        releaseShortsScreen();
+        if (stage !== message) update(message);
+      },
+    });
+    if (!current()) return;
+    if (durableScope.briefKey === receipt.sourceBriefKey) {
+      releaseShortsVideos(assets);
+      script = recording.script;
+      assets = script.scenes.map(() => null);
+    }
+    pendingResult = {
+      blob: recording.blob, extension: "mp4", url: URL.createObjectURL(recording.blob),
+      accountId: generationAccount, sourceBriefKey: receipt.sourceBriefKey,
+      requestId: receipt.id, title: receipt.title, mode, sourceIds: receipt.sourceIds, storage: "local",
+    };
+    await finish(pendingResult);
+  };
   try {
+    if (pendingResult) {
+      await finish(pendingResult);
+      return true;
+    }
+    if (previousJob) {
+      completionRequestId = previousJob.id;
+      update("서버에 보관한 작업을 확인하고 있어요…");
+      await downloadServerJob(previousJob);
+      return true;
+    }
     if (provider === "off" || !status?.providers.some((p) => p.id === provider && p.configured))
       throw new Error("대본을 만들 ChatGPT 또는 Claude를 선택해 주세요.");
     if ((mode === "narration" && useAiImages && !config?.image) || (narrated && !config?.speech))
@@ -706,12 +967,30 @@ export async function handleShortsAction(
     if (pointsApply() && (!shortsPoints || shortsPoints.balance < (shortsPoints.cost || SHORTS_POINT_COST)))
       throw new Error("남은 쇼츠가 없어요.");
     // Preserve browser audio permission from this click across all AI requests.
-    const preparingAudio = prepareShortsAudio();
-    await holdShortsScreen();
+    const serverRender = billingRequired && config?.serverRender;
+    const preparingAudio = serverRender ? undefined : prepareShortsAudio();
+    void holdShortsScreen(() => { if (current()) render(); });
     update("쇼츠 생성을 시작하고 있어요…");
     audio = await preparingAudio;
     if (!current()) return true;
-    clearResult();
+    if (billingRequired) {
+      completionRequestId ||= crypto.randomUUID();
+      const started = await beginShortsCompletion({
+            headers: requestHeaders,
+        data: { requestId: completionRequestId, accountId: generationAccount },
+        signal: controller.signal,
+      });
+      if (!current()) return true;
+      if (!started.ok) throw new Error(started.error);
+    }
+    if (serverRender) {
+      await downloadServerJob({
+        id: completionRequestId, sourceBriefKey: durableScope.briefKey,
+        title: `${currentBrief.topic || currentBrief.name || "홍보"} · ${MODE_LABELS[mode]}`,
+        sourceIds: currentBrief.photos.map(photo => photo.id),
+      }, true);
+      return true;
+    }
     if (!script) {
       update(`${PROVIDER_LABELS[provider]}로 대본과 세 장면을 구성하고 있어요…`);
       const result = await createAiSample(provider).json(
@@ -730,14 +1009,12 @@ export async function handleShortsAction(
         throw new Error("AI가 사진 순서를 잘못 골랐어요. 대본을 다시 구성해 주세요.");
       script = parsed;
       assets = Array.from({ length: SHORTS_SCENES }, () => null);
-      clearResult();
       previewIndex = 0;
     }
     if (!shortsScriptSchema.safeParse(script).success) {
       editorOpen = true;
       throw new Error("제목은 18자, 내레이션은 5~36자, 이미지 연출은 5~260자로 적어주세요.");
     }
-    clearResult();
     for (let i = 0; i < SHORTS_SCENES; i++) {
       controller.signal.throwIfAborted();
       const scene = script.scenes[i]!;
@@ -749,6 +1026,7 @@ export async function handleShortsAction(
           const reference = await sourceImage(image);
           controller.signal.throwIfAborted();
           const response = await requestShortsImage({
+            headers: requestHeaders,
             data: { facts: facts(currentBrief), visual: scene.visual, image: reference },
             signal: controller.signal,
           });
@@ -769,6 +1047,7 @@ export async function handleShortsAction(
           asset.videoRequestId ||= crypto.randomUUID();
           // Keep the receipt even if the user cancels while submission is in flight.
           const response = await requestShortsVideo({
+            headers: requestHeaders,
             data: {
               requestId: asset.videoRequestId,
               facts: facts(currentBrief),
@@ -785,6 +1064,7 @@ export async function handleShortsAction(
         while (!asset.video && Date.now() < deadline) {
           controller.signal.throwIfAborted();
           const response = await checkShortsVideo({
+            headers: requestHeaders,
             data: { ticket: asset.videoTicket },
             signal: controller.signal,
           });
@@ -816,6 +1096,7 @@ export async function handleShortsAction(
       if (narrated && !assets[i]!.audio) {
         update(`${i + 1}/${SHORTS_SCENES} 장면 · 한국어 내레이션을 만들고 있어요…`);
         const response = await requestShortsSpeech({
+            headers: requestHeaders,
           data: { text: scene.narration, voice },
           signal: controller.signal,
         });
@@ -831,12 +1112,11 @@ export async function handleShortsAction(
       update(`${i + 1}/${SHORTS_SCENES} 장면 준비 완료`);
     }
     if (!ready()) throw new Error("일부 장면을 준비하지 못했어요. 다시 생성해 주세요.");
-    clearResult();
     update("영상 합성 중 · 0 / 15초");
     const recording = await recordReferenceShorts(project(), {
       signal: controller.signal,
       music,
-      audioContext: audio,
+      ...(audio ? { audioContext: audio } : {}),
       onProgress: (seconds, canvas) => {
         if (!current()) return;
         const preview = document.querySelector<HTMLCanvasElement>("#shortsPreview");
@@ -848,12 +1128,8 @@ export async function handleShortsAction(
       },
     });
     if (!current()) return true;
-    if (pointsApply()) {
-      const charged = await chargeFinishedShorts();
-      if (!current()) return true;
-      if (!charged.ok) throw new Error(charged.error || "남은 쇼츠가 없어요.");
-    }
-    result = {
+    if (!recording.blob.size) throw new Error("영상 파일이 비어 있어요. 다시 만들어 주세요.");
+    pendingResult = {
       url: URL.createObjectURL(recording.blob),
       extension: recording.extension,
       blob: recording.blob.type
@@ -862,17 +1138,17 @@ export async function handleShortsAction(
             type: recording.extension === "mp4" ? "video/mp4" : "video/webm",
           }),
       accountId: generationAccount,
-      requestId: crypto.randomUUID(),
+      sourceBriefKey: durableScope.briefKey,
+      requestId: completionRequestId || crypto.randomUUID(),
       title: `${currentBrief.topic || currentBrief.name || "홍보"} · ${MODE_LABELS[mode]}`,
       mode,
       sourceIds: currentBrief.photos.map((photo) => photo.id),
       storage: "local",
     };
-    toast("15초 홍보 쇼츠가 완성됐어요.");
-    if (generationAccount) void saveShortsResult(result, render);
+    await finish(pendingResult);
   } catch (e) {
     if (token === version)
-      error = controller.signal.aborted
+      error = e instanceof CancellationUnconfirmed ? e.message : controller.signal.aborted
         ? "취소했어요. 준비된 자료는 그대로 두었어요."
         : e instanceof Error
           ? e.message
@@ -880,8 +1156,9 @@ export async function handleShortsAction(
   } finally {
     controller.signal.removeEventListener("abort", closeAudio);
     closeAudio();
-    releaseShortsScreen();
     if (token === version) {
+      releaseShortsScreen();
+      background = false;
       job = null;
       stage = "";
       render();

@@ -759,3 +759,107 @@ it("keeps two members' YouTube channels, refresh tokens, uploads and disconnects
   expect(await (await call('member-a','status')).json()).toMatchObject({connected:false});
   expect(await (await call('member-b','status')).json()).toMatchObject({connected:true,selectedAccountId:'channel-b'});
 });
+
+it("issues a popup result bound to the initiating browser and permits status verification only for that attempt", async () => {
+  const f = await fixture();
+  const start = await f.request("connect", { returnPath: "/?mode=guest", popup: true });
+  const cookie = start.headers.get("set-cookie")!.split(";")[0]!;
+  const { url, attempt } = await start.json();
+  expect(attempt).toMatch(/^[a-f0-9]{64}$/);
+  const state = new URL(url).searchParams.get("state")!;
+  const response = await f.callback(state, cookie);
+  expect(response.headers.get("Content-Type")).toContain("text/html");
+  expect(response.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+  const html = await response.text();
+  expect(html).toContain(attempt);
+  expect(html).toContain("sns_connected=facebook");
+  expect(html).not.toContain(state);
+  expect(html).not.toContain("private-access-token");
+  const verify = (who: string, verification: string) =>
+    f.handle(
+      new Request(
+        origin +
+          "/api/sns/official?mode=guest&platform=facebook&action=status&attempt=" +
+          verification,
+        { headers: { cookie: who } },
+      ),
+    );
+  expect((await verify("", attempt)).ok).toBe(false);
+  expect((await verify(cookie, "b".repeat(64))).ok).toBe(false);
+  expect(await (await verify(cookie, attempt)).json()).toMatchObject({ connected: true });
+});
+
+it("rejects an editor whose expected member no longer matches the session", async () => {
+  const f = await fixture();
+  const response = await f.handle(
+    new Request(
+      origin +
+        "/api/sns/official?mode=member&platform=facebook&action=connect&expectedUserId=member-a",
+      {
+        method: "POST",
+        headers: { origin, cookie: "mj_session=member-b", "content-type": "application/json" },
+        body: JSON.stringify({ returnPath: "/", popup: true }),
+      },
+    ),
+  );
+  expect(response.status).toBe(409);
+  expect(await response.json()).not.toHaveProperty("url");
+});
+
+it("rejects popup status verification from a replacement login session for the same member", async () => {
+  const f = await fixture();
+  const endpoint = origin + "/api/sns/official?mode=member&platform=facebook";
+  const cookie = "mj_session=member-a";
+  const start = await f.handle(
+    new Request(endpoint + "&action=connect", {
+      method: "POST",
+      headers: { origin, cookie, "content-type": "application/json" },
+      body: JSON.stringify({ returnPath: "/", popup: true }),
+    }),
+  );
+  const { url, attempt } = await start.json();
+  const state = new URL(url).searchParams.get("state")!;
+  await f.callback(state, cookie);
+  const response = await f.handle(
+    new Request(endpoint + "&action=status&attempt=" + attempt, {
+      headers: { cookie: "mj_session=member-a-second-session" },
+    }),
+  );
+  expect(response.status).toBe(409);
+});
+
+it("does not verify a previous connected page as the outcome of a still-pending or denied replacement login", async () => {
+  const f = await fixture();
+  const cookie = await f.connected();
+  const start = await f.request("connect", { returnPath: "/?mode=guest", popup: true }, cookie);
+  const { url, attempt } = await start.json();
+  const verify = () =>
+    f.handle(
+      new Request(
+        origin + "/api/sns/official?mode=guest&platform=facebook&action=status&attempt=" + attempt,
+        { headers: { cookie } },
+      ),
+    );
+  expect((await verify()).ok).toBe(false);
+  const state = new URL(url).searchParams.get("state")!;
+  const denied = await f.handle(
+    new Request(origin + "/api/sns/official?callback=facebook&error=access_denied&state=" + state, {
+      headers: { cookie },
+    }),
+  );
+  expect(await denied.text()).toContain("access_denied");
+  expect((await verify()).ok).toBe(false);
+  expect(await (await f.request("status", undefined, cookie)).json()).toMatchObject({
+    connected: true,
+  });
+});
+
+it("withholds the popup result identifier from a callback whose initiating browser session does not match", async () => {
+  const f = await fixture();
+  const start = await f.request("connect", { returnPath: "/?mode=guest", popup: true });
+  const { url, attempt } = await start.json();
+  const state = new URL(url).searchParams.get("state")!;
+  const wrong = await f.callback(state, "");
+  expect(await wrong.text()).not.toContain(attempt);
+  expect(wrong.headers.get("location")).toContain("sns_error=session_mismatch");
+});

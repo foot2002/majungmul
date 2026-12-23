@@ -26,6 +26,7 @@ describe("AI draft transport normalization", () => {
         storePhoto: true,
         faces: false,
         menu: [],
+        facts: [],
       },
     ],
     drafts: Object.fromEntries(

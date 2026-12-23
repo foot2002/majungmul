@@ -57,6 +57,7 @@ function context(overrides: Partial<OfficialContext> = {}): OfficialContext {
   };
 }
 beforeEach(() => {
+  vi.spyOn(window, "open").mockReturnValue(null);
   calls = [];
   panels = [];
   vi.stubGlobal("crypto", webcrypto);
@@ -123,6 +124,16 @@ async function mount(platform: OfficialPlatform, ctx = context()) {
   await waitFor(() => expect(document.body.textContent).not.toContain("연결을 확인하고 있어요"));
   return { panel, ctx };
 }
+
+it("checks the actual outgoing copy before a direct publish can write media or posts", async () => {
+  const validateDraft = vi.fn(() => false);
+  const { panel } = await mount("threads", context({ validateDraft }));
+  await expect(panel.publish()).rejects.toThrow("글을 확인");
+  expect(validateDraft).toHaveBeenCalledWith("threads", expect.objectContaining({
+    title: "가게 소개", text: "오늘도 따뜻한 한 끼",
+  }));
+  expect(calls.filter(call => ["media", "publish"].includes(call.action))).toHaveLength(0);
+});
 const click = (action: string) =>
   fireEvent.click(document.querySelector(`[data-official="${action}"]`)!);
 const change = (name: string, value: string) =>
@@ -853,4 +864,106 @@ it.each(['webm','oversized'])('can connect with a selected MP4 when the unused g
   await waitFor(()=>expect(assign).toHaveBeenCalled());
   expect(cacheOfficialVideo).toHaveBeenCalledWith(selected,expect.anything(),'own.mp4');
   expect(vi.mocked(cacheOfficialVideo).mock.calls.some(([blob])=>blob===unsupported)).toBe(false);
+});
+
+it("reserves a popup during the click and updates the original draft only after verifying the matching result", async () => {
+  let release!: () => void;
+  const persist = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+  );
+  const onConnection = vi.fn();
+  const attempt = "a".repeat(64);
+  const popup = { closed: false, close: vi.fn(), opener: window, location: { replace: vi.fn() } };
+  const open = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+  const channels: TestChannel[] = [];
+  class TestChannel extends EventTarget {
+    constructor(readonly name: string) {
+      super();
+      channels.push(this);
+    }
+    postMessage = vi.fn();
+    close = vi.fn();
+  }
+  vi.stubGlobal("BroadcastChannel", TestChannel);
+  handler = (call) =>
+    Response.json(
+      call.action === "connect"
+        ? { url: "https://accounts.google.com/o/oauth2/v2/auth", attempt }
+        : { ...connected(), connected: !!call.query.get("attempt") },
+    );
+  await mount("youtube", context({ persist, onConnection }));
+  click("connect");
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(popup.opener).toBe(null);
+  await waitFor(() => expect(persist).toHaveBeenCalled());
+  expect(popup.location.replace).not.toHaveBeenCalled();
+  release();
+  await waitFor(() => expect(popup.location.replace).toHaveBeenCalledTimes(1));
+  const channel = channels.find((c) => c.name.includes(attempt))!;
+  const result = { type: "official-oauth-result", platform: "youtube", attempt, error: "" };
+  for (const patch of [
+    { origin: "https://unrelated.invalid", data: result },
+    { origin: location.origin, data: { ...result, platform: "threads" } },
+    { origin: location.origin, data: { ...result, attempt: "b".repeat(64) } },
+  ])
+    channel.dispatchEvent(new MessageEvent("message", patch));
+  expect(popup.close).not.toHaveBeenCalled();
+  expect(calls.filter((c) => c.query.get("attempt"))).toHaveLength(0);
+  channel.dispatchEvent(new MessageEvent("message", { origin: location.origin, data: result }));
+  await waitFor(() =>
+    expect(onConnection).toHaveBeenLastCalledWith(
+      "youtube",
+      expect.objectContaining({ connected: true }),
+    ),
+  );
+  expect(calls.filter((c) => c.query.get("attempt") === attempt)).toHaveLength(1);
+  expect(popup.close).toHaveBeenCalled();
+  expect(channel.close).toHaveBeenCalled();
+  expect(calls.filter((c) => c.action === "publish")).toHaveLength(0);
+});
+
+it("clears the previous connected account when the returned login cannot be verified against its session", async () => {
+  const attempt = "c".repeat(64);
+  const popup = { closed: false, close: vi.fn(), location: { replace: vi.fn() } };
+  vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+  let channel!: EventTarget;
+  vi.stubGlobal(
+    "BroadcastChannel",
+    class extends EventTarget {
+      constructor() {
+        super();
+        channel = this;
+      }
+      postMessage() {}
+      close() {}
+    },
+  );
+  const onConnectionUnknown = vi.fn();
+  handler = (call) =>
+    call.action === "connect"
+      ? Response.json({ url: "https://accounts.google.com/", attempt })
+      : call.query.has("attempt")
+        ? Response.json({ error: "로그인 계정이 바뀌었어요." }, { status: 409 })
+        : Response.json(connected());
+  await mount("youtube", context({ onConnectionUnknown }));
+  await waitFor(() => expect(document.body.textContent).toContain("우리 가게"));
+  click("connect");
+  await waitFor(() => expect(popup.location.replace).toHaveBeenCalled());
+  channel.dispatchEvent(
+    new MessageEvent("message", {
+      origin: location.origin,
+      data: {
+        type: "official-oauth-result",
+        attempt,
+        platform: "youtube",
+        error: "",
+      },
+    }),
+  );
+  await waitFor(() => expect(document.body.textContent).toContain("로그인 계정이 바뀌었어요."));
+  expect(document.body.textContent).not.toContain("우리 가게");
+  expect(onConnectionUnknown).toHaveBeenCalledWith("youtube");
 });

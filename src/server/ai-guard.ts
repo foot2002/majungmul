@@ -27,14 +27,13 @@ const CREATE_TASKS = new Set([
 ]);
 
 type Shape = "json" | "text";
-type OkResult = { ok: boolean };
+type OkResult = { ok: boolean; analysisOnly?: boolean };
 
 export type GuardOptions = {
   task: string;
   shape: Shape;
   charge?: boolean;
   points?: boolean;
-  followupTask?: string;
 };
 
 type SpendResult = { ok: true } | { ok: false; error: string };
@@ -127,19 +126,18 @@ export async function guardAiCall<T extends OkResult>(
     if (!gate.ok) return deny(options.shape, gate.error);
   }
   if (!caller) return deny(options.shape, LOGIN_REQUIRED, "unavailable");
-  if (options.charge === false) return run();
+  if (request.signal.aborted) return deny(options.shape, "요청이 취소되었어요.", "unavailable");
+  if (options.charge === false && options.task === "shortsVideoStatus") return run();
   const store = deps.store ?? createPostgresUsageStore();
   let usage: Awaited<ReturnType<typeof reserveUsage>>;
   try {
     const reserveOptions: {
       now?: number;
       points?: boolean;
-      followupTask?: string;
       env?: Record<string, string | undefined>;
     } = {};
     if (deps.now) reserveOptions.now = deps.now();
     if (options.points) reserveOptions.points = true;
-    if (options.followupTask) reserveOptions.followupTask = options.followupTask;
     if (deps.env) reserveOptions.env = deps.env;
     usage = await reserveUsage(store, caller, options.task, clientAddress(request), reserveOptions);
   } catch (error) {
@@ -164,8 +162,14 @@ export async function guardAiCall<T extends OkResult>(
       charged = true;
     }
     const result = await run();
-    if (result.ok) await settleUsage(store, usage.id, deps.now?.());
-    else await giveBack();
+    if (request.signal.aborted) {
+      await giveBack();
+      return deny(options.shape, "요청이 취소되었어요.", "unavailable");
+    }
+    if (!result.ok || result.analysisOnly) await giveBack();
+    else if (!(await settleUsage(store, usage, deps.now))) {
+      return deny(options.shape, "생성 시간이 초과되었어요. 다시 시도해 주세요.", "unavailable");
+    }
     return result;
   } catch (error) {
     await giveBack().catch(() => undefined);

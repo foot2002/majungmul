@@ -40,6 +40,7 @@ export type OAuthState = {
   platform: Platform;
   verifier: string;
   returnPath: string;
+  popup?: boolean;
   expiresAt: number;
   generation: string;
 };

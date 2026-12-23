@@ -45,6 +45,7 @@ type Material = {
   status?: string;
 };
 type Flow = {
+  startedAt?: number | null;
   topic: string;
   photoMat: string | null;
   photo: string | null;
@@ -82,6 +83,7 @@ export function promotionBrief(
       example: !!m.example,
     }));
   return {
+    ...(flow.startedAt ? { recoveryId: String(flow.startedAt) } : {}),
     topic: flow.topic,
     name: profile.name,
     area: profile.area,

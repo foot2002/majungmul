@@ -258,3 +258,43 @@ it("binds every scoped member request to the initiating member even after transp
   expect(requests.length).toBeGreaterThanOrEqual(5);
   for(const url of requests) expect(url.searchParams.get("expectedUserId")).toBe("initiating-member");
 });
+
+it("shares remote ticket preparation between simultaneous list and panel reads scoped to the initiating member", async () => {
+  const connected: (string | null)[] = [];
+  let statuses = 0;
+  vi.stubGlobal("fetch", async (path: string) => {
+    const params = new URL(path, location.origin).searchParams;
+    if (params.get("op") === "config") return reply({ enabled: true });
+    if (params.get("op") === "connect") {
+      connected.push(params.get("expectedUserId"));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return reply({ expires: Date.now() + 7200000 });
+    }
+    statuses++;
+    return reply(status);
+  });
+  const client = (id: string) => new NaverClient(true, true, "/api/sns/naver", true, id);
+  await Promise.all([client("a").status(), client("a").status(), client("b").status()]);
+  expect(connected.sort()).toEqual(["a", "b"]);
+  expect(statuses).toBe(3);
+});
+
+it("coalesces the entire remote handshake when the list and panel would receive their config responses at different times", async () => {
+  let configs = 0,
+    tickets = 0;
+  vi.stubGlobal("fetch", async (path: string) => {
+    const params = new URL(path, location.origin).searchParams;
+    if (params.get("op") === "config") {
+      if (++configs === 2) await new Promise((resolve) => setTimeout(resolve, 15));
+      return reply({ enabled: true });
+    }
+    if (params.get("op") === "connect") {
+      tickets++;
+      return reply({ expires: Date.now() + 7200000 });
+    }
+    return reply(status);
+  });
+  const create = () => new NaverClient(false, true, "/api/sns/naver", true);
+  await Promise.all([create().status(), create().status()]);
+  expect(tickets).toBe(1);
+});

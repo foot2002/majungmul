@@ -49,7 +49,8 @@ describe("v2 store", () => {
     });
     expect(ai).toContain("깔끔하게");
     expect(ai).toContain("재치 있게");
-    expect(ai).toContain("AI 없이 예시 문구만");
+    expect(ai).not.toContain("AI 없이 예시 문구만");
+    expect(ai).toContain("가게 정보와 쓰지 말 표현");
     expect(ai).toContain("잘 되는지 확인하기 · AI 1번 사용");
     const edit = viewV2Fill({
       step: 2, edit: true, save: "", industry: "cafe", industries: [],

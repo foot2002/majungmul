@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { generateSchema, photoPromotionSchema } from "@/lib/ai/contracts";
 import {
   buildPhotoPromotionPrompt,
@@ -60,6 +60,18 @@ describe("photo promotion contracts", () => {
         photoCount: 0,
       }),
     ).toThrow();
+  });
+  it("carries the current Korean date alongside only the supplied store context", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-21T16:00:00Z"));
+    try {
+      const prompt = buildPhotoPromotionPrompt({ storeInfo: "우리 가게", topic: "", note: "", audience: [], reason: "", materials: "", stories: [], photoCount: 1 });
+      const data = JSON.parse(prompt.split("<가게와_홍보_입력_JSON>")[1]!.split("</가게와_홍보_입력_JSON>")[0]!);
+      expect(data.today).toBe("2026-12-22");
+      expect(data.storeInfo).toBe("우리 가게");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

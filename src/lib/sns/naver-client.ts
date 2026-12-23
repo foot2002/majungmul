@@ -56,6 +56,10 @@ export class ConnectorError extends Error {
     super(message);
   }
 }
+// Multiple views may mount before the guest session cookie arrives. Only the
+// concurrent cookie handshake is shared; status reads and publish jobs are independent.
+const remoteTickets = new Map<string, Promise<{ expires: number } | null>>();
+
 export class NaverClient {
   protected token = "";
   private validatedUntil = 0;
@@ -139,27 +143,42 @@ export class NaverClient {
       );
     return value as T;
   }
+  private async prepareTransportTicket() {
+    if (this.allowServer && !this.transportSelected) {
+      const config = await this.remoteRequest<{ enabled: boolean }>({ op: "config" });
+      if (typeof config.enabled !== "boolean")
+        throw new ConnectorError("서버 발행 설정을 확인하지 못했어요. 화면을 새로고침해 주세요.");
+      if (this.serverOnly && !config.enabled)
+        throw new ConnectorError(
+          "서버 SNS 발행이 아직 설정되지 않았어요. 관리자에게 연결 상태 확인을 요청해 주세요.",
+        );
+      this.isRemote = config.enabled;
+      this.transportSelected = true;
+    }
+    if (!this.isRemote) return null;
+    return this.remoteRequest<{ expires: number }>({ op: "connect" }, "POST", {});
+  }
+  private async remoteTicket() {
+    if (!this.serverOnly || this.remoteEndpoint !== "/api/sns/naver" || (this.member && !this.expectedUserId)) return this.prepareTransportTicket();
+    const key = JSON.stringify([this.remoteEndpoint, this.member, this.expectedUserId]);
+    const ongoing = remoteTickets.get(key);
+    if (ongoing) return ongoing;
+    const ticket = this.prepareTransportTicket();
+    remoteTickets.set(key, ticket);
+    try {
+      return await ticket;
+    } finally {
+      remoteTickets.delete(key);
+    }
+  }
   async connect() {
     if (this.connecting) return this.connecting;
     if (this.token && this.validatedUntil > Date.now() + 30_000) return;
     this.connecting = (async () => {
-      if (this.allowServer && !this.transportSelected) {
-        const config = await this.remoteRequest<{ enabled: boolean }>({ op: "config" });
-        if (typeof config.enabled !== "boolean")
-          throw new ConnectorError("서버 발행 설정을 확인하지 못했어요. 화면을 새로고침해 주세요.");
-        if (this.serverOnly && !config.enabled)
-          throw new ConnectorError(
-            "서버 SNS 발행이 아직 설정되지 않았어요. 관리자에게 연결 상태 확인을 요청해 주세요.",
-          );
-        this.isRemote = config.enabled;
+      const session = await this.remoteTicket();
+      if (session) {
+        this.isRemote = true;
         this.transportSelected = true;
-      }
-      if (this.isRemote) {
-        const session = await this.remoteRequest<{ expires: number }>(
-          { op: "connect" },
-          "POST",
-          {},
-        );
         this.token = "server-cookie";
         this.validatedUntil = session.expires;
         return;

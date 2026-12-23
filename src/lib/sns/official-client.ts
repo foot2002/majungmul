@@ -37,6 +37,7 @@ export class OfficialClient {
   constructor(
     private member: boolean,
     readonly platform: OfficialPlatform,
+    private expectedUserId?: string,
   ) {}
   private async request<T>(
     action: string,
@@ -48,6 +49,7 @@ export class OfficialClient {
       mode: this.member ? "member" : "guest",
       platform: this.platform,
       action,
+      ...(this.member && this.expectedUserId ? { expectedUserId: this.expectedUserId } : {}),
       ...query,
     });
     const isMedia = data instanceof Blob;
@@ -82,11 +84,12 @@ export class OfficialClient {
       throw new OfficialError("SNS 응답을 확인하지 못했어요. 게시 상태를 다시 확인해 주세요.");
     return value as T;
   }
-  status() {
-    return this.request<OfficialStatus>("status");
+  status(attempt?: string) {
+    return this.request<OfficialStatus>("status", "GET", undefined, attempt ? { attempt } : {});
   }
-  connect() {
-    return this.request<{ url: string }>("connect", "POST", {
+  connect(popup = false) {
+    return this.request<{ url: string; attempt?: string }>("connect", "POST", {
+      ...(popup ? { popup } : {}),
       returnPath: this.member ? "/" : "/?mode=guest",
     });
   }

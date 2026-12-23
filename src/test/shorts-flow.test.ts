@@ -7,8 +7,19 @@ const mocks = vi.hoisted(() => ({
   charge: vi.fn(),
   config: vi.fn(),
   script: vi.fn(),
+  scopeKey: (scope: { owner: string; briefKey: string; mode: string; recoveryId?: string }) => JSON.stringify([scope.owner, scope.recoveryId || scope.briefKey, scope.mode]),
+  completions: new Map<string, object>(),
+}));
+vi.mock("@/majungmul/shorts-completion-cache", () => ({
+  cacheShortsCompletion: async (scope: unknown, value: object) => { mocks.completions.set(mocks.scopeKey(scope as { owner: string; briefKey: string; mode: string; recoveryId?: string }), { ...value, settled: false }); },
+  readShortsCompletion: async (scope: unknown) => mocks.completions.get(mocks.scopeKey(scope as { owner: string; briefKey: string; mode: string; recoveryId?: string })) || null,
+  markShortsCompletionSettled: async (scope: unknown) => {
+    const value = mocks.completions.get(mocks.scopeKey(scope as { owner: string; briefKey: string; mode: string; recoveryId?: string }));
+    if (value) mocks.completions.set(mocks.scopeKey(scope as { owner: string; briefKey: string; mode: string; recoveryId?: string }), { ...value, settled: true });
+  },
 }));
 vi.mock("@/lib/ai/client", () => ({
+  aiRequestHeaders: () => new URLSearchParams(location.search).get("mode") === "guest" ? { "x-majungmul-mode": "guest" } : {},
   getAiConfiguration: mocks.config,
   resolveAiProvider: () => "openai",
   createAiSample: () => ({ json: mocks.script }),
@@ -32,6 +43,7 @@ vi.mock("@/lib/ai/shorts-functions", () => ({
     value: { state: "ready", url: "https://example.com/scene.mp4" },
   }),
   chargeFinishedShorts: mocks.charge,
+  beginShortsCompletion: async ({ data }: { data: { requestId: string } }) => ({ ok: true, requestId: data.requestId }),
 }));
 vi.mock("@/majungmul/shorts-video", async (original) => ({
   ...(await original<typeof import("@/majungmul/shorts-video")>()),
@@ -67,6 +79,7 @@ let completeRecording: (value: ReturnType<typeof recording>) => void;
 beforeEach(() => {
   vi.resetModules();
   left = 2;
+  mocks.completions.clear();
   window.history.replaceState(null, "", "/?mode=guest");
   mocks.config.mockReset().mockResolvedValue({
     environment: "dev",
@@ -509,10 +522,34 @@ it.each(["making", "done"])(
     await waitFor(() => expect(el("[data-act=v2Resume][data-v=continue]")).toBeInTheDocument());
     fireEvent.click(el("[data-act=v2Resume][data-v=continue]"));
     await waitFor(() => expect(el("[data-act=v2Resume][data-v=continue]")).toBeNull());
-    expect(studio.shortsStudioSnapshot()).toMatchObject({ busy: false, resultUrl: "" });
+    await waitFor(() => expect(studio.shortsStudioSnapshot()).toMatchObject({ busy: false, restoringCompletion: false }));
     expect(document.body.textContent).not.toContain("쇼츠를 만들고 있어요");
-    expect(el("[data-act=shortsGenerate]")).toBeInTheDocument();
+    if (state === "done") await expectDone();
+    else {
+      expect(studio.shortsStudioSnapshot().resultUrl).toBe("");
+      await waitFor(() => expect(el("[data-act=shortsGenerate]")).toBeInTheDocument());
+    }
     expect(mocks.record).toHaveBeenCalledOnce();
     expect(mocks.charge).toHaveBeenCalledTimes(state === "done" ? 1 : 0);
   },
 );
+
+
+it("recovers a charged video's lost response after leaving and resuming the flow", async () => {
+  const studio = await openSettings();
+  mocks.charge.mockRejectedValueOnce(new Error("completion response lost"));
+  await startRecording();
+  completeRecording(recording());
+  await waitFor(() => expect(studio.shortsStudioSnapshot()).toMatchObject({ busy: false, completionPending: true }));
+  const request = mocks.charge.mock.calls[0]![0];
+  fireEvent.click(el("[data-act=v2Menu]"));
+  await waitFor(() => expect(el("[data-act=v2Leave]")).toBeInTheDocument());
+  fireEvent.click(el("[data-act=v2Leave]"));
+  await waitFor(() => expect(el("[data-act=v2Resume][data-v=continue]")).toBeInTheDocument());
+  fireEvent.click(el("[data-act=v2Resume][data-v=continue]"));
+  await waitFor(() => expect(el("[data-act=shortsGenerate]")).toHaveTextContent("완료 확인 다시 시도"));
+  fireEvent.click(el("[data-act=shortsGenerate]"));
+  await expectDone();
+  expect(mocks.record).toHaveBeenCalledOnce();
+  expect(mocks.charge.mock.calls[1]![0]).toEqual(request);
+});

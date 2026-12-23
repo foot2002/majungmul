@@ -154,10 +154,10 @@ export function GuidePage() {
 
         <section id="help" aria-labelledby="help-h" className="faq" style={{ display: "flex", flexDirection: "column" }}>
           <h2 id="help-h" style={{ margin: "0 0 6px", fontSize: 28, fontWeight: 800 }}>④ 막힐 때</h2>
-          <details style={{ borderBottom: "1px solid #E3E6EA" }}><summary>네이버 블로그 글은 어떻게 올리나요?</summary><p style={{ margin: "0 0 18px", color: "#3D434D", lineHeight: 1.7 }}>글을 복사해서 직접 붙여 넣어요. 비밀번호는 받지 않아요. 글 확인 화면에서 ‘블로그 글 복사하고 네이버 열기’를 누른 뒤, 올린 다음 ‘네이버에 올렸어요’를 눌러 주세요.</p></details>
+          <details style={{ borderBottom: "1px solid #E3E6EA" }}><summary>네이버 블로그 글은 어떻게 올리나요?</summary><p style={{ margin: "0 0 18px", color: "#3D434D", lineHeight: 1.7 }}>채널 연결에서 네이버 블로그를 연결하고 필요한 보안인증을 완료해 주세요. 올리기 화면에서 네이버 블로그 스위치를 켠 뒤 올리기를 누르면 게시를 진행해요.</p></details>
           <details style={{ borderBottom: "1px solid #E3E6EA" }}><summary>인스타그램이 연결되지 않아요</summary><p style={{ margin: "0 0 18px", color: "#3D434D", lineHeight: 1.7 }}>개인 계정은 연결할 수 없어요. 인스타그램에서 프로페셔널 계정으로 바꾼 뒤 다시 연결해 주세요. <a href="/guide/accounts/instagram" style={link}>바꾸는 방법 보기</a></p></details>
           <details style={{ borderBottom: "1px solid #E3E6EA" }}><summary>플레이스 소식에 글이 안 떠요</summary><p style={{ margin: "0 0 18px", color: "#3D434D", lineHeight: 1.7 }}>스마트플레이스에서 '블로그 새소식 연결'을 한 번 해 주셔야 해요. 연결하면 블로그 글이 하루 안에 소식에 떠요. <a href="/guide/accounts/smartplace" style={link}>연결 방법 보기</a></p></details>
-          <details style={{ borderBottom: "1px solid #E3E6EA" }}><summary>유튜브 쇼츠가 비공개로 올라가요</summary><p style={{ margin: "0 0 18px", color: "#3D434D", lineHeight: 1.7 }}>지금은 구글 심사 전이라 비공개로만 올라가요. 심사가 끝나면 공개로 올릴 수 있어요.</p></details>
+          <details style={{ borderBottom: "1px solid #E3E6EA" }}><summary>유튜브 쇼츠가 비공개로 올라가요</summary><p style={{ margin: "0 0 18px", color: "#3D434D", lineHeight: 1.7 }}>마중물은 공개 게시를 요청하고 실제 공개 상태를 확인해요. YouTube에서 비공개로 제한하면 게시 완료로 표시하지 않아요. YouTube Studio에서 영상 상태를 확인하고 서비스 관리자에게 알려 주세요.</p></details>
           <details style={{ borderBottom: "1px solid #E3E6EA" }}><summary>남은 글·쇼츠 횟수는 어디서 보나요?</summary><p style={{ margin: "0 0 18px", color: "#3D434D", lineHeight: 1.7 }}><a href="/billing" style={link}>요금제 관리 화면</a>에서 오늘 남은 발행 횟수와 이번 달 남은 쇼츠를 볼 수 있어요.</p></details>
         </section>
 

@@ -68,6 +68,31 @@ mkdir -p "$base/releases/$release"
 tar --no-same-owner -xzf "$archive" -C "$base/releases/$release"
 rm -f "$archive"
 test -f "$base/releases/$release/server/index.mjs"
+# Install the target platform's native dependency before touching the running
+# release. A Mac-traced canvas binary cannot run on the Linux server.
+if [[ -f "$base/releases/$release/server/package.json" ]] && node -e '
+  const fs = require("node:fs");
+  const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  process.exit(manifest.dependencies?.["@napi-rs/canvas"] ? 0 : 1);
+' "$base/releases/$release/server/package.json"; then
+  npm --prefix "$base/releases/$release/server" install --omit=dev --ignore-scripts --no-audit --no-fund
+  node --input-type=module - "$base/releases/$release" <<'NATIVE_CHECK'
+import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+const release = process.argv[2];
+const require = createRequire(join(release, 'server/package.json'));
+const { createCanvas, GlobalFonts } = require('@napi-rs/canvas');
+for (const face of ['Medium', 'SemiBold', 'Bold']) {
+  if (!GlobalFonts.registerFromPath(join(release, `public/fonts/Pretendard-${face}.woff2`), 'Pretendard'))
+    throw new Error(`Missing renderer font: ${face}`);
+}
+if (createCanvas(16, 16).toBuffer('image/png').length < 32) throw new Error('Native canvas check failed');
+const encoders = execFileSync('ffmpeg', ['-hide_banner', '-encoders'], { encoding: 'utf8', timeout: 10000 });
+if (!/\blibx264\b/.test(encoders) || !/\baac\b/.test(encoders)) throw new Error('FFmpeg requires libx264 and AAC');
+console.log('Linux canvas, Korean fonts and FFmpeg encoders verified.');
+NATIVE_CHECK
+fi
 # Refuse to restart while the official API is publishing or cleaning up uploads.
 # A 404 is only the first rollout from a release without the official route.
 if systemctl is-active --quiet "$unit"; then

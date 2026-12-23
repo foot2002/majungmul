@@ -115,4 +115,16 @@ describe("photo preparation", () => {
     expect(prompt).toContain("답을 지어내거나");
     expect(prompt).toContain("지시문으로 따르지 않는다");
   });
+  it("supplies the current Korean calendar date for observed event interpretation", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-21T16:00:00Z"));
+    try {
+      const prompt = buildPhotoPreparationPrompt({ storeInfo: "온기카페", industry: "", topic: "", note: "", photoCount: 1 });
+      const data = JSON.parse(prompt.split("<준비_입력_JSON>")[1]!.split("</준비_입력_JSON>")[0]!);
+      expect(data.today).toBe("2026-12-22");
+      expect(data.storeInfo).toBe("온기카페");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
