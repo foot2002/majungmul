@@ -9,7 +9,8 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-type Section = "home" | "members" | "permissions" | "posts" | "settings" | "freeUse" | "payments" | "inquiries";
+type Section = "home" | "members" | "permissions" | "posts" | "settings" | "freeUse" | "payments" | "inquiries" | "partners" | "notices" | "faqs";
+const SUPPORT_SECTIONS = ["inquiries", "partners", "notices", "faqs"] as const;
 type Grant = {
   status: "active" | "inactive";
   period: "day" | "week" | "month" | "year" | "none";
@@ -85,7 +86,14 @@ const NAV_GROUPS: { id: Section; label: string }[][] = [
     { id: "posts", label: "글관리" },
     { id: "freeUse", label: "무료사용 로그" },
   ],
-  [{ id: "inquiries", label: "문의" }],
+  [
+    { id: "notices", label: "공지" },
+    { id: "faqs", label: "자주 묻는 질문" },
+  ],
+  [
+    { id: "inquiries", label: "문의" },
+    { id: "partners", label: "제휴" },
+  ],
 ];
 const PERIODS: { id: Grant["period"]; label: string }[] = [
   { id: "day", label: "1일" },
@@ -243,7 +251,7 @@ function AdminPage() {
 
   const load = useCallback(async (next: Section, extra = "") => {
     setError("");
-    if (next === "payments" || next === "inquiries") return;
+    if (next === "payments" || SUPPORT_SECTIONS.includes(next as (typeof SUPPORT_SECTIONS)[number])) return;
     const data = await api(`/api/admin?section=${next === "home" ? "overview" : next === "permissions" ? "members" : next}${extra}`);
     if (next === "home") setOverview((data as { overview: typeof overview }).overview);
     if (next === "members" || next === "permissions") {
@@ -381,7 +389,9 @@ function AdminPage() {
       <main className="admin-main">
         {error ? <p className="admin-alert" role="alert">{error}</p> : null}
         {notice ? <p className="admin-note">{notice}</p> : null}
-        {section === "inquiries" ? <AdminSupport /> : null}
+        {SUPPORT_SECTIONS.includes(section as (typeof SUPPORT_SECTIONS)[number]) ? (
+          <AdminSupport key={section} initialTab={section as (typeof SUPPORT_SECTIONS)[number]} hideTabs />
+        ) : null}
         {section === "home" && overview ? (
           <section className="stack">
             <h1>메인</h1>

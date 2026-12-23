@@ -4,6 +4,7 @@ import { getUserFromRequest, json } from "./auth";
 import { hasDatabaseUrl } from "./db";
 import { clientAddress } from "./free-quota";
 import { sendMail } from "./mail";
+import { createPostgresFaqStore, publicFaq, type Faq, type FaqStore } from "./faqs";
 import { createPostgresNoticeStore, type Notice, type NoticeStore } from "./notices";
 import { createPostgresPartnerStore, submitPartner, type PartnerStore } from "./partners";
 import { hashSupportIp, isSupportAdmin } from "./support";
@@ -88,11 +89,25 @@ export async function handleNoticeAdmin(request: Request, deps: { store?: Notice
       showFrom?: string | null;
       showUntil?: string | null;
       hide?: boolean;
+      publish?: boolean;
+      delete?: boolean;
     };
+    if (body.delete && body.id) {
+      const removed = await store.remove(body.id);
+      if (!removed) return json({ ok: false, error: "공지를 찾을 수 없어요." }, { status: 404 });
+      return json({ ok: true });
+    }
     if (body.hide && body.id) {
       const hidden = await store.hide(body.id);
       if (!hidden) return json({ ok: false, error: "공지를 찾을 수 없어요." }, { status: 404 });
-      return json({ ok: true });
+      const notice = await store.getAdmin(body.id);
+      return json({ ok: true, notice: notice ? publicNotice(notice) : undefined });
+    }
+    if (body.publish && body.id) {
+      const published = await store.publish(body.id);
+      if (!published) return json({ ok: false, error: "공지를 찾을 수 없어요." }, { status: 404 });
+      const notice = await store.getAdmin(body.id);
+      return json({ ok: true, notice: notice ? publicNotice(notice) : undefined });
     }
     const notice = await store.save({
       ...(body.id ? { id: body.id } : {}),
@@ -106,6 +121,90 @@ export async function handleNoticeAdmin(request: Request, deps: { store?: Notice
     return json({ ok: true, notice: publicNotice(notice) });
   } catch (error) {
     const message = error instanceof Error ? error.message : "공지를 저장하지 못했어요.";
+    return json({ ok: false, error: message }, { status: 400 });
+  }
+}
+
+function adminFaq(row: Faq) {
+  return {
+    ...publicFaq(row),
+    id: row.id,
+    slug: row.slug,
+    sortOrder: row.sortOrder,
+    hiddenAt: row.hiddenAt,
+  };
+}
+
+export async function handleFaqs(request: Request, store?: FaqStore) {
+  if (!originOk(request)) return json({ ok: false, error: "잘못된 요청이에요." }, { status: 403 });
+  if (!store && !hasDatabaseUrl()) return json({ ok: true, faqs: [] });
+  const db = store || createPostgresFaqStore();
+  try {
+    const faqs = await db.listPublic();
+    return json({ ok: true, faqs: faqs.map(publicFaq) });
+  } catch (error) {
+    console.error("[faqs]", error instanceof Error ? error.name : "FaqError");
+    return json({ ok: false, error: "자주 묻는 질문을 불러오지 못했어요." }, { status: 500 });
+  }
+}
+
+export async function handleFaqAdmin(request: Request, deps: { store?: FaqStore; email?: string | null } = {}) {
+  if (!originOk(request)) return json({ ok: false, error: "잘못된 요청이에요." }, { status: 403 });
+  const admin = await requireCsAdmin(request, deps.email);
+  if (admin instanceof Response) return admin;
+  if (!deps.store && !hasDatabaseUrl()) return json({ ok: false, error: "자주 묻는 질문을 저장할 연결이 없어요." }, { status: 503 });
+  const store = deps.store || createPostgresFaqStore();
+  try {
+    if (request.method === "GET") {
+      const id = new URL(request.url).searchParams.get("id");
+      if (id) {
+        const faq = await store.getAdmin(id);
+        if (!faq) return json({ ok: false, error: "질문을 찾을 수 없어요." }, { status: 404 });
+        return json({ ok: true, faq: adminFaq(faq) });
+      }
+      return json({ ok: true, faqs: (await store.listAdmin()).map(adminFaq) });
+    }
+    const body = (await request.json().catch(() => ({}))) as {
+      id?: string;
+      slug?: string;
+      category?: string;
+      frequent?: boolean;
+      question?: string;
+      answer?: string;
+      sortOrder?: number;
+      hide?: boolean;
+      publish?: boolean;
+      delete?: boolean;
+    };
+    if (body.delete && body.id) {
+      const removed = await store.remove(body.id);
+      if (!removed) return json({ ok: false, error: "질문을 찾을 수 없어요." }, { status: 404 });
+      return json({ ok: true });
+    }
+    if (body.hide && body.id) {
+      const hidden = await store.hide(body.id);
+      if (!hidden) return json({ ok: false, error: "질문을 찾을 수 없어요." }, { status: 404 });
+      const faq = await store.getAdmin(body.id);
+      return json({ ok: true, faq: faq ? adminFaq(faq) : undefined });
+    }
+    if (body.publish && body.id) {
+      const published = await store.publish(body.id);
+      if (!published) return json({ ok: false, error: "질문을 찾을 수 없어요." }, { status: 404 });
+      const faq = await store.getAdmin(body.id);
+      return json({ ok: true, faq: faq ? adminFaq(faq) : undefined });
+    }
+    const faq = await store.save({
+      ...(body.id ? { id: body.id } : {}),
+      ...(body.slug ? { slug: body.slug } : {}),
+      category: String(body.category || ""),
+      frequent: Boolean(body.frequent),
+      question: String(body.question || ""),
+      answer: String(body.answer || ""),
+      ...(Number.isFinite(Number(body.sortOrder)) ? { sortOrder: Number(body.sortOrder) } : {}),
+    });
+    return json({ ok: true, faq: adminFaq(faq) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "질문을 저장하지 못했어요.";
     return json({ ok: false, error: message }, { status: 400 });
   }
 }
@@ -170,12 +269,35 @@ export async function handlePartnerAdmin(request: Request, deps: { store?: Partn
         leads: leads.map((lead) => ({ ...lead, typeLabel: partnerTypeLabel(lead.type), statusLabel: partnerStatusLabel(lead.status) })),
       });
     }
-    const body = (await request.json().catch(() => ({}))) as { id?: string; status?: string; memo?: string };
+    const body = (await request.json().catch(() => ({}))) as { id?: string; status?: string; memo?: string; answer?: string };
     if (!body.id) return json({ ok: false, error: "문의를 확인해 주세요." }, { status: 400 });
+    const memo = String(body.memo || "").trim().slice(0, 2000);
+    const answer = String(body.answer || "").trim();
+    if (answer) {
+      if (answer.length < 2) return json({ ok: false, error: "답변을 적어 주세요." }, { status: 400 });
+      const current = await store.getAdmin(body.id);
+      if (!current) return json({ ok: false, error: "문의를 찾을 수 없어요." }, { status: 404 });
+      const status: PartnerStatus = body.status === "done" || current.status === "done" ? "done" : "contacted";
+      await store.saveAdmin(body.id, status, memo);
+      const lead = await store.saveAnswer(body.id, answer.slice(0, 4000), admin.email);
+      if (!lead) return json({ ok: false, error: "문의를 찾을 수 없어요." }, { status: 404 });
+      if (lead.email) {
+        try {
+          await sendMail({
+            to: lead.email,
+            subject: `[마중물ON] 제휴·총판 문의에 답이 왔어요`,
+            text: `${lead.company}\n${lead.body || ""}\n\n답변\n${lead.answerBody || ""}`,
+          });
+        } catch (error) {
+          console.error("[partners.mail]", error instanceof Error ? error.name : "MailError");
+        }
+      }
+      return json({ ok: true, lead: { ...lead, typeLabel: partnerTypeLabel(lead.type), statusLabel: partnerStatusLabel(lead.status) } });
+    }
     const status: PartnerStatus = body.status === "contacted" || body.status === "done" ? body.status : "new";
-    const lead = await store.saveAdmin(body.id, status, String(body.memo || "").trim().slice(0, 2000));
+    const lead = await store.saveAdmin(body.id, status, memo);
     if (!lead) return json({ ok: false, error: "문의를 찾을 수 없어요." }, { status: 404 });
-    return json({ ok: true, lead });
+    return json({ ok: true, lead: { ...lead, typeLabel: partnerTypeLabel(lead.type), statusLabel: partnerStatusLabel(lead.status) } });
   } catch (error) {
     console.error("[partners.admin]", error instanceof Error ? error.name : "PartnerError");
     return json({ ok: false, error: "문의를 불러오지 못했어요." }, { status: 500 });

@@ -14,7 +14,7 @@ import {
   type SupportInquiry,
   type SupportStore,
 } from "./support";
-import { isOwnedSupportPhoto, putSupportPhoto, supportPhotoUrl } from "./support-photos";
+import { isOwnedSupportPhoto, putSupportPhoto, readLocalSupportPhoto, supportPhotoDisposition, supportPhotoUrl } from "./support-photos";
 
 export const SUPPORT_GUEST_COOKIE = "mj_support_id";
 const GUEST_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -202,6 +202,20 @@ export async function handleSupportPhotos(request: Request) {
       if (!admin && !isOwnedSupportPhoto(key, ownerId)) {
         return withCookie({ ok: false, error: "사진을 볼 수 없어요." }, owner.setCookie, 403);
       }
+      if (new URL(request.url).searchParams.get("file") === "1") {
+        const local = await readLocalSupportPhoto(key);
+        if (!local) return withCookie({ ok: false, error: "사진을 불러오지 못했어요." }, owner.setCookie, 404);
+        const download = new URL(request.url).searchParams.get("download") === "1";
+        const filename = new URL(request.url).searchParams.get("name") || "photo";
+        return new Response(local.bytes, {
+          headers: {
+            "content-type": local.type,
+            "cache-control": "private, max-age=60",
+            ...(download ? { "content-disposition": supportPhotoDisposition(filename) } : {}),
+            ...(owner.setCookie ? { "set-cookie": owner.setCookie } : {}),
+          },
+        });
+      }
       const url = await supportPhotoUrl(key);
       if (!url) return withCookie({ ok: false, error: "사진을 불러오지 못했어요." }, owner.setCookie, 503);
       return withCookie({ ok: true, url }, owner.setCookie);
@@ -239,7 +253,11 @@ export async function handleSupportAdmin(
         if (!row) return json({ ok: false, error: "문의를 찾을 수 없어요." }, { status: 404 });
         const photos = [];
         for (const file of row.attachments) {
-          photos.push({ ...file, url: await supportPhotoUrl(file.key).catch(() => "") });
+          photos.push({
+            ...file,
+            url: await supportPhotoUrl(file.key).catch(() => ""),
+            downloadUrl: await supportPhotoUrl(file.key, { filename: file.name || "photo" }).catch(() => ""),
+          });
         }
         return json({
           ok: true,

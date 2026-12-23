@@ -15,6 +15,9 @@ export type PartnerLead = {
   consentAt: string;
   status: PartnerStatus;
   adminMemo: string | null;
+  answerBody: string | null;
+  answeredAt: string | null;
+  answeredBy: string | null;
   createdAt: string;
 };
 
@@ -46,6 +49,9 @@ function rowOf(row: Record<string, unknown>): PartnerLead {
     consentAt: new Date(String(row["consent_at"])).toISOString(),
     status: row["status"] === "contacted" || row["status"] === "done" ? row["status"] : "new",
     adminMemo: row["admin_memo"] ? String(row["admin_memo"]) : null,
+    answerBody: row["answer_body"] ? String(row["answer_body"]) : null,
+    answeredAt: row["answered_at"] ? new Date(String(row["answered_at"])).toISOString() : null,
+    answeredBy: row["answered_by"] ? String(row["answered_by"]) : null,
     createdAt: new Date(String(row["created_at"])).toISOString(),
   };
 }
@@ -61,6 +67,7 @@ export type PartnerStore = {
   listAdmin(): Promise<PartnerLead[]>;
   getAdmin(id: string): Promise<PartnerLead | null>;
   saveAdmin(id: string, status: PartnerStatus, memo: string): Promise<PartnerLead | null>;
+  saveAnswer(id: string, answer: string, answeredBy: string): Promise<PartnerLead | null>;
 };
 
 export function createPostgresPartnerStore(db = getDb()): PartnerStore {
@@ -71,8 +78,8 @@ export function createPostgresPartnerStore(db = getDb()): PartnerStore {
     },
     async insert(row) {
       await db`
-        insert into partner_leads (id, company, contact_name, phone, email, type, region, store_count, body, consent_at, status, ip_hash, created_at)
-        values (${row.id}::uuid, ${row.company}, ${row.contactName}, ${row.phone}, ${row.email || null}, ${row.type}, ${row.region || null}, ${row.storeCount}, ${row.body || null}, ${row.consentAt}, 'new', ${row.ipHash}, ${row.createdAt})
+        insert into partner_leads (id, company, contact_name, phone, email, type, region, store_count, body, consent_at, status, admin_memo, answer_body, answered_at, answered_by, ip_hash, created_at)
+        values (${row.id}::uuid, ${row.company}, ${row.contactName}, ${row.phone}, ${row.email || null}, ${row.type}, ${row.region || null}, ${row.storeCount}, ${row.body || null}, ${row.consentAt}, 'new', ${row.adminMemo}, ${row.answerBody}, ${row.answeredAt}, ${row.answeredBy}, ${row.ipHash}, ${row.createdAt})
       `;
     },
     async listAdmin() {
@@ -85,6 +92,15 @@ export function createPostgresPartnerStore(db = getDb()): PartnerStore {
     },
     async saveAdmin(id, status, memo) {
       const rows = await db`update partner_leads set status = ${status}, admin_memo = ${memo} where id = ${id}::uuid returning *`;
+      return rows[0] ? rowOf(rows[0] as Record<string, unknown>) : null;
+    },
+    async saveAnswer(id, answer, answeredBy) {
+      const rows = await db`
+        update partner_leads
+        set answer_body = ${answer}, answered_at = now(), answered_by = ${answeredBy}, status = case when status = 'done' then status else 'contacted' end
+        where id = ${id}::uuid
+        returning *
+      `;
       return rows[0] ? rowOf(rows[0] as Record<string, unknown>) : null;
     },
   };
@@ -110,6 +126,15 @@ export function createMemoryPartnerStore(rows: Array<PartnerLead & { ipHash: str
       if (!row) return null;
       row.status = status;
       row.adminMemo = memo;
+      return row;
+    },
+    async saveAnswer(id, answer, answeredBy) {
+      const row = rows.find((item) => item.id === id);
+      if (!row) return null;
+      row.answerBody = answer;
+      row.answeredAt = new Date().toISOString();
+      row.answeredBy = answeredBy;
+      if (row.status !== "done") row.status = "contacted";
       return row;
     },
   };
@@ -141,6 +166,9 @@ export async function submitPartner(store: PartnerStore, draft: PartnerDraft) {
     consentAt: new Date().toISOString(),
     status: "new",
     adminMemo: null,
+    answerBody: null,
+    answeredAt: null,
+    answeredBy: null,
     createdAt: new Date().toISOString(),
     ipHash: draft.ipHash,
   };

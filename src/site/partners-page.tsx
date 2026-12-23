@@ -125,7 +125,9 @@ export function PartnersPage({ fromApp = false, mode }: { fromApp?: boolean; mod
             <span>
               <b>필수</b> 개인정보 수집·이용 동의 (담당자 연락처, 답변 후 1년 보관)
             </span>
-            <a href="/privacy">보기</a>
+            <a href="/privacy" target="_blank" rel="noopener noreferrer">
+              보기
+            </a>
           </label>
           <label className="mj-ask-hp" aria-hidden="true">
             웹사이트
