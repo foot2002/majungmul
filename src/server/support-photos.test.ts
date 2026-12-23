@@ -1,7 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { S3Client } from "@aws-sdk/client-s3";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { putSupportPhoto, readLocalSupportPhoto, supportPhotoUrl } from "./support-photos";
 
 const previous = {
@@ -15,6 +16,7 @@ const previous = {
 };
 
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const [key, value] of Object.entries(previous)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -23,6 +25,11 @@ afterEach(() => {
 
 describe("support photos", () => {
   it("stores an inquiry photo locally when S3 credentials are missing", async () => {
+    // The SDK also reads ~/.aws and instance metadata. Simulate the missing
+    // credentials at the S3 boundary instead of contacting a developer's AWS account.
+    vi.spyOn(S3Client.prototype, "send").mockRejectedValue(
+      Object.assign(new Error("Could not load credentials"), { name: "CredentialsProviderError" }),
+    );
     const dir = await mkdtemp(join(tmpdir(), "support-photos-"));
     process.env["APP_ENV"] = "dev";
     process.env["S3_MEDIA_BUCKET"] = "example-bucket";
@@ -41,6 +48,7 @@ describe("support photos", () => {
       if (!saved.ok) return;
       const local = await readLocalSupportPhoto(saved.attachment.key);
       expect(local?.type).toBe("image/png");
+      expect(local?.bytes.toString()).toBe("png-bytes");
       expect(await supportPhotoUrl(saved.attachment.key)).toContain("/api/support/photos?file=1");
       expect(await supportPhotoUrl(saved.attachment.key, { filename: "screen.png" })).toContain("download=1");
     } finally {
