@@ -21,6 +21,7 @@ import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiAdminRouteImport } from './routes/api/admin'
+import { Route as ApiFaqsRouteImport } from './routes/api/faqs'
 import { Route as ApiIndustriesRouteImport } from './routes/api/industries'
 import { Route as ApiNoticesRouteImport } from './routes/api/notices'
 import { Route as ApiPartnersRouteImport } from './routes/api/partners'
@@ -53,6 +54,7 @@ import { Route as ApiBillingRenewRouteImport } from './routes/api/billing.renew'
 import { Route as ApiBillingResumeRouteImport } from './routes/api/billing.resume'
 import { Route as ApiBillingTopupRouteImport } from './routes/api/billing.topup'
 import { Route as ApiChannelsCredentialsRouteImport } from './routes/api/channels.credentials'
+import { Route as ApiFaqsAdminRouteImport } from './routes/api/faqs.admin'
 import { Route as ApiFreeQuotaRouteImport } from './routes/api/free.quota'
 import { Route as ApiHealthDbRouteImport } from './routes/api/health.db'
 import { Route as ApiNoticesAdminRouteImport } from './routes/api/notices.admin'
@@ -132,6 +134,11 @@ const TermsRoute = TermsRouteImport.update({
 const ApiAdminRoute = ApiAdminRouteImport.update({
   id: '/api/admin',
   path: '/api/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFaqsRoute = ApiFaqsRouteImport.update({
+  id: '/api/faqs',
+  path: '/api/faqs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiIndustriesRoute = ApiIndustriesRouteImport.update({
@@ -294,6 +301,11 @@ const ApiChannelsCredentialsRoute = ApiChannelsCredentialsRouteImport.update({
   path: '/api/channels/credentials',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFaqsAdminRoute = ApiFaqsAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => ApiFaqsRoute,
+} as any)
 const ApiFreeQuotaRoute = ApiFreeQuotaRouteImport.update({
   id: '/api/free/quota',
   path: '/api/free/quota',
@@ -408,6 +420,7 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
+  '/api/faqs': typeof ApiFaqsRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
   '/api/notices': typeof ApiNoticesRouteWithChildren
   '/api/partners': typeof ApiPartnersRouteWithChildren
@@ -440,6 +453,7 @@ export interface FileRoutesByFullPath {
   '/api/billing/resume': typeof ApiBillingResumeRoute
   '/api/billing/topup': typeof ApiBillingTopupRoute
   '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
+  '/api/faqs/admin': typeof ApiFaqsAdminRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/notices/admin': typeof ApiNoticesAdminRoute
@@ -470,6 +484,7 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
+  '/api/faqs': typeof ApiFaqsRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
   '/api/notices': typeof ApiNoticesRouteWithChildren
   '/api/partners': typeof ApiPartnersRouteWithChildren
@@ -501,6 +516,7 @@ export interface FileRoutesByTo {
   '/api/billing/resume': typeof ApiBillingResumeRoute
   '/api/billing/topup': typeof ApiBillingTopupRoute
   '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
+  '/api/faqs/admin': typeof ApiFaqsAdminRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/notices/admin': typeof ApiNoticesAdminRoute
@@ -536,6 +552,7 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
+  '/api/faqs': typeof ApiFaqsRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
   '/api/notices': typeof ApiNoticesRouteWithChildren
   '/api/partners': typeof ApiPartnersRouteWithChildren
@@ -568,6 +585,7 @@ export interface FileRoutesById {
   '/api/billing/resume': typeof ApiBillingResumeRoute
   '/api/billing/topup': typeof ApiBillingTopupRoute
   '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
+  '/api/faqs/admin': typeof ApiFaqsAdminRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/notices/admin': typeof ApiNoticesAdminRoute
@@ -604,6 +622,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/api/admin'
+    | '/api/faqs'
     | '/api/industries'
     | '/api/notices'
     | '/api/partners'
@@ -636,6 +655,7 @@ export interface FileRouteTypes {
     | '/api/billing/resume'
     | '/api/billing/topup'
     | '/api/channels/credentials'
+    | '/api/faqs/admin'
     | '/api/free/quota'
     | '/api/health/db'
     | '/api/notices/admin'
@@ -666,6 +686,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/api/admin'
+    | '/api/faqs'
     | '/api/industries'
     | '/api/notices'
     | '/api/partners'
@@ -697,6 +718,7 @@ export interface FileRouteTypes {
     | '/api/billing/resume'
     | '/api/billing/topup'
     | '/api/channels/credentials'
+    | '/api/faqs/admin'
     | '/api/free/quota'
     | '/api/health/db'
     | '/api/notices/admin'
@@ -731,6 +753,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/api/admin'
+    | '/api/faqs'
     | '/api/industries'
     | '/api/notices'
     | '/api/partners'
@@ -763,6 +786,7 @@ export interface FileRouteTypes {
     | '/api/billing/resume'
     | '/api/billing/topup'
     | '/api/channels/credentials'
+    | '/api/faqs/admin'
     | '/api/free/quota'
     | '/api/health/db'
     | '/api/notices/admin'
@@ -798,6 +822,7 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
   ApiAdminRoute: typeof ApiAdminRouteWithChildren
+  ApiFaqsRoute: typeof ApiFaqsRouteWithChildren
   ApiIndustriesRoute: typeof ApiIndustriesRoute
   ApiNoticesRoute: typeof ApiNoticesRouteWithChildren
   ApiPartnersRoute: typeof ApiPartnersRouteWithChildren
@@ -919,6 +944,13 @@ declare module '@tanstack/react-router' {
       path: '/api/admin'
       fullPath: '/api/admin'
       preLoaderRoute: typeof ApiAdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/faqs': {
+      id: '/api/faqs'
+      path: '/api/faqs'
+      fullPath: '/api/faqs'
+      preLoaderRoute: typeof ApiFaqsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/industries': {
@@ -1144,6 +1176,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/channels/credentials'
       preLoaderRoute: typeof ApiChannelsCredentialsRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/faqs/admin': {
+      id: '/api/faqs/admin'
+      path: '/admin'
+      fullPath: '/api/faqs/admin'
+      preLoaderRoute: typeof ApiFaqsAdminRouteImport
+      parentRoute: typeof ApiFaqsRoute
     }
     '/api/free/quota': {
       id: '/api/free/quota'
@@ -1372,6 +1411,17 @@ const ApiAdminRouteWithChildren = ApiAdminRoute._addFileChildren(
   ApiAdminRouteChildren,
 )
 
+interface ApiFaqsRouteChildren {
+  ApiFaqsAdminRoute: typeof ApiFaqsAdminRoute
+}
+
+const ApiFaqsRouteChildren: ApiFaqsRouteChildren = {
+  ApiFaqsAdminRoute: ApiFaqsAdminRoute,
+}
+
+const ApiFaqsRouteWithChildren =
+  ApiFaqsRoute._addFileChildren(ApiFaqsRouteChildren)
+
 interface ApiNoticesRouteChildren {
   ApiNoticesAdminRoute: typeof ApiNoticesAdminRoute
 }
@@ -1409,6 +1459,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
   ApiAdminRoute: ApiAdminRouteWithChildren,
+  ApiFaqsRoute: ApiFaqsRouteWithChildren,
   ApiIndustriesRoute: ApiIndustriesRoute,
   ApiNoticesRoute: ApiNoticesRouteWithChildren,
   ApiPartnersRoute: ApiPartnersRouteWithChildren,

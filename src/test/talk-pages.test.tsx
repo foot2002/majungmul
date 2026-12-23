@@ -47,6 +47,9 @@ describe("talk pages", () => {
     expect(partners).toContain('type="email"');
     expect(partners).toContain('autoComplete="email"');
     expect(partners).toContain('inputMode="numeric"');
+    expect(partners).toContain('href="/privacy"');
+    expect(partners).toContain('target="_blank"');
+    expect(partners).toContain("보기");
   });
 
   it("keeps app talk tabs on from=app and hides the public chrome", () => {
@@ -57,7 +60,10 @@ describe("talk pages", () => {
     expect(app).not.toContain("mj-public-footer");
     const detail = html(<NoticeDetailPage id="n1" fromApp />);
     expect(detail).toContain("공지사항");
-    expect(detail).not.toContain('role="tablist"');
+    expect(detail).toContain('role="tablist"');
+    expect(detail).toContain("전체");
+    expect(detail).toContain("업데이트");
+    expect(detail).toContain("점검");
     const my = html(<HelpMyPage fromApp />);
     expect(my).toContain("내 문의");
   });
