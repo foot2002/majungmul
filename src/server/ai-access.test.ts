@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getUserFromRequest } from "./auth";
+import { getUserFromRequest, isBlockedSession } from "./auth";
 
 vi.mock("./auth", async (original) => {
   const actual = await original<typeof import("./auth")>();
-  return { ...actual, getUserFromRequest: vi.fn() };
+  return { ...actual, getUserFromRequest: vi.fn(), isBlockedSession: vi.fn() };
 });
 
 import { cookieSecureFlag, destroyOtherSessions } from "./auth";
@@ -13,6 +13,7 @@ import {
   issueGuestToken,
   LOGIN_REQUIRED,
   readGuestKey,
+  resolveCaller,
 } from "./ai-access";
 import { guardAiCall } from "./ai-guard";
 import {
@@ -52,6 +53,7 @@ beforeEach(() => {
   process.env["SESSION_SECRET"] = SECRET;
   vi.mocked(getUserFromRequest).mockReset();
   vi.mocked(getUserFromRequest).mockResolvedValue(null);
+  vi.mocked(isBlockedSession).mockReset().mockResolvedValue(false);
   resetLoginAttempts();
 });
 
@@ -182,24 +184,99 @@ describe("AI caller gate", () => {
     expect(await readGuestQuota(store, issued.key)).toEqual({ limit: 10, used: 0, remaining: 10 });
   });
 
-  it("keeps a photo revision inside the promotion reservation", async () => {
+  it("meters supporting requests independently of the guest's lifetime post allowance", async () => {
+    const guest = issueGuestToken();
+    const request = guestRequest(guest.value);
+    const store = createMemoryUsageStore({ limit: 1 });
+    const ok = async () => ({ ok: true as const });
+    for (const task of ["photoPreparation", "selection", "menu", "tags", "topics", "rewrite"]) {
+      expect((await guardAiCall(request, { task, shape: "json" }, ok, { store })).ok).toBe(true);
+    }
+    expect(await readGuestQuota(store, guest.key)).toMatchObject({ used: 0, remaining: 1 });
+    expect((await guardAiCall(request, { task: "photoPromotion", shape: "json" }, ok, { store })).ok).toBe(true);
+    expect((await guardAiCall(request, { task: "tags", shape: "json" }, ok, { store })).ok).toBe(true);
+    const extra = vi.fn(ok);
+    expect((await guardAiCall(request, { task: "drafts", shape: "json" }, extra, { store })).ok).toBe(false);
+    expect(extra).not.toHaveBeenCalled();
+    expect(await readGuestQuota(store, guest.key)).toMatchObject({ used: 1, remaining: 0 });
+  });
+
+  it("throttles guest supporting requests even after provider failures", async () => {
+    const store = createMemoryUsageStore({ limit: 1 });
+    const deps = { store, env: { FREE_DAILY_IP_LIMIT: "1" } };
+    const guest = issueGuestToken();
+    const request = guestRequest(guest.value);
+    await guardAiCall(request, { task: "photoPreparation", shape: "json" }, async () => ({ ok: false }), deps);
+    const extra = vi.fn(async () => ({ ok: true }));
+    const denied = await guardAiCall(guestRequest(issueGuestToken().value), { task: "tags", shape: "text" }, extra, deps);
+    expect(denied).toEqual({ ok: false, error: IP_DAILY_LIMIT_MESSAGE });
+    expect(extra).not.toHaveBeenCalled();
+    expect(await readGuestQuota(store, guest.key)).toMatchObject({ used: 0 });
+  });
+
+  it("admits exactly the available number of concurrent post starts", async () => {
+    const guest = issueGuestToken();
+    const request = guestRequest(guest.value);
+    const store = createMemoryUsageStore({ limit: 1 });
+    const run = vi.fn(async () => ({ ok: true }));
+    const results = await Promise.all(["drafts", "photoPromotion"].map(task =>
+      guardAiCall(request, { task, shape: "json" }, run, { store })
+    ));
+    expect(results.filter(result => result.ok)).toHaveLength(1);
+    expect(run).toHaveBeenCalledOnce();
+    expect(await readGuestQuota(store, guest.key)).toMatchObject({ used: 1 });
+  });
+
+  it("skips the provider when a post request was cancelled before it started", async () => {
+    const request = new Request(guestRequest(issueGuestToken().value), { signal: AbortSignal.abort() });
     const store = createMemoryUsageStore();
-    const request = guestRequest(issueGuestToken().value);
-    await guardAiCall(request, { task: "photoPromotion", shape: "json" }, async () => ({
-      ok: true as const,
-      json: "{}",
-      provider: "openai" as const,
-      model: "test",
-    }), { store });
-    const revision = vi.fn(async () => ({
-      ok: true as const,
-      json: "{}",
-      provider: "openai" as const,
-      model: "test",
-    }));
-    await guardAiCall(request, { task: "drafts", shape: "json", followupTask: "photoPromotion" }, revision, { store });
-    expect(revision).toHaveBeenCalledOnce();
-    expect(store.rows).toHaveLength(1);
+    const run = vi.fn(async () => ({ ok: true }));
+    const result = await guardAiCall(request, { task: "drafts", shape: "json" }, run, { store });
+    expect(result.ok).toBe(false);
+    expect(run).not.toHaveBeenCalled();
+    expect(store.rows).toHaveLength(0);
+  });
+
+  it("releases a post reservation when generation finishes after the caller cancels", async () => {
+    const guest = issueGuestToken();
+    const controller = new AbortController();
+    const request = new Request(guestRequest(guest.value), { signal: controller.signal });
+    const store = createMemoryUsageStore();
+    const cancelled = await guardAiCall(request, { task: "drafts", shape: "json" }, async () => {
+      controller.abort();
+      return { ok: true };
+    }, { store });
+    expect(cancelled.ok).toBe(false);
+    expect(await readGuestQuota(store, guest.key)).toMatchObject({ used: 0 });
+  });
+
+  it("withholds a late completion after an expired reservation has been reused", async () => {
+    const guest = issueGuestToken();
+    const request = guestRequest(guest.value);
+    const store = createMemoryUsageStore({ limit: 1 });
+    let clock = Date.now();
+    const deps = { store, now: () => clock };
+    const options = { task: "drafts", shape: "text" as const };
+    const original = await guardAiCall(request, options, async () => {
+      expect(await readGuestQuota(store, guest.key)).toMatchObject({ used: 0 });
+      clock += 11 * 60_000;
+      const retry = await guardAiCall(request, options, async () => ({ ok: true }), deps);
+      expect(retry.ok).toBe(true);
+      return { ok: true, body: "늦게 온 글" };
+    }, deps);
+    expect(original.ok).toBe(false);
+    expect(await readGuestQuota(store, guest.key)).toMatchObject({ used: 1 });
+  });
+
+  it("evaluates the shared IP and guest request caps independently across networks", async () => {
+    const guest = issueGuestToken();
+    const store = createMemoryUsageStore();
+    const deps = { store, env: { FREE_DAILY_IP_LIMIT: "2" } };
+    const options = { task: "tags", shape: "text" as const };
+    const run = async () => ({ ok: true });
+    await guardAiCall(guestRequest(guest.value, "203.0.113.1"), options, run, deps);
+    await guardAiCall(guestRequest(issueGuestToken().value, "203.0.113.2"), options, run, deps);
+    expect((await guardAiCall(guestRequest(guest.value, "203.0.113.2"), options, run, deps)).ok).toBe(true);
   });
 
   it("does not call video generation without points and returns points when generation fails", async () => {
@@ -288,5 +365,33 @@ describe("login lock and session cookies", () => {
     expect(cookieSecureFlag(proxied, { NODE_ENV: "development" })).toBe("; Secure");
     expect(guestCookieHeader("abc", proxied)).toContain("Secure");
     expect(() => assertProductionSessionSecret({ NODE_ENV: "production", SESSION_SECRET: "" })).toThrow(/SESSION_SECRET/);
+  });
+});
+
+
+describe("explicit free-mode caller", () => {
+  function request(guestCookie = issueGuestToken().value, mode = "guest") {
+    return new Request("https://maonai.co.kr/api/ai", { headers: {
+      cookie: `mj_session=member; mj_guest=${guestCookie}`,
+      ...(mode ? { "x-majungmul-mode": mode } : {}),
+    } });
+  }
+  it("uses the signed guest cookie in free mode even when a member session remains", async () => {
+    vi.mocked(getUserFromRequest).mockResolvedValue({ id: "member-a", email: "member@test", name: "member", grade: "member" });
+    const guest = issueGuestToken();
+    expect(await resolveCaller(request(guest.value))).toEqual({ kind: "guest", key: guest.key });
+    expect(await resolveCaller(request(guest.value, ""))).toEqual({ kind: "member", userId: "member-a" });
+  });
+  it("never falls back to the member's allowance when free mode has no valid guest cookie", async () => {
+    vi.mocked(getUserFromRequest).mockResolvedValue({ id: "member-a", email: "member@test", name: "member", grade: "member" });
+    expect(await resolveCaller(request("invalid"))).toBeNull();
+  });
+  it("keeps blocked sessions blocked when free mode is requested", async () => {
+    vi.mocked(isBlockedSession).mockResolvedValue(true);
+    expect(await resolveCaller(request())).toBeNull();
+  });
+  it("fails closed if the blocked-session check fails", async () => {
+    vi.mocked(isBlockedSession).mockRejectedValue(new Error("session database unavailable"));
+    expect(await resolveCaller(request())).toBeNull();
   });
 });

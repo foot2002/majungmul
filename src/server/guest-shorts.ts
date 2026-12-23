@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { TransactionSql } from "postgres";
 import { resolveCaller } from "./ai-access";
 import { clientAddress } from "./free-quota";
 import { seoulDayStart } from "./ai-usage";
@@ -54,7 +55,7 @@ export function createMemoryGuestShorts(rows: Row[] = []): GuestShortsLedger & {
   };
 }
 
-type Sql = ReturnType<typeof getDb>;
+type Sql = ReturnType<typeof getDb> | TransactionSql;
 
 export function createPostgresGuestShorts(db: Sql = getDb()): GuestShortsLedger {
   return {

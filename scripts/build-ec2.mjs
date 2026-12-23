@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 const child = spawn("npx", ["vite", "build"], {
   stdio: "inherit",
@@ -11,5 +11,9 @@ child.on("exit", (code, signal) => {
     process.kill(process.pid, signal);
     return;
   }
-  process.exit(code ?? 1);
+  if (code !== 0) process.exit(code ?? 1);
+  const prepare = spawnSync(process.execPath, ["scripts/prepare-ec2-runtime.mjs"], {
+    stdio: "inherit",
+  });
+  process.exit(prepare.status ?? 1);
 });

@@ -75,11 +75,14 @@ export function guestCookieHeader(value: string, request?: Request) {
 export async function resolveCaller(request: Request, now = Date.now()): Promise<Caller | null> {
   if (readSessionToken(request)) {
     try {
-      const user = await getUserFromRequest(request);
-      if (user) return { kind: "member", userId: user.id };
+      if (request.headers.get("x-majungmul-mode") !== "guest") {
+        const user = await getUserFromRequest(request);
+        if (user) return { kind: "member", userId: user.id };
+      }
       if (await isBlockedSession(request)) return null;
     } catch {
-      /* A broken session store must not turn into an anonymous allowance. */
+      // A broken session store must not turn into an anonymous allowance.
+      return null;
     }
   }
   const key = readGuestKey(request, now);

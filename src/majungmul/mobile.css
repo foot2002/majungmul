@@ -433,3 +433,25 @@ body:has(.modal-bg) {
     width: 100%;
   }
 }
+
+/* Feedback controls keep their touch targets and scrolling on small screens. */
+.mj-v2-weekhours{display:grid;gap:12px;min-width:0}
+.mj-v2-weekhours fieldset{min-width:0;margin:0;border:1px solid #E3E8EA;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.mj-v2-weekhours legend{font-weight:700;padding:0 6px}
+.mj-v2-weekhours fieldset>.mj-v2-chip{align-self:flex-start}
+.mj-v2-weekhours .mj-v2-times{gap:8px;align-items:end}
+.mj-v2-weekhours .mj-v2-times label{min-width:0;flex:1;font-size:12px;line-height:1.6}
+.mj-v2-weekhours .mj-v2-times input{min-width:0;width:100%;padding:10px 6px}
+.mj-v2-libselection{margin:14px 0;gap:8px;align-items:center;flex-wrap:wrap}
+.mj-v2-libselection [role=status]{flex:1;min-width:100px;font-size:14px;color:#33474F}
+.mj-v2-libselection button{min-height:44px}
+.mj-v2-libselection button:disabled{opacity:.5;cursor:default}
+.mj-v2-libcard[aria-pressed=true]{outline:3px solid #0B6E8A;outline-offset:-3px;background:#DDF1F5}
+.mj-v2-libmark{display:block;margin-top:6px;color:#075A71;font-weight:700}
+.mj-v2-editor{max-height:86dvh;overflow:hidden;box-sizing:border-box}
+.mj-v2-editor>.mj-v2-sheethead,.mj-v2-editor>.mj-v2-notice-foot{flex:none}
+.mj-v2-dialog-content{min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;padding:2px}
+.mj-v2-editor .mj-v2-notice-foot{padding-top:8px;border-top:1px solid #E3E8EA}
+@media(min-width:768px){.mj-v2-editor{width:min(640px,calc(100vw - 48px));max-height:85dvh}}
+
+.mj-v2-libadd{flex-shrink:0;white-space:nowrap;min-height:44px}

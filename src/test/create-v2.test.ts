@@ -127,6 +127,35 @@ const shortsBase = {
 };
 
 describe("create v2 steps 3 and 4", () => {
+  it("keeps an older recovered video downloadable without attaching it to changed store content", () => {
+    const html = createV2Shorts({ ...shortsBase, example: false, screen: "done", resultStale: true, videoUrl: "blob:old-video" });
+    document.body.innerHTML = html;
+    expect(document.body.textContent).toContain("가게 정보나 글이 바뀌기 전에 만든 영상");
+    expect(document.querySelector('[data-act=v2Shorts][data-v=use]')).toBeDisabled();
+    expect(document.querySelector('a[download]')).toHaveAttribute("href", "blob:old-video");
+  });
+  it.each([0, 2])("shows saved-video recovery without starting or cancelling generation (%s photos)", photoCount => {
+    const html = createV2Shorts({ ...shortsBase, photoCount, example: false, screen: "making", restoring: true });
+    expect(html).toContain("보관한 쇼츠를 불러오고 있어요");
+    expect(html).not.toContain('data-act="shortsCancel"');
+    expect(html).not.toContain('data-act="shortsGenerate"');
+  });
+  it("does not claim an unknown saved completion was uncharged", () => {
+    const html = createV2Shorts({ ...shortsBase, example: false, screen: "failed", recoveryError: true });
+    expect(html).toContain('data-act="shortsRestore"');
+    expect(html).toContain("저장 상태 다시 확인");
+    expect(html).not.toContain("쇼츠 횟수는 빠지지 않았어요");
+    expect(html).not.toContain('data-act="shortsGenerate"');
+  });
+  it.each([0, 2])("separates completion settlement from a failed generation (%s photos)", photoCount => {
+    const settling = createV2Shorts({ ...shortsBase, photoCount, example: false, screen: "making", finalizing: true });
+    expect(settling).toContain("완료를 확인하고 있어요");
+    expect(settling).not.toContain('data-act="shortsCancel"');
+    const retry = createV2Shorts({ ...shortsBase, example: false, screen: "failed", completionPending: true });
+    expect(retry).toContain("완료 확인 다시 시도");
+    expect(retry).not.toContain("쇼츠 횟수는 빠지지 않았어요");
+    expect(retry).not.toContain("장면에서 멈췄어요");
+  });
   it("opens the shorts choice without starting a generator", () => {
     const html = createV2Shorts({ ...shortsBase, screen: "type" });
     expect(html).toContain("내레이션 쇼츠");

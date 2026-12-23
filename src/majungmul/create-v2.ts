@@ -1,3 +1,4 @@
+import { SHORTS_CAPTIONS, shortsCaptionPreview, type ShortsCaptionPreset } from './shorts-captions';
 import { photoDraftQuality } from "@/lib/ai/photo-promotion";
 import { v2Icon } from "./v2-icons";
 
@@ -313,14 +314,22 @@ export function createV2Shorts(input: {
   provider: "openai" | "anthropic";
   failedStage: string;
   videoUrl: string;
+  videoExtension?: string;
+  resultStale?: boolean;
   promoMode: "original" | "ai";
   guestSignup?: boolean;
   originals?: string[];
   aiPhoto?: string;
   stage?: string;
   wakeLock?: boolean;
+  background?: boolean;
+  captionPreset?: ShortsCaptionPreset;
+  finalizing?: boolean;
+  restoring?: boolean;
+  recoveryError?: boolean;
+  completionPending?: boolean;
 }): string {
-  if (!input.photoCount && (input.screen === "type" || input.screen === "settings" || input.screen === "making")) {
+  if (!input.photoCount && !input.restoring && !input.finalizing && !input.completionPending && (input.screen === "type" || input.screen === "settings" || input.screen === "making")) {
     return `<section class="mj-v2" aria-label="쇼츠도 만들까요?">
     ${head("쇼츠도 만들까요?", input.menuOpen, "createStep", 3, "2")}
     <div class="mj-v2-body">
@@ -334,7 +343,7 @@ export function createV2Shorts(input: {
   const screen = input.screen;
   const back = screen === "type" ? "createStep" : "v2Shorts";
   const backValue = screen === "type" ? "2" : screen === "settings" || screen === "image" ? "type" : "settings";
-  const title = screen === "image" ? "홍보 이미지" : screen === "making" ? "쇼츠를 만들고 있어요" : screen === "done" ? "쇼츠가 준비됐어요" : screen === "failed" ? "쇼츠를 다 만들지 못했어요" : screen === "settings" ? "쇼츠 설정" : "쇼츠도 만들까요?";
+  const title = input.restoring ? "보관한 쇼츠를 불러오고 있어요" : input.recoveryError ? "보관한 쇼츠를 확인해 주세요" : input.finalizing ? "쇼츠 완료를 확인하고 있어요" : screen === "failed" && input.completionPending ? "쇼츠 완료 확인이 필요해요" : screen === "image" ? "홍보 이미지" : screen === "making" ? "쇼츠를 만들고 있어요" : screen === "done" ? "쇼츠가 준비됐어요" : screen === "failed" ? "쇼츠를 다 만들지 못했어요" : screen === "settings" ? "쇼츠 설정" : "쇼츠도 만들까요?";
   const frame = input.videoUrl
     ? `<video class="mj-v2-frame" controls playsinline src="${esc(input.videoUrl)}" aria-label="완성된 쇼츠"></video>`
     : `<div class="mj-v2-frame mj-v2-frame-photo">${input.photo ? `<img src="${esc(input.photo)}" alt="쇼츠에 쓸 대표 사진">` : `<span class="mj-v2-frame-empty" aria-hidden="true">${v2Icon("image", 28)}</span>`}<span>9:16 · 15초</span></div>`;
@@ -380,6 +389,9 @@ export function createV2Shorts(input: {
         ${pick("shortsVoice", "cedar", input.voice === "cedar", "차분한")}
         ${narration ? pick("shortsVoice", "none", input.voice === "none", "음성 없이") : ""}
       </div></div>
+      <div class="mj-v2-card"><div class="mj-v2-card-head"><span>자막 스타일</span></div><div class="mj-v2-row">
+        ${Object.entries(SHORTS_CAPTIONS).map(([id,preset])=>pick("shortsCaption",id,(input.captionPreset||"basic")===id,preset.label)).join("")}
+      </div>${shortsCaptionPreview(input.captionPreset||"basic")}</div>
       <div class="mj-v2-card"><div class="mj-v2-card-head"><span>배경음악</span></div><div class="mj-v2-row">
         ${pick("shortsMusic", "bright", input.music === "bright", "밝은 리듬")}
         ${pick("shortsMusic", "calm", input.music === "calm", "차분한 멜로디")}
@@ -394,6 +406,9 @@ export function createV2Shorts(input: {
     action = input.example
       ? bar("샘플 쇼츠 보기", "v2Shorts", "making", input.note)
       : bar("이 설정으로 쇼츠 만들기", "shortsGenerate", "", input.note);
+  } else if (screen === "making" && input.restoring) {
+    body = `<p class="mj-v2-lead">이 글에 만들어 둔 영상과 완료 상태를 확인하고 있어요.</p>`;
+    action = bar("보관한 쇼츠를 불러오고 있어요", "", "", input.note, true, "", true);
   } else if (screen === "making") {
     const word: Record<string, string> = { done: "완료", now: "진행 중", wait: "대기" };
     const steps = shortsMakingSteps(input.stage).map((step) => `<li class="${step.state === "now" ? "is-now" : step.state === "done" ? "is-done" : ""}">${stageMark(step.state === "now" ? "now" : step.state === "done" ? "done" : "wait")}<b>${esc(step.label)}</b><span>${word[step.state]}</span></li>`).join("");
@@ -401,15 +416,28 @@ export function createV2Shorts(input: {
       <div class="mj-v2-frame mj-v2-frame-photo">${input.photo ? `<img src="${esc(input.photo)}" alt="">` : ""}<span class="mj-v2-spin" aria-hidden="true"></span></div>
       <ol class="mj-v2-stages" aria-label="쇼츠 만드는 단계">${steps}</ol>
       <p class="mj-v2-allow"><b>쇼츠 1편은 영상이 다 만들어진 뒤에 빠져요</b><span>${input.example ? "예시 가게는 대표 사진으로 자리만 보여요." : input.stage || "장면이 끝나면 완성 화면으로 넘어가요."}</span></p>
-      ${input.example ? "" : input.wakeLock ? `<p class="mj-v2-hint">만드는 동안 화면이 꺼지지 않게 유지하고 있어요.</p>` : `<p class="mj-v2-keep" role="status">만드는 동안 화면을 켜 두세요</p>`}`;
-    action = bar(input.example ? "샘플 완성 보기" : "만들기 취소", input.example ? "v2Shorts" : "shortsCancel", input.example ? "done" : "", input.note, !input.example);
+      ${input.example ? "" : input.background ? `<p class="mj-v2-hint" role="status">화면을 꺼도 서버에서 계속 만들어요. 돌아오면 완성된 영상을 확인할 수 있어요.</p>` : input.wakeLock ? `<p class="mj-v2-hint">만드는 동안 화면이 꺼지지 않게 유지하고 있어요.</p>` : `<p class="mj-v2-keep" role="status">만드는 동안 화면을 켜 두세요</p>`}`;
+    action = input.finalizing ? bar("완료를 확인하고 있어요", "", "", input.note, true, "", true)
+      : bar(input.example ? "샘플 완성 보기" : "만들기 취소", input.example ? "v2Shorts" : "shortsCancel", input.example ? "done" : "", input.note, !input.example);
   } else if (screen === "done") {
     body = `<p class="mj-v2-lead">${input.videoUrl ? "만든 쇼츠를 재생해 볼 수 있어요." : input.example ? "예시 가게는 쇼츠 대신 대표 사진을 보여 드려요." : "쇼츠 영상을 아직 불러오지 못했어요."}</p>
       ${frame}
+      ${input.resultStale ? `<p class="mj-v2-hint">가게 정보나 글이 바뀌기 전에 만든 영상이에요. 다운로드로 보관할 수 있고, 현재 글에 사용하려면 새로 만들어 주세요.</p>` : ""}
+      ${input.videoUrl && !input.example ? `<a class="mj-v2-outline" href="${esc(input.videoUrl)}" download="홍보쇼츠-15초.${input.videoExtension === "webm" ? "webm" : "mp4"}">영상 다운로드</a>` : ""}
       <p class="mj-v2-hint">${esc(shortsSetupLine(input))}</p>
       <button type="button" class="mj-v2-skip" data-act="v2Shorts" data-v="settings">설정 바꿔서 다시 만들기</button>
       <p class="mj-v2-hint">${input.example ? "예시에서는 다시 만들어도 쇼츠 생성 횟수는 차감되지 않아요." : "다시 만들어 영상이 완성되면 1편이 더 차감돼요."}</p>`;
-    action = bar("이 쇼츠 쓰기", "v2Shorts", "use", input.note);
+    action = bar("이 쇼츠 쓰기", "v2Shorts", "use", input.note, false, "", !!input.resultStale);
+  } else if (screen === "failed" && input.recoveryError) {
+    body = `<p class="mj-v2-lead">보관한 영상과 완료 상태를 확인하지 못했어요.</p>
+      <p class="mj-v2-hint">${esc(input.failedStage)}</p>
+      <p class="mj-v2-helptext">저장 상태를 확인한 뒤 이어서 진행할 수 있어요.</p>`;
+    action = bar("저장 상태 다시 확인", "shortsRestore", "", input.note);
+  } else if (screen === "failed" && input.completionPending) {
+    body = `<p class="mj-v2-lead">영상은 완성됐어요. 완료 처리 결과를 다시 확인해 주세요.</p>
+      <p class="mj-v2-hint">${esc(input.failedStage)}</p>
+      <p class="mj-v2-allow"><b>같은 영상은 한 번만 차감해요</b><span>다시 시도하면 만든 영상으로 완료만 확인해요.</span></p>`;
+    action = bar("완료 확인 다시 시도", "shortsGenerate", "", input.note);
   } else if (screen === "failed") {
     const marks = shortsFailMarks(input.stage || input.failedStage || "");
     const stopped = marks.find((step) => step.mark === "fail")?.label || "장면";
@@ -592,6 +620,8 @@ export function v2NoticeDialog(input: {
   title: string;
   body: string;
   note?: string;
+  /** Trusted markup produced by local UI renderers only. */
+  contentHtml?: string;
   photos?: V2NoticePhoto[];
   primary: V2NoticeAction;
   secondary?: V2NoticeAction;
@@ -619,6 +649,7 @@ export function v2NoticeDialog(input: {
       </div>
       <p class="mj-v2-notice-body">${esc(input.body)}</p>
       ${input.note ? `<p class="mj-v2-notice-note">${esc(input.note)}</p>` : ""}
+      ${input.contentHtml || ""}
       ${photos ? `<div class="mj-v2-notice-photos">${photos}</div>` : ""}
       <div class="mj-v2-notice-foot">
         ${noticeAct(input.primary, "mj-v2-go")}

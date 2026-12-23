@@ -28,7 +28,7 @@ export const shortsFactsSchema = z.object({
   // Guest photo promotion has no saved store profile.
   name: z.string().trim().max(100),
   area: z.string().max(160),
-  hours: z.string().max(200),
+  hours: z.string().max(4_000),
   topic: z.string().max(200),
   menus: z.array(z.string().max(100)).max(100),
 });

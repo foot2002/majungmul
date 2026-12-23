@@ -7,6 +7,7 @@
 // the build fails. Never add compression (compressPublicAssets, vite-plugin-compression):
 // hosting already compresses at the edge.
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { type ConfigEnv, type Plugin } from "vite";
 import { developmentEnvironment } from "./src/lib/ai/environment.server";
@@ -25,16 +26,30 @@ function localClientAddress(): Plugin {
   };
 }
 
-const config = defineConfig({
-  tanstackStart: {
-    // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
-    // nitro/vite builds from this
-    server: { entry: "server" },
-  },
-  vite: {
-    plugins: [localClientAddress()],
-  },
-});
+// Only the explicit Node build and local Vite server can run FFmpeg. Replace both
+// dynamic entry points before Nitro walks the Worker graph and encounters native bindings.
+export function shortsRuntimeAliases(command: ConfigEnv["command"], preset: string | undefined) {
+  if (command === "serve" || preset === "node-server") return [];
+  return [
+    {
+      find: /^@\/server\/shorts-(?:encoder|job-api)$/,
+      replacement: fileURLToPath(new URL("./src/server/shorts-worker.ts", import.meta.url)),
+    },
+  ];
+}
+
+const config = (env: ConfigEnv) =>
+  defineConfig({
+    tanstackStart: {
+      // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
+      // nitro/vite builds from this
+      server: { entry: "server" },
+    },
+    vite: {
+      plugins: [localClientAddress()],
+      resolve: { alias: shortsRuntimeAliases(env.command, process.env["NITRO_PRESET"]) },
+    },
+  })(env);
 
 export default (env: ConfigEnv) => {
   if (env.command === "serve") {

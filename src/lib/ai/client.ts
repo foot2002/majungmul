@@ -6,9 +6,15 @@ import {
   type AiProvider,
   type AiStatus,
   type AiTask,
+  type PostRules,
 } from "./contracts";
 
 export { getAiConfiguration };
+export function aiRequestHeaders(): Record<string, string> {
+  return typeof location !== "undefined" && new URLSearchParams(location.search).get("mode") === "guest"
+    ? { "x-majungmul-mode": "guest" }
+    : {};
+}
 const PREFERENCE_KEY = "majungmul-ai-provider";
 export function readAiPreference(): AiProvider | "off" | null {
   try {
@@ -31,7 +37,9 @@ export function resolveAiProvider(
   status: AiStatus,
   saved = readAiPreference(),
 ): AiProvider | "off" {
-  if (saved) return saved;
+  // Older screens persisted "off" while generation silently chose a model.
+  // Resolve one available provider for both the visible setting and all calls.
+  if (saved && status.providers.some((p) => p.id === saved && p.configured)) return saved;
   return (
     status.providers.find((p) => p.id === status.defaultProvider && p.configured)?.id ??
     status.providers.find((p) => p.configured)?.id ??
@@ -61,8 +69,10 @@ export function createAiSample(provider: AiProvider) {
         modelTier?: "default" | "quick";
         images?: Blob[];
         signal?: AbortSignal;
+        postRules?: PostRules;
       },
     ) {
+      const headers = aiRequestHeaders();
       const count = options.images?.length ?? 0;
       const photoTask = ["photoPromotion", "photoPreparation", "promotionImagePlan"].includes(
         options.task,
@@ -75,14 +85,17 @@ export function createAiSample(provider: AiProvider) {
       const controller = new AbortController();
       const abort = () => controller.abort();
       options.signal?.addEventListener("abort", abort, { once: true });
-      const timeout = setTimeout(abort, 65_000);
+      // Photo copy may receive one additional revision before the same reservation settles.
+      const timeout = setTimeout(abort, options.task === "photoPromotion" ? 130_000 : 65_000);
       let result;
       try {
         result = await requestAiJson({
+          headers,
           data: {
             provider,
             task: options.task,
             prompt,
+            ...(options.postRules && { postRules: options.postRules }),
             modelTier: options.modelTier ?? "default",
             images,
           },
@@ -101,8 +114,16 @@ export function createAiSample(provider: AiProvider) {
         options.signal?.removeEventListener("abort", abort);
       }
       options.signal?.throwIfAborted();
+      if (
+        !result || typeof result !== "object" || typeof result.ok !== "boolean" ||
+        (result.ok ? typeof result.json !== "string" : !result.error || typeof result.error.code !== "string" || typeof result.error.message !== "string")
+      ) throw new AiClientError("unavailable", "AI 응답을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
       if (!result.ok) throw new AiClientError(result.error.code, result.error.message);
-      return JSON.parse(result.json);
+      try {
+        return JSON.parse(result.json);
+      } catch {
+        throw new AiClientError("invalid_response", "AI 응답 형식을 확인하지 못했어요. 다시 시도해 주세요.");
+      }
     },
   };
 }

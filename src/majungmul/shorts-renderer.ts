@@ -1,3 +1,4 @@
+import { SHORTS_CAPTIONS, type ShortsCaptionPreset } from "./shorts-captions";
 import { SHORTS_SECONDS, SHORTS_SCENES, type ShortsScript } from "../lib/ai/shorts-contracts";
 import { loadMediaClip, loadMediaImage, sceneMotion, videoMimeType } from "./media";
 import { composeMusic, type VideoMusic } from "./video-music";
@@ -18,52 +19,75 @@ export type ShortsProject = {
   script: ShortsScript;
   assets: ShortsAsset[];
   narrated: boolean;
+  captionPreset?: ShortsCaptionPreset;
   mode?: "narration" | "video";
 };
 export type ShortsTiming = { start: number; end: number; speechStart: number; rate: number };
 
-type ScreenWakeLock = { release: () => Promise<void> };
-let shortsWakeLock: ScreenWakeLock | null = null;
-let shortsWantLock = false;
-let shortsLockWatching = false;
+let shortsWakeLock: WakeLockSentinel | null = null;
+let acquisition: Promise<boolean> | null = null;
+let generation = 0;
+let notify: (() => void) | undefined;
 
 export function shortsWakeLockSupported() {
-  return typeof navigator !== "undefined" && !!(navigator as Navigator & { wakeLock?: { request?: unknown } }).wakeLock?.request;
+  return typeof navigator !== "undefined" && typeof navigator.wakeLock?.request === "function";
 }
 
 function onShortsVisible() {
-  if (shortsWantLock && typeof document !== "undefined" && document.visibilityState === "visible") void holdShortsScreen();
+  if (document.visibilityState === "visible") void holdShortsScreen();
 }
 
-export async function holdShortsScreen() {
+export async function holdShortsScreen(onChange?: () => void): Promise<boolean> {
   if (!shortsWakeLockSupported()) return false;
-  shortsWantLock = true;
-  if (!shortsLockWatching && typeof document !== "undefined") {
+  if (onChange) notify = onChange;
+  if (shortsScreenHeld()) return true;
+  if (acquisition) return acquisition;
+  if (typeof document !== "undefined")
     document.addEventListener("visibilitychange", onShortsVisible);
-    shortsLockWatching = true;
-  }
+  const token = generation;
+  acquisition = (async () => {
+    try {
+      const lock = await navigator.wakeLock.request("screen");
+      if (token !== generation || lock.released) {
+        if (!lock.released) await lock.release().catch(() => {});
+        return false;
+      }
+      shortsWakeLock = lock;
+      lock.addEventListener(
+        "release",
+        () => {
+          if (shortsWakeLock !== lock) return;
+          shortsWakeLock = null;
+          notify?.();
+        },
+        { once: true },
+      );
+      notify?.();
+      return true;
+    } catch {
+      return false;
+    }
+  })();
   try {
-    shortsWakeLock = await (navigator as Navigator & { wakeLock: { request: (type: "screen") => Promise<ScreenWakeLock> } }).wakeLock.request("screen");
-    return true;
-  } catch {
-    shortsWakeLock = null;
-    return false;
+    return await acquisition;
+  } finally {
+    if (token === generation) acquisition = null;
   }
 }
 
 export function releaseShortsScreen() {
-  shortsWantLock = false;
-  if (shortsLockWatching && typeof document !== "undefined") {
+  generation++;
+  acquisition = null;
+  notify = undefined;
+  if (typeof document !== "undefined")
     document.removeEventListener("visibilitychange", onShortsVisible);
-    shortsLockWatching = false;
-  }
   const held = shortsWakeLock;
   shortsWakeLock = null;
-  if (held) void held.release().catch(() => {});
+  if (held && !held.released) void held.release().catch(() => {});
 }
 
 export function shortsScreenHeld() {
-  return !!shortsWakeLock;
+  return !!shortsWakeLock && !shortsWakeLock.released;
 }
 
 /** Real decoded speech durations determine scene boundaries. Never truncate speech. */
@@ -118,6 +142,7 @@ export function paintShortsFrame(
   images: (HTMLImageElement | HTMLVideoElement)[],
   timeline: ShortsTiming[],
   seconds: number,
+  overlayOnly = false,
 ) {
   if (canvas.width !== 720) {
     canvas.width = 720;
@@ -166,18 +191,21 @@ export function paintShortsFrame(
     ctx.drawImage(img, (720 - w) * motion.x, 340 + (660 - h) * motion.y, w, h);
     ctx.restore();
   };
-  if (index > 0 && local < 0.22) {
+  if (overlayOnly) ctx.clearRect(0, 340, 720, 660);
+  else if (index > 0 && local < 0.22) {
     drawPhoto(index - 1, 1, 1);
     drawPhoto(index, progress, local / 0.22);
   } else drawPhoto(index, progress, 1);
-  ctx.font = '700 38px "Pretendard", "Apple SD Gothic Neo", sans-serif';
+  const caption = SHORTS_CAPTIONS[project.captionPreset || "basic"];
+  const lineHeight = caption.size + 12;
+  ctx.font = `${caption.weight} ${caption.size}px "Pretendard", "Apple SD Gothic Neo", sans-serif`;
   const lines = captionLines(ctx, scene.narration);
-  const height = lines.length * 50 + 24,
+  const height = lines.length * lineHeight + 24,
     y = 972 - height;
-  ctx.fillStyle = "rgba(0,0,0,.9)";
+  ctx.fillStyle = caption.background;
   ctx.fillRect(30, y, 660, height);
-  ctx.fillStyle = "#fff";
-  lines.forEach((line, i) => ctx.fillText(line, 360, y + 37 + i * 50));
+  ctx.fillStyle = caption.color;
+  lines.forEach((line, i) => ctx.fillText(line, 360, y + 12 + (i + 0.5) * lineHeight));
   ctx.fillStyle = "#ff482f";
   ctx.fillRect(0, 1000, 720 * Math.min(1, seconds / SHORTS_SECONDS), 5);
   ctx.fillStyle = "#f5f0e8";
@@ -192,7 +220,7 @@ export function paintShortsFrame(
     ctx.fillText(footer, 360, 1100);
   }
   ctx.fillStyle = "#a9a39b";
-  ctx.font = "500 18px sans-serif";
+  ctx.font = '500 18px "Pretendard", sans-serif';
   ctx.fillText(
     [
       project.narrated ? "AI 내레이션" : "",

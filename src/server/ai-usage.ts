@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { freeQuotaView, type FreeQuota } from "./free-quota";
 import { SHORTS_POINT_COST } from "./points";
-import { isGuestShortsTask } from "./guest-shorts";
 import type { Caller } from "./ai-access";
 import { getDb } from "./db";
 
 export const POINT_UNITS = SHORTS_POINT_COST;
-const FOLLOWUP_MS = 10 * 60 * 1000;
+const POST_RESERVATION_MS = 10 * 60 * 1000;
 const POINT_WINDOW_MS = 30 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -57,15 +56,25 @@ export type UsageRecord = {
   createdAt: number;
 };
 
-export type UsageStore = {
+type UsageQueries = {
   guestLimit(): Promise<number>;
   ipBlocked(ip: string): Promise<boolean>;
   countOwner(owner: string, since: number): Promise<number>;
-  countGuestIp(ip: string, since: number): Promise<number>;
+  countGuestPosts(owner: string, reservedSince?: number): Promise<number>;
+  countGuestRequests(owner: string, ip: string, since: number): Promise<number>;
   hasRecent(owner: string, task: string, since: number, minUnits: number): Promise<boolean>;
   insert(row: UsageRecord): Promise<void>;
   mark(id: string, status: "done" | "refunded", at: number): Promise<void>;
 };
+
+export type UsageStore = UsageQueries & {
+  withReservationLock<T>(owner: string, ip: string, run: (queries: UsageQueries) => Promise<T>): Promise<T>;
+};
+
+// Only these calls produce the six-channel post set. Other AI work is metered as requests.
+function isPostTask(task: string) {
+  return task === "drafts" || task === "photoPromotion";
+}
 
 export function ownerOf(caller: Caller) {
   return caller.kind === "member" ? `member:${caller.userId}` : `guest:${caller.key}`;
@@ -77,8 +86,14 @@ export function createMemoryUsageStore(options?: { limit?: number; blocked?: Set
   const rows: UsageRecord[] = [];
   const active = (row: UsageRecord, since: number) =>
     row.createdAt >= since && (row.status === "reserved" || row.status === "done");
-  return {
+  let pending = Promise.resolve();
+  const store: UsageStore & { rows: UsageRecord[] } = {
     rows,
+    withReservationLock(_owner, _ip, run) {
+      const result = pending.then(() => run(store));
+      pending = result.then(() => undefined, () => undefined);
+      return result;
+    },
     async guestLimit() {
       return options?.limit ?? 5;
     },
@@ -86,10 +101,21 @@ export function createMemoryUsageStore(options?: { limit?: number; blocked?: Set
       return Boolean(ip && options?.blocked?.has(ip));
     },
     async countOwner(owner, since) {
-      return rows.filter((row) => row.owner === owner && active(row, since) && !(owner.startsWith("guest:") && isGuestShortsTask(row.task))).length;
+      return rows.filter((row) => row.owner === owner && active(row, since) && row.task !== "memberShortsDone").length;
     },
-    async countGuestIp(ip, since) {
-      return rows.filter((row) => row.ip === ip && row.owner.startsWith("guest:") && active(row, since) && !isGuestShortsTask(row.task)).length;
+    async countGuestPosts(owner, reservedSince) {
+      return rows.filter((row) => {
+        if (row.owner !== owner || !isPostTask(row.task)) return false;
+        return row.status === "done" || (row.status === "reserved" && reservedSince !== undefined && row.createdAt >= reservedSince);
+      }).length;
+    },
+    async countGuestRequests(owner, ip, since) {
+      const attempts = rows.filter(
+        (row) => row.createdAt >= since && row.owner.startsWith("guest:") && row.task !== "guestShortsDone",
+      );
+      const ownerCount = attempts.filter((row) => row.owner === owner).length;
+      const ipCount = ip ? attempts.filter((row) => row.ip === ip).length : 0;
+      return Math.max(ownerCount, ipCount);
     },
     async hasRecent(owner, task, since, minUnits) {
       return rows.some(
@@ -106,6 +132,7 @@ export function createMemoryUsageStore(options?: { limit?: number; blocked?: Set
       void at;
     },
   };
+  return store;
 }
 
 type Sql = (strings: TemplateStringsArray, ...values: unknown[]) => Promise<Array<Record<string, unknown>>>;
@@ -141,7 +168,7 @@ function countOf(rows: Array<Record<string, unknown>>) {
   return Number(rows[0]?.["n"] || 0);
 }
 
-export function createPostgresUsageStore(db: Sql = getDb() as unknown as Sql): UsageStore {
+function postgresQueries(db: Sql): UsageQueries {
   const ready = () => ensureAiUsageSchema(db);
   return {
     async guestLimit() {
@@ -170,24 +197,29 @@ export function createPostgresUsageStore(db: Sql = getDb() as unknown as Sql): U
     },
     async countOwner(owner, since) {
       await ready();
-      const rows = owner.startsWith("guest:")
-        ? await db`
-            select count(*)::int as n from ai_usage
-            where owner = ${owner} and status in ('reserved', 'done') and created_at >= ${new Date(since)}
-              and task not in ('shortsScript', 'shortsImage', 'shortsSpeech', 'shortsVideo', 'shortsVideoStatus', 'guestShortsDone')
-          `
-        : await db`
-            select count(*)::int as n from ai_usage
-            where owner = ${owner} and status in ('reserved', 'done') and created_at >= ${new Date(since)}
-          `;
+      const rows = await db`
+        select count(*)::int as n from ai_usage
+        where owner = ${owner} and status in ('reserved', 'done') and created_at >= ${new Date(since)}
+          and task <> 'memberShortsDone'
+      `;
       return countOf(rows);
     },
-    async countGuestIp(ip, since) {
+    async countGuestPosts(owner, reservedSince) {
       await ready();
       const rows = await db`
         select count(*)::int as n from ai_usage
-        where ip = ${ip} and owner like 'guest:%' and status in ('reserved', 'done') and created_at >= ${new Date(since)}
-          and task not in ('shortsScript', 'shortsImage', 'shortsSpeech', 'shortsVideo', 'shortsVideoStatus', 'guestShortsDone')
+        where owner = ${owner} and task in ('drafts', 'photoPromotion') and
+          (status = 'done' or (status = 'reserved' and created_at >= ${reservedSince === undefined ? null : new Date(reservedSince)}))
+      `;
+      return countOf(rows);
+    },
+    async countGuestRequests(owner, ip, since) {
+      await ready();
+      const rows = await db`
+        select greatest(count(*) filter (where owner = ${owner}), count(*) filter (where ip = ${ip || null}))::int as n
+        from ai_usage
+        where owner like 'guest:%' and (owner = ${owner} or ip = ${ip || null}) and created_at >= ${new Date(since)}
+          and task <> 'guestShortsDone'
       `;
       return countOf(rows);
     },
@@ -218,71 +250,78 @@ export function createPostgresUsageStore(db: Sql = getDb() as unknown as Sql): U
   };
 }
 
-export type Reservation = { id: string; included: boolean; units: number; owner: string };
+type TransactionalSql = Sql & { begin<T>(run: (tx: Sql) => Promise<T>): Promise<T> };
+
+export function createPostgresUsageStore(db = getDb() as unknown as TransactionalSql): UsageStore {
+  return {
+    ...postgresQueries(db),
+    async withReservationLock(owner, ip, run) {
+      await ensureAiUsageSchema(db);
+      return db.begin(async tx => {
+        // Every caller takes its owner lock before the shared IP lock.
+        await tx`select pg_advisory_xact_lock(hashtextextended(${owner}, 0))`;
+        if (ip) await tx`select pg_advisory_xact_lock(hashtextextended(${"guest-ip:" + ip}, 0))`;
+        return run(postgresQueries(tx));
+      });
+    },
+  };
+}
+
+export type Reservation = { id: string; included: boolean; units: number; owner: string; expiresAt?: number };
 
 export async function reserveUsage(
   store: UsageStore,
   caller: Caller,
   task: string,
   ip: string,
-  options?: { now?: number; points?: boolean; followupTask?: string; env?: Env },
+  options?: { now?: number; points?: boolean; env?: Env },
 ): Promise<Reservation> {
-  const now = options?.now ?? Date.now();
   const owner = ownerOf(caller);
-  if (
-    options?.followupTask &&
-    (await store.hasRecent(owner, options.followupTask, now - FOLLOWUP_MS, 0))
-  ) {
-    return { id: "included", included: true, units: 0, owner };
-  }
-  if (caller.kind === "guest") {
-    if (ip && (await store.ipBlocked(ip))) throw new AiLimitError(IP_BLOCKED_MESSAGE);
-    const limit = await store.guestLimit();
-    if ((await store.countOwner(owner, 0)) >= limit) throw new AiLimitError(freeLimitMessage(limit));
-    const ipLimit = freeDailyIpLimit(options?.env);
-    if (ip && (await store.countGuestIp(ip, seoulDayStart(now))) >= ipLimit) {
-      throw new AiLimitError(IP_DAILY_LIMIT_MESSAGE);
+  const guestPost = caller.kind === "guest" && isPostTask(task);
+  const postLimit = guestPost ? await store.guestLimit() : 0;
+  return store.withReservationLock(owner, caller.kind === "guest" ? ip : "", async queries => {
+    const now = options?.now ?? Date.now();
+    if (caller.kind === "guest") {
+      if (ip && (await queries.ipBlocked(ip))) throw new AiLimitError(IP_BLOCKED_MESSAGE);
+      if (guestPost && (await queries.countGuestPosts(owner, now - POST_RESERVATION_MS)) >= postLimit) {
+        throw new AiLimitError(freeLimitMessage(postLimit));
+      }
+      if ((await queries.countGuestRequests(owner, ip, seoulDayStart(now))) >= freeDailyIpLimit(options?.env)) {
+        throw new AiLimitError(IP_DAILY_LIMIT_MESSAGE);
+      }
+    } else {
+      const { hourly } = await getMemberLimits(caller.userId, options?.env);
+      if ((await queries.countOwner(owner, now - HOUR_MS)) >= hourly) throw new AiLimitError(MEMBER_HOURLY_MESSAGE);
     }
-  } else {
-    const { hourly } = await getMemberLimits(caller.userId, options?.env);
-    if ((await store.countOwner(owner, now - HOUR_MS)) >= hourly) throw new AiLimitError(MEMBER_HOURLY_MESSAGE);
-  }
-  const chargePoints =
-    Boolean(options?.points) &&
-    caller.kind === "member" &&
-    !(await store.hasRecent(owner, task, now - POINT_WINDOW_MS, POINT_UNITS));
-  const row: UsageRecord = {
-    id: randomUUID(),
-    owner,
-    ip,
-    task,
-    units: chargePoints ? POINT_UNITS : 1,
-    status: "reserved",
-    createdAt: now,
-  };
-  await store.insert(row);
-  if (caller.kind === "guest") {
-    const limit = await store.guestLimit();
-    const ownerCount = await store.countOwner(owner, 0);
-    const ipCount = ip ? await store.countGuestIp(ip, seoulDayStart(now)) : 0;
-    const ipLimit = freeDailyIpLimit(options?.env);
-    if (ownerCount > limit || (ip && ipCount > ipLimit)) {
-      await store.mark(row.id, "refunded", now);
-      throw new AiLimitError(ownerCount > limit ? freeLimitMessage(limit) : IP_DAILY_LIMIT_MESSAGE);
-    }
-  } else {
-    const { hourly } = await getMemberLimits(caller.userId, options?.env);
-    if ((await store.countOwner(owner, now - HOUR_MS)) > hourly) {
-      await store.mark(row.id, "refunded", now);
-      throw new AiLimitError(MEMBER_HOURLY_MESSAGE);
-    }
-  }
-  return { id: row.id, included: false, units: row.units, owner };
+    const chargePoints =
+      options?.points && caller.kind === "member" &&
+      !(await queries.hasRecent(owner, task, now - POINT_WINDOW_MS, POINT_UNITS));
+    const row: UsageRecord = {
+      id: randomUUID(), owner, ip, task,
+      units: chargePoints ? POINT_UNITS : 1,
+      status: "reserved",
+      createdAt: now,
+    };
+    await queries.insert(row);
+    return {
+      id: row.id, included: false, units: row.units, owner,
+      ...(guestPost && { expiresAt: now + POST_RESERVATION_MS }),
+    };
+  });
 }
 
-export async function settleUsage(store: UsageStore, id: string, at = Date.now()) {
-  if (id === "included") return;
-  await store.mark(id, "done", at);
+export async function settleUsage(store: UsageStore, usage: Reservation, now: () => number = Date.now) {
+  if (usage.expiresAt === undefined) {
+    await store.mark(usage.id, "done", now());
+    return true;
+  }
+  const expiresAt = usage.expiresAt;
+  return store.withReservationLock(usage.owner, "", async queries => {
+    const at = now();
+    const valid = at <= expiresAt;
+    await queries.mark(usage.id, valid ? "done" : "refunded", at);
+    return valid;
+  });
 }
 
 export async function refundUsage(store: UsageStore, id: string, at = Date.now()) {
@@ -292,6 +331,6 @@ export async function refundUsage(store: UsageStore, id: string, at = Date.now()
 
 export async function readGuestQuota(store: UsageStore, key: string): Promise<FreeQuota> {
   const limit = await store.guestLimit();
-  const used = await store.countOwner(`guest:${key}`, 0);
+  const used = await store.countGuestPosts(`guest:${key}`);
   return freeQuotaView(limit, used);
 }

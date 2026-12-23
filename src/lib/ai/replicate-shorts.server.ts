@@ -79,24 +79,33 @@ Verified facts: ${JSON.stringify(input.facts)}
 Requested motion: ${JSON.stringify(input.visual)}`;
 }
 
+type SubmissionResult =
+  | { ok: true; value: { ticket: string } }
+  | { ok: false; error: string; submission: "rejected" | "ambiguous" };
+const submissionFailure = (
+  error: string,
+  submission: "rejected" | "ambiguous",
+): SubmissionResult => ({ ok: false, error, submission });
+
 /** Remember paid submissions across duplicate clicks and uncertain HTTP responses in this process. */
 export function createReplicateShortsService() {
   const acquire = createSceneBudget();
   const submissions = new Map<
     string,
-    { digest: string; expires: number; result: Promise<ShortsResult<{ ticket: string }>> }
+    { digest: string; expires: number; result: Promise<SubmissionResult> }
   >();
   async function submit(
     input: z.infer<typeof shortsVideoSchema>,
     env: Environment = process.env,
     fetcher: typeof fetch = fetch,
-  ): Promise<ShortsResult<{ ticket: string }>> {
+  ): Promise<SubmissionResult> {
     if (!replicateVideoConfiguration(env).video)
-      return fail(
+      return submissionFailure(
         "Replicate 영상 연결을 확인해 주세요. API 토큰과 영상 모델·해상도 설정이 필요해요.",
+        "rejected",
       );
     if (!shortsVideoSchema.safeParse(input).success)
-      return fail("사진과 영상 연출 내용을 확인해 주세요.");
+      return submissionFailure("사진과 영상 연출 내용을 확인해 주세요.", "rejected");
     const key = apiToken(env)!;
     const resolution = replicateVideoConfiguration(env).videoResolution;
     const digest = createHash("sha256")
@@ -106,12 +115,15 @@ export function createReplicateShortsService() {
     if (cached)
       return cached.digest === digest
         ? cached.result
-        : fail("변경된 사진은 새로운 영상 작업으로 요청해 주세요.");
+        : submissionFailure("변경된 사진은 새로운 영상 작업으로 요청해 주세요.", "ambiguous");
     for (const [id, job] of submissions) if (job.expires < Date.now()) submissions.delete(id);
     const release = acquire();
-    if (!release) return fail("영상 생성 한도에 도달했어요. 잠시 후 다시 시도해 주세요.");
-    let rejectedBeforeCreation = false;
-    const result = (async (): Promise<ShortsResult<{ ticket: string }>> => {
+    if (!release)
+      return submissionFailure(
+        "영상 생성 한도에 도달했어요. 잠시 후 다시 시도해 주세요.",
+        "rejected",
+      );
+    const result = (async (): Promise<SubmissionResult> => {
       try {
         const response = await fetcher(`${API}/models/${REPLICATE_VIDEO_MODEL}/predictions`, {
           method: "POST",
@@ -136,26 +148,37 @@ export function createReplicateShortsService() {
           }),
         });
         if (!response.ok) {
-          rejectedBeforeCreation = [400, 401, 402, 403, 404, 422, 429].includes(response.status);
-          return fail(providerError(response.status));
+          const rejected = [400, 401, 402, 403, 404, 422, 429].includes(response.status);
+          return submissionFailure(
+            providerError(response.status),
+            rejected ? "rejected" : "ambiguous",
+          );
         }
         const parsed = z.object({ id: receiptSchema.shape.id }).safeParse(await response.json());
         if (!parsed.success)
-          return fail("영상 접수 응답을 읽지 못했어요. Replicate 이용 내역을 확인해 주세요.");
+          return submissionFailure(
+            "영상 접수 응답을 읽지 못했어요. Replicate 이용 내역을 확인해 주세요.",
+            "ambiguous",
+          );
         return { ok: true, value: { ticket: makeReplicateTicket(parsed.data.id, key) } };
       } catch {
-        return fail(
+        return submissionFailure(
           "영상 접수 응답을 받지 못했어요. 중복 결제를 막기 위해 같은 요청을 다시 보내지 않아요. Replicate 이용 내역을 확인해 주세요.",
+          "ambiguous",
         );
       } finally {
         release();
       }
     })();
     submissions.set(input.requestId, { digest, expires: Date.now() + TTL, result });
-    void result.then(() => {
+    void result.then((outcome) => {
       // Explicitly rejected requests can be retried after fixing credit/authentication.
       // Timeouts and ambiguous 5xx responses must retain their receipt/error instead.
-      if (rejectedBeforeCreation && submissions.get(input.requestId)?.result === result)
+      if (
+        !outcome.ok &&
+        outcome.submission === "rejected" &&
+        submissions.get(input.requestId)?.result === result
+      )
         submissions.delete(input.requestId);
     });
     return result;
