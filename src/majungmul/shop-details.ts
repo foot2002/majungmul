@@ -29,7 +29,7 @@ export function weeklyHoursSentence(rows: DayHours[]): string {
 }
 /** Only parse our legacy structured sentence; leave arbitrary owner text intact. */
 export function weeklyHoursFromLegacy(value: string): DayHours[] | null {
-  const match=value.trim().replace(/-/g,'–').match(/^(매일|[월화수목금토일·–]+) (\d{1,2}:\d{2})–(\d{1,2}:\d{2})(?: · 브레이크 (\d{1,2}:\d{2})–(\d{1,2}:\d{2}))?(?: · [월화수목금토일요일·]+ 휴무)?$/);
+  const match=value.trim().replace(/[~〜～—-]/g,'–').match(/^(매일|[월화수목금토일·–]+) (\d{1,2}:\d{2})–(\d{1,2}:\d{2})(?: · 브레이크 (\d{1,2}:\d{2})–(\d{1,2}:\d{2}))?(?: · ([월화수목금토일요일·–]+) 휴무)?$/);
   if(!match)return null;
   const days=new Set<string>();
   if(match[1]==='매일')SHOP_DAYS.forEach(day=>days.add(day));
@@ -40,6 +40,12 @@ export function weeklyHoursFromLegacy(value: string): DayHours[] | null {
     SHOP_DAYS.slice(a,b+1).forEach(day=>days.add(day));
   }
   const normalized=(value?:string)=>value?value.padStart(5,'0'):'';
+  if(match[6])for(const group of match[6].replace(/요일/g,'').split('·')){
+    const [start,end]=group.split('–');
+    const a=SHOP_DAYS.indexOf(start as ShopDay),b=end?SHOP_DAYS.indexOf(end as ShopDay):a;
+    if(a<0||b<a)return null;
+    SHOP_DAYS.slice(a,b+1).forEach(day=>days.delete(day));
+  }
   const rows=SHOP_DAYS.map(day=>({day,closed:!days.has(day),open:normalized(match[2]),close:normalized(match[3]),breakStart:normalized(match[4]),breakEnd:normalized(match[5])}));
   return validateWeeklyHours(rows)?null:rows;
 }

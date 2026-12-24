@@ -1,24 +1,13 @@
 import { outputSchemas, type AiResult, type GenerateInput, type PostRules } from "./contracts";
 import { buildPhotoRevisionPrompt, formatPhotoDrafts, photoDraftQuality } from "./photo-promotion";
-import { findPromotionFactProblems } from "./promotion-facts";
+import { findPromotionFactProblems, repairPromotionFacts } from "./promotion-facts";
 import { findBannedExpressions, removeBannedExpressions } from "./promotion-text-policy";
 
 type Draft = { title?: string | undefined; body: string };
 type Drafts = Record<string, Draft>;
 
 function cleanField(value: string, rules: PostRules) {
-  let text = value;
-  for (const problem of findPromotionFactProblems(value, rules)) {
-    if (problem.suggest) {
-      text = text.replace(problem.token, problem.suggest);
-    } else {
-      text = text
-        .split(/(?<=[.!?。\n])/)
-        .filter((part) => !part.includes(problem.token))
-        .join("");
-    }
-  }
-  return removeBannedExpressions(text, rules.banned).trim();
+  return removeBannedExpressions(repairPromotionFacts(value, rules), rules.banned).trim();
 }
 
 function cleanDrafts(drafts: Drafts, rules: PostRules | undefined) {
@@ -28,7 +17,8 @@ function cleanDrafts(drafts: Drafts, rules: PostRules | undefined) {
       draft.body = cleanField(draft.body, rules);
     }
   }
-  return Object.values(drafts).every((draft) => draft.body.trim());
+  return Object.values(drafts).every((draft) => draft.body.trim() && (!rules ||
+    !findPromotionFactProblems(`${draft.title ?? ''}\n${draft.body}`, rules).length));
 }
 
 const unusable: AiResult = {

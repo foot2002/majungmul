@@ -328,8 +328,9 @@ export function createV2Shorts(input: {
   restoring?: boolean;
   recoveryError?: boolean;
   completionPending?: boolean;
+  serverRecoveryPending?: boolean;
 }): string {
-  if (!input.photoCount && !input.restoring && !input.finalizing && !input.completionPending && (input.screen === "type" || input.screen === "settings" || input.screen === "making")) {
+  if (!input.photoCount && !input.restoring && !input.finalizing && !input.completionPending && !input.serverRecoveryPending && (input.screen === "type" || input.screen === "settings" || input.screen === "making")) {
     return `<section class="mj-v2" aria-label="쇼츠도 만들까요?">
     ${head("쇼츠도 만들까요?", input.menuOpen, "createStep", 3, "2")}
     <div class="mj-v2-body">
@@ -368,10 +369,11 @@ export function createV2Shorts(input: {
       ${input.guestSignup ? `<button type="button" class="mj-v2-skip" data-act="guestShortsSignup">가입하기</button>` : ""}
       <button type="button" class="mj-v2-skip" data-act="v2Shorts" data-v="image">이번엔 쇼츠 없이 넘어가기</button>`;
   } else if (screen === "settings") {
+    const locked = !!input.serverRecoveryPending || !!input.completionPending;
     const pick = (act: string, value: string, on: boolean, label: string, hint = "") =>
-      `<button type="button" class="mj-v2-chip${on ? " is-on" : ""}" data-act="${act}" data-v="${value}" aria-pressed="${on}">${label}${hint ? `<small>${hint}</small>` : ""}</button>`;
+      `<button type="button" class="mj-v2-chip${on ? " is-on" : ""}" data-act="${act}" data-v="${value}" aria-pressed="${on}" ${locked ? "disabled" : ""}>${label}${hint ? `<small>${hint}</small>` : ""}</button>`;
     const narration = input.mode === "narration";
-    body = `<div class="mj-v2-card"><div class="mj-v2-brief">
+    body = `${locked ? `<p class="mj-v2-hint" role="status">${input.completionPending ? "만들어 둔 영상의 완료 확인을 먼저 마쳐 주세요." : "기존 서버 작업이 남아 있어요. 이어서 확인하면 같은 작업을 사용해요."}</p>` : ""}<div class="mj-v2-card"><div class="mj-v2-brief">
         ${input.photo ? `<img src="${esc(input.photo)}" alt="">` : ""}
         <b>${esc(input.topic || "이번 글")}</b>
       </div></div>
@@ -405,7 +407,7 @@ export function createV2Shorts(input: {
       <p class="mj-v2-hint">깔끔하게: “직접 준비한 메뉴를 차분히 소개해요.”</p></div>` : ""}`;
     action = input.example
       ? bar("샘플 쇼츠 보기", "v2Shorts", "making", input.note)
-      : bar("이 설정으로 쇼츠 만들기", "shortsGenerate", "", input.note);
+      : bar(input.completionPending ? "완료 확인 다시 시도" : input.serverRecoveryPending ? "기존 작업 이어서 확인" : "이 설정으로 쇼츠 만들기", "shortsGenerate", "", input.note);
   } else if (screen === "making" && input.restoring) {
     body = `<p class="mj-v2-lead">이 글에 만들어 둔 영상과 완료 상태를 확인하고 있어요.</p>`;
     action = bar("보관한 쇼츠를 불러오고 있어요", "", "", input.note, true, "", true);
@@ -444,6 +446,7 @@ export function createV2Shorts(input: {
     const rows = marks.map((step) => `<li class="${step.mark === "fail" ? "is-fail" : step.mark === "done" ? "is-done" : ""}">${stageMark(step.mark)}<b>${esc(step.label)}</b><span>${step.mark === "done" ? "완료" : step.mark === "fail" ? "멈춤" : "대기"}</span></li>`).join("");
     body = `<p class="mj-v2-lead">${esc(stopped)}에서 멈췄어요 · 잠시 뒤 다시 해 보세요</p>
       <ol class="mj-v2-stages" aria-label="멈춘 단계">${rows}</ol>
+      ${input.failedStage ? `<p class="mj-v2-hint" role="alert">${esc(input.failedStage)}</p>` : ""}
       <p class="mj-v2-allow"><b>쇼츠 생성 횟수는 차감되지 않았어요</b></p>
       <button type="button" class="mj-v2-skip" data-act="v2Shorts" data-v="image">쇼츠 없이 넘어가기</button>`;
     action = bar("이어서 만들기", input.example ? "v2Shorts" : "shortsGenerate", input.example ? "settings" : "", input.note);

@@ -18,11 +18,11 @@ export type ShortsCompletionScope = {
   mode: ShortsMode;
   recoveryId?: string;
 };
-export type StoredShortsCompletion = Omit<z.infer<typeof metadataSchema>, "createdAt"> & {
+export type StoredShortsCompletion = z.infer<typeof metadataSchema> & {
   blob: Blob;
   settled: boolean;
 };
-type CompletionInput = Omit<StoredShortsCompletion, "settled" | "extension" | "sourceBriefKey"> & {
+type CompletionInput = Omit<StoredShortsCompletion, "settled" | "extension" | "sourceBriefKey" | "createdAt"> & {
   extension: string;
   sourceBriefKey?: string;
 };
@@ -92,7 +92,7 @@ export async function readShortsCompletion(
   try {
     const cache = await openCache();
     const hash = await scopeHash(scope);
-    const matches: (StoredShortsCompletion & { createdAt: number })[] = [];
+    const matches: StoredShortsCompletion[] = [];
     for (const request of await cache.keys()) {
       if (!request.url.startsWith(prefix(scope.owner))) continue;
       const response = await cache.match(request);

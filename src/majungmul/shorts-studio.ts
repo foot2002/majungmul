@@ -176,6 +176,8 @@ let result: ShortsResult | null = null;
 let pendingResult: ShortsResult | null = null;
 let settlingResult: ShortsResult | null = null;
 let completionRequestId = "";
+let acknowledgedError = "";
+let discoverCompletionMode = true;
 let restoredCompletionScope = "";
 let completionRestoreError = "";
 let restoringCompletion: { scope: string; promise: Promise<void> } | null = null;
@@ -188,8 +190,8 @@ const completionScope = (): ShortsCompletionScope => ({
 });
 async function restoreCompletion(render: () => void) {
   if (!pointsApply() || !brief || result || pendingResult) return;
-  const scope = completionScope();
-  const tag = JSON.stringify(scope);
+  let scope = completionScope();
+  let tag = JSON.stringify(scope);
   if (restoredCompletionScope === tag && !completionRestoreError) return;
   if (restoringCompletion?.scope === tag) return restoringCompletion.promise;
   const token = version;
@@ -198,8 +200,27 @@ async function restoreCompletion(render: () => void) {
   const current = () => token === version && tag === JSON.stringify(completionScope()) && !job;
   const promise = (async () => {
     try {
-      const recovered = await readShortsCompletion(scope);
+      let recovered = await readShortsCompletion(scope);
       if (!current()) return;
+      if (discoverCompletionMode) {
+        const otherMode = scope.mode === "narration" ? "video" : "narration";
+        const other = await readShortsCompletion({ ...scope, mode: otherMode });
+        if (!current()) return;
+        // Pending settlement takes priority. Otherwise retain an active job's mode,
+        // or show the newest completed artifact in this same owner/flow.
+        if (other && (!recovered || (!other.settled && recovered.settled) ||
+          (other.settled === recovered.settled && other.createdAt > recovered.createdAt)) &&
+          (!other.settled || !savedJob(scope))) {
+          mode = other.mode;
+          if (mode === "video") { provider = "openai"; narrated = true; }
+          captionPreset = loadCaptionPreset();
+          scope = completionScope();
+          tag = JSON.stringify(scope);
+          if (restoringCompletion) restoringCompletion.scope = tag;
+          recovered = other;
+        }
+        discoverCompletionMode = false;
+      }
       restoredCompletionScope = tag;
       if (error === previousRecoveryError) error = "";
       const remote = savedJob(scope);
@@ -293,6 +314,8 @@ const snapshot = () => ({
 });
 const savedModes: Partial<Record<ShortsMode, ReturnType<typeof snapshot>>> = {};
 function selectMode(next: ShortsMode) {
+  discoverCompletionMode = false;
+  acknowledgedError = "";
   restoringCompletion = null;
   restoredCompletionScope = "";
   completionRestoreError = "";
@@ -334,8 +357,7 @@ function selectMode(next: ShortsMode) {
   stage = "";
 }
 
-function clearResult(changed = true) {
-  if (changed && brief && completionRequestId) forgetJob(completionScope(), completionRequestId);
+function clearResult() {
   if (result) URL.revokeObjectURL(result.url);
   if (pendingResult && pendingResult !== settlingResult) URL.revokeObjectURL(pendingResult.url);
   result = null;
@@ -356,7 +378,9 @@ export function clearShortsStudio() {
   shortsPointsLoading = false;
   shortsPointsError = "";
   guestShortsNote = "";
-  clearResult(false);
+  clearResult();
+  acknowledgedError = "";
+  discoverCompletionMode = true;
   releaseShortsVideos(assets);
   for (const saved of Object.values(savedModes)) {
     releaseShortsVideos(saved?.assets || []);
@@ -426,6 +450,11 @@ function project() {
   };
 }
 
+/** Leave an error screen without discarding its job or completed billing artifact. */
+export function acknowledgeShortsError() {
+  if (!job) acknowledgedError = error;
+}
+
 export function shortsStudioSnapshot() {
   const pointCost = shortsPoints?.cost ?? SHORTS_POINT_COST;
   return {
@@ -437,6 +466,8 @@ export function shortsStudioSnapshot() {
     recoveryError: !!completionRestoreError,
     stage,
     error,
+    errorAcknowledged: !!error && acknowledgedError === error,
+    serverRecoveryPending: !!brief && !!savedJob(completionScope()),
     resultUrl: result?.url || "",
     resultExtension: result?.extension || pendingResult?.extension || "mp4",
     resultStale: !!((result || pendingResult)?.sourceBriefKey && (result || pendingResult)!.sourceBriefKey !== completionScope().briefKey),
@@ -603,7 +634,7 @@ export function mountShortsStudio(render: () => void) {
     )
     .forEach((el) => {
       el.onchange = () => {
-        if (!script || job || pendingResult) return;
+        if (!script || job || pendingResult || savedJob(completionScope())) return;
         const title = el.dataset["shortsTitle"];
         if (title === "title" || title === "accent") script[title] = el.value;
         else if (el.dataset["shortsLine"] !== undefined) {
@@ -676,6 +707,7 @@ async function playExampleShorts(render: () => void, toast: (message: string) =>
   const controller = new AbortController();
   job = controller;
   error = "";
+  acknowledgedError = "";
   editorOpen = false;
   const current = () => token === version && !controller.signal.aborted;
   try {
@@ -705,7 +737,7 @@ async function playExampleShorts(render: () => void, toast: (message: string) =>
   } finally {
     if (token === version) {
       job = null;
-      stage = "";
+      if (!error) stage = "";
       render();
     }
   }
@@ -749,6 +781,11 @@ export async function handleShortsAction(
   if (!brief || job) return true;
   if (pendingResult && !["shortsGenerate", "shortsMode", "shortsPreview"].includes(action)) {
     toast("완성된 영상의 완료 확인을 먼저 다시 시도해 주세요.");
+    return true;
+  }
+  if (savedJob(completionScope()) && ["shortsProvider", "shortsStyle", "shortsImages", "shortsVoice", "shortsCaption", "shortsMusic", "shortsRetryVideo"].includes(action)) {
+    toast("기존 서버 작업의 상태를 먼저 확인해 주세요. 이어서 만들면 같은 작업을 확인해요.");
+    render();
     return true;
   }
   if (action === "shortsMode") {
@@ -867,6 +904,7 @@ export async function handleShortsAction(
   const durableScope = completionScope();
   job = controller;
   error = "";
+  acknowledgedError = "";
   editorOpen = false;
   let audio: AudioContext | undefined;
   const closeAudio = () => {
@@ -1160,7 +1198,7 @@ export async function handleShortsAction(
       releaseShortsScreen();
       background = false;
       job = null;
-      stage = "";
+      if (!error) stage = "";
       render();
       if (pointsApply()) void refreshShortsPoints(render);
     }

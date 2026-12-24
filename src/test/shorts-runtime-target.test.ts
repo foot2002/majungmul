@@ -27,5 +27,5 @@ it("advertises browser recording and declines direct job requests on a Worker", 
   );
   expect(response.status).toBe(501);
   expect(response.headers.get("cache-control")).toContain("no-store");
-  expect(await response.json()).toEqual({ error: expect.stringContaining("브라우저") });
+  expect(await response.json()).toEqual({ error: expect.stringContaining("브라우저"), code: "SHORTS_NOT_ACCEPTED" });
 });

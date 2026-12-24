@@ -26,6 +26,13 @@ describe('menu price ranges',()=>{
  });
 });
 describe('weekly hours',()=>{
+ it('preserves explicit legacy closed weekdays and their common list/range forms',()=>{
+  expect(weeklyHoursFromLegacy('매일 10:00–21:00 · 월요일 휴무')?.find(row=>row.day==='월')?.closed).toBe(true);
+  const rows=weeklyHoursFromLegacy('매일 10:00–21:00 · 월요일·수요일 휴무');
+  expect(rows?.filter(row=>row.closed).map(row=>row.day)).toEqual(['월','수']);
+  expect(weeklyHoursFromLegacy('매일 10:00–21:00 · 토–일 휴무')?.filter(row=>row.closed).map(row=>row.day)).toEqual(['토','일']);
+  expect(weeklyHoursFromLegacy('매일 10:00–21:00 · 매월 첫째 월요일 휴무')).toBeNull();
+ });
  it('keeps legacy free text separate rather than inventing opening days',()=>{
   expect(weeklyHoursFromLegacy('평일 예약제, 주말 문의')).toBeNull();
   const rows=weeklyHoursFromLegacy('매일 10:00–21:00')!;

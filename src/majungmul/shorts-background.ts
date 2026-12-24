@@ -8,6 +8,7 @@ const receiptSchema = z.object({
   sourceBriefKey: z.string(),
   sourceIds: z.array(z.string()),
   title: z.string(),
+  accepted: z.boolean().optional(),
 });
 export type BackgroundReceipt = z.infer<typeof receiptSchema>;
 const storageKey = (scope: ShortsCompletionScope) =>
@@ -51,7 +52,7 @@ export async function backgroundShorts(options: {
   const { id } = receipt;
   if (input) {
     try {
-      localStorage.setItem(storageKey(scope), JSON.stringify(receipt));
+      localStorage.setItem(storageKey(scope), JSON.stringify({ ...receipt, accepted: false }));
     } catch {
       throw new Error("작업을 보관할 수 없어요. 브라우저 저장 공간을 확인해 주세요.");
     }
@@ -61,6 +62,7 @@ export async function backgroundShorts(options: {
     const timeout = AbortSignal.timeout(
       action === "start" || action === "result" ? 120_000 : 20_000,
     );
+    const acceptedBeforeRequest = savedJob(scope)?.accepted;
     const response = await fetch("/api/shorts/video", {
       method: "POST",
       credentials: "same-origin",
@@ -70,12 +72,17 @@ export async function backgroundShorts(options: {
       signal: changing ? timeout : AbortSignal.any([signal, timeout]),
     });
     if (!response.ok) {
-      if (
-        response.status === 404 ||
-        (action === "start" && [400, 409, 413].includes(response.status))
-      )
-        forgetJob(scope, id);
+      // A missing status can race the original start before its manifest exists.
+      // Only a confirmed job's absence or an explicit start rejection is terminal.
       const data = await response.json().catch(() => null);
+      const saved = savedJob(scope);
+      if (
+        (response.status === 404 && ["status", "retry"].includes(action) && acceptedBeforeRequest) ||
+        (action === "start" && !saved?.accepted &&
+          ([400, 404, 409, 413].includes(response.status) || data?.code === "SHORTS_NOT_ACCEPTED"))
+      ) forgetJob(scope, id);
+      if (response.status === 404 && ["status", "retry"].includes(action) && !acceptedBeforeRequest)
+        throw new Error("서버가 작업을 접수 중일 수 있어요. 기존 작업의 상태를 다시 확인해 주세요.");
       throw new Error(data?.error || "서버 작업을 확인하지 못했어요. 이어서 만들어 주세요.");
     }
     return response;
@@ -84,8 +91,14 @@ export async function backgroundShorts(options: {
     signal.throwIfAborted();
     let response = await send(input ? "start" : options.resumeOnly ? "status" : "retry");
     for (;;) {
-      signal.throwIfAborted();
       const status = statusSchema.parse(await response.json());
+      const saved = savedJob(scope);
+      if (saved?.id === id && !saved.accepted) {
+        try { localStorage.setItem(storageKey(scope), JSON.stringify({ ...saved, accepted: true })); }
+        catch { /* Retaining an uncertain receipt is safer than forgetting accepted work. */ }
+      }
+      signal.throwIfAborted();
+      if (status.state === "cancelled") forgetJob(scope, id);
       if (status.state === "failed" || status.state === "cancelled") throw new Error(status.stage);
       options.update(status.stage);
       if (status.state === "ready") {
@@ -117,9 +130,15 @@ export async function backgroundShorts(options: {
     }
   } finally {
     // Navigating away detaches the UI. Only the explicit cancel action stops server work.
-    if (signal.aborted && signal.reason === "shortsCancel")
-      await send("cancel").catch(() => {
+    if (signal.aborted && signal.reason === "shortsCancel") {
+      try {
+        const response = await send("cancel");
+        const status = statusSchema.parse(await response.json());
+        if (status.state !== "cancelled") throw new CancellationUnconfirmed();
+        forgetJob(scope, id);
+      } catch {
         throw new CancellationUnconfirmed();
-      });
+      }
+    }
   }
 }

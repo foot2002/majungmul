@@ -553,3 +553,73 @@ it("recovers a charged video's lost response after leaving and resuming the flow
   expect(mocks.record).toHaveBeenCalledOnce();
   expect(mocks.charge.mock.calls[1]![0]).toEqual(request);
 });
+
+it.each(['image','settings'])('failed shorts screen can navigate to %s', async target => {
+  const studio=await openSettings();
+  mocks.record.mockRejectedValueOnce(new Error('서버 연결을 확인하지 못했어요.'));
+  fireEvent.click(el('[data-act=shortsGenerate]'));
+  await waitFor(() => expect(studio.shortsStudioSnapshot().error).toBe('서버 연결을 확인하지 못했어요.'));
+  expect(document.body.textContent).toContain('쇼츠를 다 만들지 못했어요');
+  fireEvent.click(el(`[data-act=v2Shorts][data-v=${target}]`));
+  await waitFor(() => expect(document.body.textContent).toContain(target==='image'?'어떤 사진을 올릴까요?':'이 설정으로 쇼츠 만들기'));
+});
+
+
+it('full app reload restores a charged video-mode completion', async () => {
+  const first=await openSettings('video');
+  mocks.record.mockResolvedValueOnce(recording());
+  fireEvent.click(el('[data-act=shortsGenerate]'));
+  await waitFor(() => expect(first.shortsStudioSnapshot().resultUrl).toBeTruthy());
+  expect(mocks.charge).toHaveBeenCalledTimes(1);
+  first.clearShortsStudio();
+  removeListeners();
+  vi.resetModules();
+  document.body.innerHTML=SHELL_HTML;
+  const {startMajungmul}=await import('@/majungmul/app');
+  startMajungmul();
+  const next=await import('@/majungmul/shorts-studio');
+  await waitFor(() => expect(next.shortsStudioSnapshot().shortsLeft).toBe(left));
+  await waitFor(() => expect(next.shortsStudioSnapshot().restoringCompletion).toBe(false));
+  expect(next.shortsStudioSnapshot().resultUrl, JSON.stringify(next.shortsStudioSnapshot())).toBeTruthy();
+});
+
+it("shows the actual failure detail and the stage that stopped", async () => {
+  const studio = await openSettings();
+  mocks.record.mockRejectedValueOnce(new Error("취소 여부를 확인하지 못했어요. 다시 확인해 주세요."));
+  fireEvent.click(el("[data-act=shortsGenerate]"));
+  await waitFor(() => expect(studio.shortsStudioSnapshot().busy).toBe(false));
+  await waitFor(() => expect(document.body.textContent).toContain("취소 여부를 확인하지 못했어요. 다시 확인해 주세요."));
+  expect(studio.shortsStudioSnapshot().stage).toContain("영상 합성");
+  expect(document.querySelector(".mj-v2-stages .is-fail b")?.textContent).toBe("합치기");
+});
+
+it("allows leaving a settlement failure while preserving the same completed video", async () => {
+  const studio = await openSettings("video");
+  mocks.charge.mockRejectedValueOnce(new Error("완료 응답을 받지 못했어요"));
+  mocks.record.mockResolvedValueOnce(recording());
+  fireEvent.click(el("[data-act=shortsGenerate]"));
+  await waitFor(() => expect(studio.shortsStudioSnapshot()).toMatchObject({ busy: false, completionPending: true }));
+  const receipt = mocks.charge.mock.calls[0]![0];
+  fireEvent.click(el("[data-act=v2Shorts][data-v=settings]"));
+  await waitFor(() => expect(el("[data-act=shortsCaption]" )).toBeDisabled());
+  expect(studio.shortsStudioSnapshot().completionPending).toBe(true);
+  expect(el("[data-act=shortsGenerate]")).toHaveTextContent("완료 확인 다시 시도");
+  fireEvent.click(el("[data-act=shortsGenerate]"));
+  await expectDone();
+  expect(mocks.record).toHaveBeenCalledOnce();
+  expect(mocks.charge.mock.calls[1]![0]).toEqual(receipt);
+});
+
+it("shows a new failure even if the previous identical error was acknowledged", async () => {
+  const studio = await openSettings();
+  mocks.record.mockRejectedValue(new Error("다시 연결해 주세요"));
+  fireEvent.click(el("[data-act=shortsGenerate]"));
+  await waitFor(() => expect(studio.shortsStudioSnapshot().error).toBe("다시 연결해 주세요"));
+  fireEvent.click(el("[data-act=v2Shorts][data-v=settings]"));
+  await waitFor(() => expect(document.body.textContent).toContain("이 설정으로 쇼츠 만들기"));
+  expect(studio.shortsStudioSnapshot().errorAcknowledged).toBe(true);
+  fireEvent.click(el("[data-act=shortsGenerate]"));
+  await waitFor(() => expect(mocks.record).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(document.body.textContent).toContain("쇼츠를 다 만들지 못했어요"));
+  expect(studio.shortsStudioSnapshot().errorAcknowledged).toBe(false);
+});
