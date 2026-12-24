@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
+import { z } from "zod";
 import { guardAiCall } from "@/server/ai-guard";
 import {
   shortsImageSchema,
@@ -11,7 +12,8 @@ import {
 export const getShortsConfiguration = createServerFn({ method: "GET" }).handler(async () => {
   const { shortsConfiguration } = await import("./shorts-service.server");
   const { replicateVideoConfiguration } = await import("./replicate-shorts.server");
-  return { ...shortsConfiguration(), ...replicateVideoConfiguration() };
+  const { serverRendererAvailable } = await import("@/server/shorts-encoder");
+  return { ...shortsConfiguration(), ...replicateVideoConfiguration(), serverRender: await serverRendererAvailable() };
 });
 export const requestShortsImage = createServerFn({ method: "POST" })
   .validator(shortsImageSchema)
@@ -32,24 +34,18 @@ export const requestShortsVideo = createServerFn({ method: "POST" })
     const { submitShortsVideo } = await import("./replicate-shorts.server");
     return guardAiCall(getRequest(), { task: "shortsVideo", shape: "text" }, () => submitShortsVideo(data));
   });
-export const chargeFinishedShorts = createServerFn({ method: "POST" }).handler(async () => {
-  const { getUserFromRequest } = await import("@/server/auth");
-  const { getDb } = await import("@/server/db");
-  const { readPointBalance, spendPoints, SHORTS_POINT_COST } = await import("@/server/points");
-  const request = getRequest();
-  const user = await getUserFromRequest(request);
-  if (!user) {
-    const { chargeGuestShortsRequest } = await import("@/server/guest-shorts");
-    return chargeGuestShortsRequest(request);
-  }
-  const db = getDb();
-  const balance = await readPointBalance(db, user.id);
-  if (Math.floor(balance.balance / SHORTS_POINT_COST) < 1) {
-    return { ok: false as const, error: "남은 쇼츠가 없어요." };
-  }
-  const spent = await spendPoints(db, user.id, SHORTS_POINT_COST);
-  return spent.ok ? { ok: true as const } : { ok: false as const, error: spent.error };
-});
+export const beginShortsCompletion = createServerFn({ method: "POST" })
+  .validator(z.object({ requestId: z.string().uuid(), accountId: z.string().min(1).nullable() }))
+  .handler(async ({ data }) => {
+    const { beginShortsCompletionRequest } = await import("@/server/shorts-completion");
+    return beginShortsCompletionRequest(getRequest(), data);
+  });
+export const chargeFinishedShorts = createServerFn({ method: "POST" })
+  .validator(z.object({ requestId: z.string().uuid() }))
+  .handler(async ({ data }) => {
+    const { completeShortsRequest } = await import("@/server/shorts-completion");
+    return completeShortsRequest(getRequest(), data.requestId);
+  });
 export const checkShortsVideo = createServerFn({ method: "POST" })
   .validator(shortsVideoTicketSchema)
   .handler(async ({ data }) => {

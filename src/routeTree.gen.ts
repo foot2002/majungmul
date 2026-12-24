@@ -20,7 +20,9 @@ import { Route as PartnersRouteImport } from './routes/partners'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AdminLoginRouteImport } from './routes/admin_.login'
 import { Route as ApiAdminRouteImport } from './routes/api/admin'
+import { Route as ApiFaqsRouteImport } from './routes/api/faqs'
 import { Route as ApiIndustriesRouteImport } from './routes/api/industries'
 import { Route as ApiNoticesRouteImport } from './routes/api/notices'
 import { Route as ApiPartnersRouteImport } from './routes/api/partners'
@@ -39,11 +41,13 @@ import { Route as NoticeIndexRouteImport } from './routes/notice.index'
 import { Route as NoticeIdRouteImport } from './routes/notice.$id'
 import { Route as ApiAdminPaymentsRouteImport } from './routes/api/admin.payments'
 import { Route as ApiAuthAccountRouteImport } from './routes/api/auth.account'
+import { Route as ApiAuthAdminRouteImport } from './routes/api/auth.admin'
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth.login'
 import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth.logout'
 import { Route as ApiAuthMeRouteImport } from './routes/api/auth.me'
 import { Route as ApiAuthSignupRouteImport } from './routes/api/auth.signup'
 import { Route as ApiBillingCancelRouteImport } from './routes/api/billing.cancel'
+import { Route as ApiBillingCatalogRouteImport } from './routes/api/billing.catalog'
 import { Route as ApiBillingChangePlanRouteImport } from './routes/api/billing.change-plan'
 import { Route as ApiBillingConfirmRouteImport } from './routes/api/billing.confirm'
 import { Route as ApiBillingIntentRouteImport } from './routes/api/billing.intent'
@@ -52,6 +56,7 @@ import { Route as ApiBillingRenewRouteImport } from './routes/api/billing.renew'
 import { Route as ApiBillingResumeRouteImport } from './routes/api/billing.resume'
 import { Route as ApiBillingTopupRouteImport } from './routes/api/billing.topup'
 import { Route as ApiChannelsCredentialsRouteImport } from './routes/api/channels.credentials'
+import { Route as ApiFaqsAdminRouteImport } from './routes/api/faqs.admin'
 import { Route as ApiFreeQuotaRouteImport } from './routes/api/free.quota'
 import { Route as ApiHealthDbRouteImport } from './routes/api/health.db'
 import { Route as ApiNoticesAdminRouteImport } from './routes/api/notices.admin'
@@ -128,9 +133,19 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminLoginRoute = AdminLoginRouteImport.update({
+  id: '/admin_/login',
+  path: '/admin/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAdminRoute = ApiAdminRouteImport.update({
   id: '/api/admin',
   path: '/api/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFaqsRoute = ApiFaqsRouteImport.update({
+  id: '/api/faqs',
+  path: '/api/faqs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiIndustriesRoute = ApiIndustriesRouteImport.update({
@@ -223,6 +238,11 @@ const ApiAuthAccountRoute = ApiAuthAccountRouteImport.update({
   path: '/api/auth/account',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthAdminRoute = ApiAuthAdminRouteImport.update({
+  id: '/api/auth/admin',
+  path: '/api/auth/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthLoginRoute = ApiAuthLoginRouteImport.update({
   id: '/api/auth/login',
   path: '/api/auth/login',
@@ -246,6 +266,11 @@ const ApiAuthSignupRoute = ApiAuthSignupRouteImport.update({
 const ApiBillingCancelRoute = ApiBillingCancelRouteImport.update({
   id: '/api/billing/cancel',
   path: '/api/billing/cancel',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBillingCatalogRoute = ApiBillingCatalogRouteImport.update({
+  id: '/api/billing/catalog',
+  path: '/api/billing/catalog',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiBillingChangePlanRoute = ApiBillingChangePlanRouteImport.update({
@@ -287,6 +312,11 @@ const ApiChannelsCredentialsRoute = ApiChannelsCredentialsRouteImport.update({
   id: '/api/channels/credentials',
   path: '/api/channels/credentials',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFaqsAdminRoute = ApiFaqsAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => ApiFaqsRoute,
 } as any)
 const ApiFreeQuotaRoute = ApiFreeQuotaRouteImport.update({
   id: '/api/free/quota',
@@ -401,7 +431,9 @@ export interface FileRoutesByFullPath {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/admin/login': typeof AdminLoginRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
+  '/api/faqs': typeof ApiFaqsRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
   '/api/notices': typeof ApiNoticesRouteWithChildren
   '/api/partners': typeof ApiPartnersRouteWithChildren
@@ -420,11 +452,13 @@ export interface FileRoutesByFullPath {
   '/notice/': typeof NoticeIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
+  '/api/auth/admin': typeof ApiAuthAdminRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/catalog': typeof ApiBillingCatalogRoute
   '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
   '/api/billing/confirm': typeof ApiBillingConfirmRoute
   '/api/billing/intent': typeof ApiBillingIntentRoute
@@ -433,6 +467,7 @@ export interface FileRoutesByFullPath {
   '/api/billing/resume': typeof ApiBillingResumeRoute
   '/api/billing/topup': typeof ApiBillingTopupRoute
   '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
+  '/api/faqs/admin': typeof ApiFaqsAdminRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/notices/admin': typeof ApiNoticesAdminRoute
@@ -462,7 +497,9 @@ export interface FileRoutesByTo {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/admin/login': typeof AdminLoginRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
+  '/api/faqs': typeof ApiFaqsRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
   '/api/notices': typeof ApiNoticesRouteWithChildren
   '/api/partners': typeof ApiPartnersRouteWithChildren
@@ -480,11 +517,13 @@ export interface FileRoutesByTo {
   '/notice': typeof NoticeIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
+  '/api/auth/admin': typeof ApiAuthAdminRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/catalog': typeof ApiBillingCatalogRoute
   '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
   '/api/billing/confirm': typeof ApiBillingConfirmRoute
   '/api/billing/intent': typeof ApiBillingIntentRoute
@@ -493,6 +532,7 @@ export interface FileRoutesByTo {
   '/api/billing/resume': typeof ApiBillingResumeRoute
   '/api/billing/topup': typeof ApiBillingTopupRoute
   '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
+  '/api/faqs/admin': typeof ApiFaqsAdminRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/notices/admin': typeof ApiNoticesAdminRoute
@@ -527,7 +567,9 @@ export interface FileRoutesById {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/admin_/login': typeof AdminLoginRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
+  '/api/faqs': typeof ApiFaqsRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
   '/api/notices': typeof ApiNoticesRouteWithChildren
   '/api/partners': typeof ApiPartnersRouteWithChildren
@@ -546,11 +588,13 @@ export interface FileRoutesById {
   '/notice/': typeof NoticeIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
+  '/api/auth/admin': typeof ApiAuthAdminRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
   '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/billing/cancel': typeof ApiBillingCancelRoute
+  '/api/billing/catalog': typeof ApiBillingCatalogRoute
   '/api/billing/change-plan': typeof ApiBillingChangePlanRoute
   '/api/billing/confirm': typeof ApiBillingConfirmRoute
   '/api/billing/intent': typeof ApiBillingIntentRoute
@@ -559,6 +603,7 @@ export interface FileRoutesById {
   '/api/billing/resume': typeof ApiBillingResumeRoute
   '/api/billing/topup': typeof ApiBillingTopupRoute
   '/api/channels/credentials': typeof ApiChannelsCredentialsRoute
+  '/api/faqs/admin': typeof ApiFaqsAdminRoute
   '/api/free/quota': typeof ApiFreeQuotaRoute
   '/api/health/db': typeof ApiHealthDbRoute
   '/api/notices/admin': typeof ApiNoticesAdminRoute
@@ -594,7 +639,9 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/terms'
+    | '/admin/login'
     | '/api/admin'
+    | '/api/faqs'
     | '/api/industries'
     | '/api/notices'
     | '/api/partners'
@@ -613,11 +660,13 @@ export interface FileRouteTypes {
     | '/notice/'
     | '/api/admin/payments'
     | '/api/auth/account'
+    | '/api/auth/admin'
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/signup'
     | '/api/billing/cancel'
+    | '/api/billing/catalog'
     | '/api/billing/change-plan'
     | '/api/billing/confirm'
     | '/api/billing/intent'
@@ -626,6 +675,7 @@ export interface FileRouteTypes {
     | '/api/billing/resume'
     | '/api/billing/topup'
     | '/api/channels/credentials'
+    | '/api/faqs/admin'
     | '/api/free/quota'
     | '/api/health/db'
     | '/api/notices/admin'
@@ -655,7 +705,9 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/terms'
+    | '/admin/login'
     | '/api/admin'
+    | '/api/faqs'
     | '/api/industries'
     | '/api/notices'
     | '/api/partners'
@@ -673,11 +725,13 @@ export interface FileRouteTypes {
     | '/notice'
     | '/api/admin/payments'
     | '/api/auth/account'
+    | '/api/auth/admin'
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/signup'
     | '/api/billing/cancel'
+    | '/api/billing/catalog'
     | '/api/billing/change-plan'
     | '/api/billing/confirm'
     | '/api/billing/intent'
@@ -686,6 +740,7 @@ export interface FileRouteTypes {
     | '/api/billing/resume'
     | '/api/billing/topup'
     | '/api/channels/credentials'
+    | '/api/faqs/admin'
     | '/api/free/quota'
     | '/api/health/db'
     | '/api/notices/admin'
@@ -719,7 +774,9 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/terms'
+    | '/admin_/login'
     | '/api/admin'
+    | '/api/faqs'
     | '/api/industries'
     | '/api/notices'
     | '/api/partners'
@@ -738,11 +795,13 @@ export interface FileRouteTypes {
     | '/notice/'
     | '/api/admin/payments'
     | '/api/auth/account'
+    | '/api/auth/admin'
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
     | '/api/auth/signup'
     | '/api/billing/cancel'
+    | '/api/billing/catalog'
     | '/api/billing/change-plan'
     | '/api/billing/confirm'
     | '/api/billing/intent'
@@ -751,6 +810,7 @@ export interface FileRouteTypes {
     | '/api/billing/resume'
     | '/api/billing/topup'
     | '/api/channels/credentials'
+    | '/api/faqs/admin'
     | '/api/free/quota'
     | '/api/health/db'
     | '/api/notices/admin'
@@ -785,17 +845,21 @@ export interface RootRouteChildren {
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
+  AdminLoginRoute: typeof AdminLoginRoute
   ApiAdminRoute: typeof ApiAdminRouteWithChildren
+  ApiFaqsRoute: typeof ApiFaqsRouteWithChildren
   ApiIndustriesRoute: typeof ApiIndustriesRoute
   ApiNoticesRoute: typeof ApiNoticesRouteWithChildren
   ApiPartnersRoute: typeof ApiPartnersRouteWithChildren
   ApiPointsRoute: typeof ApiPointsRoute
   ApiAuthAccountRoute: typeof ApiAuthAccountRoute
+  ApiAuthAdminRoute: typeof ApiAuthAdminRoute
   ApiAuthLoginRoute: typeof ApiAuthLoginRoute
   ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
   ApiAuthMeRoute: typeof ApiAuthMeRoute
   ApiAuthSignupRoute: typeof ApiAuthSignupRoute
   ApiBillingCancelRoute: typeof ApiBillingCancelRoute
+  ApiBillingCatalogRoute: typeof ApiBillingCatalogRoute
   ApiBillingChangePlanRoute: typeof ApiBillingChangePlanRoute
   ApiBillingConfirmRoute: typeof ApiBillingConfirmRoute
   ApiBillingIntentRoute: typeof ApiBillingIntentRoute
@@ -901,11 +965,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin_/login': {
+      id: '/admin_/login'
+      path: '/admin/login'
+      fullPath: '/admin/login'
+      preLoaderRoute: typeof AdminLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/admin': {
       id: '/api/admin'
       path: '/api/admin'
       fullPath: '/api/admin'
       preLoaderRoute: typeof ApiAdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/faqs': {
+      id: '/api/faqs'
+      path: '/api/faqs'
+      fullPath: '/api/faqs'
+      preLoaderRoute: typeof ApiFaqsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/industries': {
@@ -1034,6 +1112,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/admin': {
+      id: '/api/auth/admin'
+      path: '/api/auth/admin'
+      fullPath: '/api/auth/admin'
+      preLoaderRoute: typeof ApiAuthAdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/login': {
       id: '/api/auth/login'
       path: '/api/auth/login'
@@ -1067,6 +1152,13 @@ declare module '@tanstack/react-router' {
       path: '/api/billing/cancel'
       fullPath: '/api/billing/cancel'
       preLoaderRoute: typeof ApiBillingCancelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/billing/catalog': {
+      id: '/api/billing/catalog'
+      path: '/api/billing/catalog'
+      fullPath: '/api/billing/catalog'
+      preLoaderRoute: typeof ApiBillingCatalogRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/billing/change-plan': {
@@ -1124,6 +1216,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/channels/credentials'
       preLoaderRoute: typeof ApiChannelsCredentialsRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/faqs/admin': {
+      id: '/api/faqs/admin'
+      path: '/admin'
+      fullPath: '/api/faqs/admin'
+      preLoaderRoute: typeof ApiFaqsAdminRouteImport
+      parentRoute: typeof ApiFaqsRoute
     }
     '/api/free/quota': {
       id: '/api/free/quota'
@@ -1352,6 +1451,17 @@ const ApiAdminRouteWithChildren = ApiAdminRoute._addFileChildren(
   ApiAdminRouteChildren,
 )
 
+interface ApiFaqsRouteChildren {
+  ApiFaqsAdminRoute: typeof ApiFaqsAdminRoute
+}
+
+const ApiFaqsRouteChildren: ApiFaqsRouteChildren = {
+  ApiFaqsAdminRoute: ApiFaqsAdminRoute,
+}
+
+const ApiFaqsRouteWithChildren =
+  ApiFaqsRoute._addFileChildren(ApiFaqsRouteChildren)
+
 interface ApiNoticesRouteChildren {
   ApiNoticesAdminRoute: typeof ApiNoticesAdminRoute
 }
@@ -1388,17 +1498,21 @@ const rootRouteChildren: RootRouteChildren = {
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
+  AdminLoginRoute: AdminLoginRoute,
   ApiAdminRoute: ApiAdminRouteWithChildren,
+  ApiFaqsRoute: ApiFaqsRouteWithChildren,
   ApiIndustriesRoute: ApiIndustriesRoute,
   ApiNoticesRoute: ApiNoticesRouteWithChildren,
   ApiPartnersRoute: ApiPartnersRouteWithChildren,
   ApiPointsRoute: ApiPointsRoute,
   ApiAuthAccountRoute: ApiAuthAccountRoute,
+  ApiAuthAdminRoute: ApiAuthAdminRoute,
   ApiAuthLoginRoute: ApiAuthLoginRoute,
   ApiAuthLogoutRoute: ApiAuthLogoutRoute,
   ApiAuthMeRoute: ApiAuthMeRoute,
   ApiAuthSignupRoute: ApiAuthSignupRoute,
   ApiBillingCancelRoute: ApiBillingCancelRoute,
+  ApiBillingCatalogRoute: ApiBillingCatalogRoute,
   ApiBillingChangePlanRoute: ApiBillingChangePlanRoute,
   ApiBillingConfirmRoute: ApiBillingConfirmRoute,
   ApiBillingIntentRoute: ApiBillingIntentRoute,

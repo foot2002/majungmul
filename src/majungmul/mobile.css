@@ -1,4 +1,59 @@
 /* Responsive overrides shared by the production and development screens. */
+.mj-v2-tilewrap{position:relative}
+.mj-v2-tilewrap .mj-v2-tile{width:100%}
+.mj-v2-tile-del,.mj-v2-libdel{border:0;background:rgba(10,42,51,.78);color:#fff;font-size:12px;font-weight:600;border-radius:8px;padding:4px 8px}
+.mj-v2-tile-del{position:absolute;top:8px;left:8px;z-index:1}
+.mj-v2-libitem{position:relative;min-width:0}
+.mj-v2-libitem .mj-v2-libcard{display:block;width:100%}
+.mj-v2-libdel{position:absolute;top:8px;left:8px;z-index:1}
+.mj-v2-reading,.mj-v2-keep{margin:0 0 12px;padding:12px 14px;border-radius:12px;background:#FFF6DB;color:#6B4A00;font-weight:700}
+body:has(.mj-v2-noticebg){overflow:hidden}
+.mj-v2-noticebg,#modal:has(.mj-v2-noticebg){--v2-teal:#0B6E8A;--v2-ink:#0A2A33;--v2-body:#33474F;--v2-muted:#5E6E76;--v2-line:#E3E8EA;--v2-bg:#F4F6F7;--v2-mint:#DDF1F5;--v2-coral:#F2643A;--v2-error:#C2410C;font-family:Pretendard,'Noto Sans KR',system-ui,sans-serif;color:var(--v2-ink)}
+.mj-v2-noticebg{z-index:50}
+.mj-v2-notice{width:min(560px,100%);gap:12px;padding:8px 16px calc(16px + env(safe-area-inset-bottom))}
+.mj-v2-notice .mj-v2-sheethead h2{margin:0;font-size:18px;line-height:1.35;padding-right:8px}
+.mj-v2-notice .mj-v2-sheethead h2:focus{outline:none}
+.mj-v2-notice-x{min-width:44px;height:44px;border:0;background:transparent;color:#0B6E8A;font-size:24px;line-height:1}
+.mj-v2-notice-body{margin:0;font-size:15px;line-height:1.5;color:#33474F}
+.mj-v2-notice-note{margin:0;font-size:13px;line-height:1.45;color:#5E6E76}
+.mj-v2-notice-photos{display:flex;flex-direction:column;gap:10px}
+.mj-v2-notice-photo{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid #E3E8EA;border-radius:14px;background:#fff}
+.mj-v2-notice-n{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#0B6E8A;color:#fff;font-size:13px;font-weight:700}
+.mj-v2-notice-photo img{width:56px;height:70px;object-fit:cover;border-radius:10px;flex:none;background:#F4F6F7}
+.mj-v2-notice-photo>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.mj-v2-notice-photo p{margin:0;font-size:14px;line-height:1.45;color:#0A2A33;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.mj-v2-notice-photo .mj-v2-row{display:flex;flex-wrap:wrap;gap:8px}
+.mj-v2-notice-act{min-height:44px;height:44px;padding:0 12px;border:1px solid #C9D2D6;border-radius:12px;background:#fff;color:#0A2A33;font-size:13px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}
+.mj-v2-notice-undo{border:0;background:transparent;padding:0;min-height:32px;color:#0B6E8A;font-size:13px;font-weight:600}
+.mj-v2-notice-foot{display:flex;flex-direction:column;gap:4px;margin-top:4px}
+.mj-v2-notice-foot .mj-v2-go{width:100%;background:#0B6E8A;color:#fff}
+.mj-v2-notice-foot .mj-v2-skip{width:100%;color:#0B6E8A}
+.mj-v2-tiles>.mj-v2-empty{grid-column:1/-1;width:100%}
+@media (min-width:961px){
+  .mj-v2-noticebg{align-items:center}
+  .mj-v2-notice{width:min(440px,calc(100vw - 48px));border-radius:20px;max-height:80vh;padding:12px 20px 20px}
+}
+.mj-v2-keep{background:#FDECEA;color:#B42318}
+.mj-v2-fieldhint{margin:8px 0 0;color:#C2410C;font-size:13px;font-weight:600;line-height:1.4}
+#fTopic,#mj-field-industry,[data-field="name"],[data-field="area"],.mj-v2-channels,.mj-v2-picks,.mj-v2-proposal,[data-act="setFlowInd"],[data-act="setInd"],.mj-v2-channels [role="switch"]{scroll-margin-top:104px}
+.mj-v2-tile:disabled,.mj-v2-sources button:disabled{opacity:.45;cursor:not-allowed}
+html, body { color-scheme: only light; }
+:root, :root[data-theme="light"] {
+  --bg: #F3F4F6; --surface: #FFFFFF; --ink: #16181D; --muted: #5B6270; --line: #E3E6EA;
+  --accent: #0B6E8A; --accent-ink: #FFFFFF; --accent-soft: #E2F2F6; --accent-text: #075A71;
+  --good: #1E7A4C; --good-soft: #E7F5EE; --warn: #6B4A00; --warn-soft: #FFF6DB; --warn-line: #F2D27A;
+  --bad: #B42318; --bad-soft: #FDECEA; --info: #1B4FBF; --info-soft: #EEF3FF; --chip: #F1F2F5;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root, :root[data-theme="light"], :root[data-theme="dark"] {
+    --bg: #F3F4F6; --surface: #FFFFFF; --ink: #16181D; --muted: #5B6270; --line: #E3E6EA;
+    --accent: #0B6E8A; --accent-ink: #FFFFFF; --accent-soft: #E2F2F6; --accent-text: #075A71;
+    --good: #1E7A4C; --good-soft: #E7F5EE; --warn: #6B4A00; --warn-soft: #FFF6DB; --warn-line: #F2D27A;
+    --bad: #B42318; --bad-soft: #FDECEA; --info: #1B4FBF; --info-soft: #EEF3FF; --chip: #F1F2F5;
+    color-scheme: light;
+  }
+}
 body:has(.modal-bg) {
   overflow: hidden;
 }
@@ -378,3 +433,25 @@ body:has(.modal-bg) {
     width: 100%;
   }
 }
+
+/* Feedback controls keep their touch targets and scrolling on small screens. */
+.mj-v2-weekhours{display:grid;gap:12px;min-width:0}
+.mj-v2-weekhours fieldset{min-width:0;margin:0;border:1px solid #E3E8EA;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.mj-v2-weekhours legend{font-weight:700;padding:0 6px}
+.mj-v2-weekhours fieldset>.mj-v2-chip{align-self:flex-start}
+.mj-v2-weekhours .mj-v2-times{gap:8px;align-items:end}
+.mj-v2-weekhours .mj-v2-times label{min-width:0;flex:1;font-size:12px;line-height:1.6}
+.mj-v2-weekhours .mj-v2-times input{min-width:0;width:100%;padding:10px 6px}
+.mj-v2-libselection{margin:14px 0;gap:8px;align-items:center;flex-wrap:wrap}
+.mj-v2-libselection [role=status]{flex:1;min-width:100px;font-size:14px;color:#33474F}
+.mj-v2-libselection button{min-height:44px}
+.mj-v2-libselection button:disabled{opacity:.5;cursor:default}
+.mj-v2-libcard[aria-pressed=true]{outline:3px solid #0B6E8A;outline-offset:-3px;background:#DDF1F5}
+.mj-v2-libmark{display:block;margin-top:6px;color:#075A71;font-weight:700}
+.mj-v2-editor{max-height:86dvh;overflow:hidden;box-sizing:border-box}
+.mj-v2-editor>.mj-v2-sheethead,.mj-v2-editor>.mj-v2-notice-foot{flex:none}
+.mj-v2-dialog-content{min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;padding:2px}
+.mj-v2-editor .mj-v2-notice-foot{padding-top:8px;border-top:1px solid #E3E8EA}
+@media(min-width:768px){.mj-v2-editor{width:min(640px,calc(100vw - 48px));max-height:85dvh}}
+
+.mj-v2-libadd{flex-shrink:0;white-space:nowrap;min-height:44px}

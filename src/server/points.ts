@@ -188,6 +188,8 @@ export async function spendPoints(
   now = new Date(),
 ) {
   const run = async (tx: Sql) => {
+    // Serialize all spends for this member, including completion retries in other tabs.
+    await tx`select id from users where id = ${userId}::uuid for update`;
     const current = await readPointBalance(tx, userId, now);
     if (current.balance < cost) {
       return {

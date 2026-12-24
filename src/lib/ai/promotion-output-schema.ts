@@ -64,6 +64,34 @@ export function promotionOutputSchema(input: GenerateInput): JsonSchema | undefi
           items: string("확인된 등록 메뉴 이름 80자 이내"),
           description: "확실한 메뉴만 최대 10개. 없으면 빈 배열.",
         },
+        facts: {
+          type: "array",
+          description:
+            "사진 속 글자에서 직접 읽은 확인 대기 사실, 최대 50개. 등록 정보와 달라도 기록하되 홍보 문구에 넣지 않는다. 없으면 빈 배열.",
+          items: {
+            anyOf: [
+              object({
+                type: { type: "string", enum: ["price"] },
+                item: string("사진에서 읽은 메뉴 이름, 80자 이내"),
+                value: {
+                  type: "integer",
+                  description: "명확히 읽은 0 이상의 원 단위 가격. 미확인 가격에 0을 쓰지 않는다.",
+                },
+              }),
+              object({
+                type: { type: "string", enum: ["menu"] },
+                item: string(
+                  "사진에서 읽은 메뉴 이름, 80자 이내. 가격을 읽지 못했을 때 사용하며 신메뉴 출시를 뜻하지 않는다.",
+                ),
+              }),
+              object({
+                type: { type: "string", enum: ["event"] },
+                title: string("사진에서 명확히 읽은 행사 이름/내용, 160자 이내"),
+                ends: string("명시된 종료일 YYYY-MM-DD, 연도나 날짜가 불명확하면 빈 문자열"),
+              }),
+            ],
+          },
+        },
       }),
     },
     drafts,

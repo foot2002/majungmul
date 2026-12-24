@@ -2,19 +2,19 @@ import { cookieSecureFlag, getUserFromRequest, json } from "./auth";
 import { clientAddress } from "./free-quota";
 import { sendMail } from "./mail";
 import { hasDatabaseUrl } from "./db";
+import { managementAccess } from "./management-access";
 import {
   categoryLabel,
   cleanSupportContext,
   createPostgresSupportStore,
   hashSupportIp,
   inquiryTitle,
-  isSupportAdmin,
   submitInquiry,
   type SupportAttachment,
   type SupportInquiry,
   type SupportStore,
 } from "./support";
-import { isOwnedSupportPhoto, putSupportPhoto, supportPhotoUrl } from "./support-photos";
+import { isOwnedSupportPhoto, putSupportPhoto, readLocalSupportPhoto, supportPhotoDisposition, supportPhotoUrl } from "./support-photos";
 
 export const SUPPORT_GUEST_COOKIE = "mj_support_id";
 const GUEST_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -125,7 +125,7 @@ export async function handleSupportSession(request: Request) {
       ok: true,
       email: owner.user?.email || "",
       member: Boolean(owner.user),
-      admin: isSupportAdmin(owner.user?.email),
+      admin: Boolean(managementAccess(owner.user)),
     },
     owner.setCookie,
   );
@@ -198,9 +198,23 @@ export async function handleSupportPhotos(request: Request) {
   try {
     if (request.method === "GET") {
       const key = new URL(request.url).searchParams.get("key") || "";
-      const admin = isSupportAdmin(owner.user?.email);
+      const admin = Boolean(managementAccess(owner.user));
       if (!admin && !isOwnedSupportPhoto(key, ownerId)) {
         return withCookie({ ok: false, error: "사진을 볼 수 없어요." }, owner.setCookie, 403);
+      }
+      if (new URL(request.url).searchParams.get("file") === "1") {
+        const local = await readLocalSupportPhoto(key);
+        if (!local) return withCookie({ ok: false, error: "사진을 불러오지 못했어요." }, owner.setCookie, 404);
+        const download = new URL(request.url).searchParams.get("download") === "1";
+        const filename = new URL(request.url).searchParams.get("name") || "photo";
+        return new Response(local.bytes, {
+          headers: {
+            "content-type": local.type,
+            "cache-control": "private, max-age=60",
+            ...(download ? { "content-disposition": supportPhotoDisposition(filename) } : {}),
+            ...(owner.setCookie ? { "set-cookie": owner.setCookie } : {}),
+          },
+        });
       }
       const url = await supportPhotoUrl(key);
       if (!url) return withCookie({ ok: false, error: "사진을 불러오지 못했어요." }, owner.setCookie, 503);
@@ -227,7 +241,7 @@ export async function handleSupportAdmin(
   if (!originOk(request)) return json({ ok: false, error: "잘못된 요청이에요." }, { status: 403 });
   const user = deps.email !== undefined ? (deps.email ? { email: deps.email, id: "test" } : null) : hasDatabaseUrl() ? await getUserFromRequest(request).catch(() => null) : null;
   if (!user) return json({ ok: false, error: "로그인해 주세요." }, { status: 401 });
-  if (!isSupportAdmin(user.email)) return json({ ok: false, error: "관리자만 볼 수 있어요." }, { status: 403 });
+  if (!managementAccess(user)) return json({ ok: false, error: "관리자만 볼 수 있어요." }, { status: 403 });
   if (!deps.store && !hasDatabaseUrl()) return json({ ok: false, error: "문의를 불러올 연결이 없어요." }, { status: 503 });
   const store = deps.store || createPostgresSupportStore();
   try {
@@ -239,7 +253,11 @@ export async function handleSupportAdmin(
         if (!row) return json({ ok: false, error: "문의를 찾을 수 없어요." }, { status: 404 });
         const photos = [];
         for (const file of row.attachments) {
-          photos.push({ ...file, url: await supportPhotoUrl(file.key).catch(() => "") });
+          photos.push({
+            ...file,
+            url: await supportPhotoUrl(file.key).catch(() => ""),
+            downloadUrl: await supportPhotoUrl(file.key, { filename: file.name || "photo" }).catch(() => ""),
+          });
         }
         return json({
           ok: true,

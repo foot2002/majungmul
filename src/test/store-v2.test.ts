@@ -32,10 +32,11 @@ describe("v2 store", () => {
       channels: [{ id: "insta", name: "인스타그램", mark: "IG", color: "#C13584", detail: "공식 로그인으로 연결 · 바로 올려요", state: "연결하기" }],
       ai: "off", aiBusy: false, aiNote: "",
     });
-    expect(html).toContain("비밀번호는 받지 않아요");
-    expect(html).toContain('data-sns="blog"');
+    expect(html).toContain("보안인증을 완료하면 연결돼요");
+    expect(html).not.toContain("복사해서");
     expect(html).toContain("연결해 두었어요");
     expect(html).toContain("/guide/accounts/smartplace");
+    expect(html).toContain('target="_blank"');
     expect(html).not.toContain("비밀번호 저장");
     expect(html).not.toContain('type="password"');
   });
@@ -48,7 +49,8 @@ describe("v2 store", () => {
     });
     expect(ai).toContain("깔끔하게");
     expect(ai).toContain("재치 있게");
-    expect(ai).toContain("AI 없이 예시 문구만");
+    expect(ai).not.toContain("AI 없이 예시 문구만");
+    expect(ai).toContain("가게 정보와 쓰지 말 표현");
     expect(ai).toContain("잘 되는지 확인하기 · AI 1번 사용");
     const edit = viewV2Fill({
       step: 2, edit: true, save: "", industry: "cafe", industries: [],
@@ -63,6 +65,15 @@ describe("v2 store", () => {
     expect(edit).not.toContain("나중에");
     expect(edit).toContain("예) 온기카페");
     expect(edit).toContain("온기카페");
+    const done = viewV2Fill({
+      step: 8, edit: false, save: "", industry: "cafe", industries: [],
+      nameLabel: "가게 이름", name: "온기카페", area: "성수동",
+      hours: { days: ["화"], open: "10:00", close: "21:00", custom: false, breakOn: false, breakStart: "", breakEnd: "" },
+      hoursSaved: "화–일 10:00–21:00", traits: [], item: "메뉴", itemPh: "", sheet: "메뉴판",
+      menu: [], menuBusy: "", strengths: [], strengthEx: [], tone: "warm", shop: "온기카페", doneBits: ["카페"],
+    });
+    expect(done).toContain("채널 연결하기");
+    expect(done).toContain('data-act="v2Panel"');
   });
 
   it("shows shop progress and the continue button", () => {

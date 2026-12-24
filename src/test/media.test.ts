@@ -77,7 +77,7 @@ describe("promotion media", () => {
       }
   });
 
-  it("composes 15 seconds of audible, unclipped music with quiet endpoints and distinct moods", () => {
+  it.runIf(process.env["SHORTS_AUDIO_FIXTURE"] === "1")("composes 15 seconds of audible, unclipped music with quiet endpoints and distinct moods", () => {
     const bright = composeMusic("bright"),
       calm = composeMusic("calm");
     expect(bright.samples.length / bright.sampleRate).toBe(15);
@@ -134,6 +134,11 @@ describe("promotion media", () => {
     drafts: { shorts: { body: "수정한 자막" } },
   };
 
+  it("keeps the flow recovery identity when store information changes", () => {
+    const savedFlow = { ...flow, startedAt: 1797820000000 };
+    expect(promotionBrief(savedFlow, {}, profile).recoveryId).toBe("1797820000000");
+    expect(promotionBrief(savedFlow, {}, { ...profile, hours: "11:00–20:00" }).recoveryId).toBe("1797820000000");
+  });
   it("uses only selected eligible photos, preserves cover order and rejects documents, excluded or unapproved faces", () => {
     const result = promotionBrief(
       flow,

@@ -98,11 +98,12 @@ it("completes setup menu upload, connection retry, correction and persistence; c
   await click('[data-act=fieldChip][data-v="창가 자리"]');
   await click("[data-act=v2FillNext]");
   await waitFor(() => expect(document.body.textContent).toContain("대표 메뉴"));
+  vi.mocked(requestAiJson).mockResolvedValueOnce({ok:false,error:{code:'not_configured',message:'AI 연결 설정을 확인해 주세요'}});
   fireEvent.change(el("#fileMenu"), {
     target: { files: [new File(["photo"], "menu.png", { type: "image/png" })] },
   });
-  await waitFor(() => expect(el("[role=alert]")).toHaveTextContent("AI를 선택"));
-  expect(requestAiJson).not.toHaveBeenCalled();
+  await waitFor(() => expect(el("[role=alert]")).toHaveTextContent("AI 연결 설정"));
+  expect(requestAiJson).toHaveBeenCalledTimes(1);
   expect(revoke).toHaveBeenCalledWith("blob:menu");
   fireEvent.change(el("#menuProvider"), { target: { value: "openai" } });
   vi.mocked(requestAiJson).mockResolvedValueOnce({
@@ -160,7 +161,7 @@ it("completes setup menu upload, connection retry, correction and persistence; c
   fireEvent.change(el("#fileMenu"), {
     target: { files: [new File(["photo2"], "new.png", { type: "image/png" })] },
   });
-  await waitFor(() => expect(requestAiJson).toHaveBeenCalledTimes(3));
+  await waitFor(() => expect(requestAiJson).toHaveBeenCalledTimes(4));
   await click("[data-act=menuStop]");
   finish({
     ok: true,

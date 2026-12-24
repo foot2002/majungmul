@@ -8,6 +8,7 @@ type Session = { email: string; member: boolean };
 
 function readContext() {
   try {
+    if (typeof sessionStorage === "undefined") return null;
     const raw = sessionStorage.getItem("mj_help_context");
     return raw ? (JSON.parse(raw) as Record<string, string>) : null;
   } catch {
@@ -16,6 +17,7 @@ function readContext() {
 }
 
 function deviceLabel() {
+  if (typeof window === "undefined") return "PC 화면";
   return window.matchMedia("(max-width: 960px)").matches ? "휴대폰 화면" : "PC 화면";
 }
 
@@ -35,26 +37,29 @@ export function HelpAskPage({
   const [consent, setConsent] = useState(false);
   const [member, setMember] = useState(false);
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [pendingPreview, setPendingPreview] = useState("");
   const [omit, setOmit] = useState(false);
   const [honeypot, setHoneypot] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
   const [mine, setMine] = useState(0);
-  const [plan, setPlan] = useState(() => supportPlanLabel(readContext()?.["plan"]));
-  const context = useMemo(() => {
+  const [plan, setPlan] = useState(supportPlanLabel());
+  // The server and first browser render must use the same context.
+  const [browserContext, setBrowserContext] = useState({ shop: "", screen: "", draft: "", device: "", at: "" });
+  const context = useMemo(() => ({ ...browserContext, plan }), [browserContext, plan]);
+
+  useEffect(() => {
     const saved = readContext() || {};
-    return {
+    setPlan(supportPlanLabel(saved["plan"]));
+    setBrowserContext({
       shop: saved["shop"] || "",
-      plan,
       screen: saved["screen"] || "",
       draft: saved["draft"] || "",
       device: deviceLabel(),
       at: new Date().toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }),
-    };
-  }, [plan]);
-
-  useEffect(() => {
+    });
     fetch("/api/support/session", { credentials: "include" })
       .then((res) => res.json())
       .then((data: Session & { ok?: boolean }) => {
@@ -80,19 +85,33 @@ export function HelpAskPage({
   }, []);
 
   async function addPhoto(file: File) {
-    if (photos.length >= 3) return;
-    const form = new FormData();
-    form.set("file", file);
-    const res = await fetch("/api/support/photos", { method: "POST", credentials: "include", body: form });
-    const data = await res.json();
-    if (!res.ok || !data.ok) {
-      setError(data.error || "사진을 올리지 못했어요.");
-      return;
+    if (photos.length >= 3 || uploading) return;
+    const preview = URL.createObjectURL(file);
+    setUploading(true);
+    setPendingPreview(preview);
+    setError("");
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      const res = await fetch("/api/support/photos", { method: "POST", credentials: "include", body: form });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setError(data.error || "사진을 올리지 못했어요.");
+        URL.revokeObjectURL(preview);
+        return;
+      }
+      setPhotos((prev) => [...prev, { ...data.attachment, preview }]);
+    } catch {
+      setError("사진을 올리지 못했어요.");
+      URL.revokeObjectURL(preview);
+    } finally {
+      setUploading(false);
+      setPendingPreview("");
     }
-    setPhotos((prev) => [...prev, { ...data.attachment, preview: URL.createObjectURL(file) }]);
   }
 
   async function submit() {
+    if (uploading) return;
     setBusy(true);
     setError("");
     try {
@@ -155,14 +174,21 @@ export function HelpAskPage({
             {photos.map((photo) => (
               <img key={photo.key} src={photo.preview} alt="" />
             ))}
-            {photos.length < 3 ? (
-              <label className="mj-ask-add">
+            {uploading && pendingPreview ? (
+              <div className="mj-ask-uploading" aria-live="polite" aria-busy="true">
+                <img src={pendingPreview} alt="" />
+                <span>올리는 중</span>
+              </div>
+            ) : null}
+            {photos.length + (uploading ? 1 : 0) < 3 ? (
+              <label className={uploading ? "mj-ask-add is-busy" : "mj-ask-add"}>
                 <span dangerouslySetInnerHTML={{ __html: v2Icon("camera", 20) }} />
-                {photos.length}/3
+                {uploading ? "올리는 중" : `${photos.length}/3`}
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   hidden
+                  disabled={uploading}
                   onChange={(event) => {
                     const file = event.target.files?.[0];
                     event.target.value = "";
@@ -202,7 +228,7 @@ export function HelpAskPage({
         {error ? <p className="mj-ask-error">{error}</p> : null}
         <div className="mj-ask-foot">
           <p>보통 하루 안에 답해요 · 주말·공휴일은 늦을 수 있어요</p>
-          <button type="button" disabled={busy} onClick={() => void submit()}>
+          <button type="button" disabled={busy || uploading} onClick={() => void submit()}>
             보내기
           </button>
         </div>

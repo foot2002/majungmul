@@ -1,0 +1,114 @@
+[
+  {
+    "width": 320,
+    "path": "/partners",
+    "status": 200,
+    "errors": [],
+    "scrollWidth": 320,
+    "consentChecked": true,
+    "privacyLinkFits": true,
+    "pass": true
+  },
+  {
+    "width": 320,
+    "path": "/pricing",
+    "status": 200,
+    "errors": [],
+    "scrollWidth": 320,
+    "pass": true
+  },
+  {
+    "width": 320,
+    "path": "/help/ask",
+    "status": 200,
+    "errors": [],
+    "scrollWidth": 320,
+    "context": "QA 카페 · 무료 체험 · QA 문맥 · 글 확인 · 휴대폰 화면",
+    "contextRestored": true,
+    "pass": true
+  },
+  {
+    "width": 390,
+    "path": "/partners",
+    "status": 200,
+    "errors": [],
+    "scrollWidth": 390,
+    "consentChecked": true,
+    "privacyLinkFits": true,
+    "pass": true
+  },
+  {
+    "width": 390,
+    "path": "/pricing",
+    "status": 200,
+    "errors": [],
+    "scrollWidth": 390,
+    "pass": true
+  },
+  {
+    "width": 390,
+    "path": "/help/ask",
+    "status": 200,
+    "errors": [],
+    "scrollWidth": 390,
+    "context": "QA 카페 · 무료 체험 · QA 문맥 · 글 확인 · 휴대폰 화면",
+    "contextRestored": true,
+    "pass": true
+  },
+  {
+    "width": 768,
+    "path": "/partners",
+    "status": 200,
+    "errors": [],
+    "scrollWidth": 768,
+    "consentChecked": true,
+    "privacyLinkFits": true,
+    "pass": true
+  },
+  {
+    "width": 768,
+    "path": "/pricing",
+    "status": 200,
+    "errors": [],
+    "scrollWidth": 768,
+    "pass": true
+  },
+  {
+    "width": 768,
+    "path": "/help/ask",
+    "status": 200,
+    "errors": [],
+    "scrollWidth": 768,
+    "context": "QA 카페 · 무료 체험 · QA 문맥 · 글 확인 · 휴대폰 화면",
+    "contextRestored": true,
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "path": "/partners",
+    "status": 200,
+    "errors": [],
+    "scrollWidth": 1440,
+    "consentChecked": true,
+    "privacyLinkFits": true,
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "path": "/pricing",
+    "status": 200,
+    "errors": [],
+    "scrollWidth": 1440,
+    "pass": true
+  },
+  {
+    "width": 1440,
+    "path": "/help/ask",
+    "status": 200,
+    "errors": [],
+    "scrollWidth": 1440,
+    "context": "QA 카페 · 무료 체험 · QA 문맥 · 글 확인 · PC 화면",
+    "contextRestored": true,
+    "pass": true
+  }
+]

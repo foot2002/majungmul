@@ -19,6 +19,23 @@ function money(amount: number) {
   return won(amount);
 }
 
+function digitsPhone(value: string) {
+  return value.replace(/\D/g, "");
+}
+
+function validPhone(value: string) {
+  const digits = digitsPhone(value);
+  return digits.length === 10 || digits.length === 11;
+}
+
+function portOneErrorMessage(error: unknown) {
+  if (error && typeof error === "object" && "message" in error) {
+    const message = String((error as { message?: unknown }).message || "").trim();
+    if (message) return message;
+  }
+  return "결제 창을 열지 못했어요";
+}
+
 function dateLabel(value: string | null | undefined) {
   if (!value) return "";
   const parts = kstParts(new Date(value));
@@ -41,10 +58,26 @@ function freeAgainLine() {
   return `가입 없이 바로 써요 · 무료로 가입하면 글 세트 ${FREE_MEMBER_POSTS}회·쇼츠 ${FREE_SHORTS}편을 한 번 더 받아요`;
 }
 
+function useCatalogPrices() {
+  const [prices, setPrices] = useState({ basic: PLANS.basic.amount, pro: PLANS.pro.amount, topup: TOPUP.amount });
+  useEffect(() => {
+    void fetch("/api/billing/catalog").then((res) => res.json()).then((data) => {
+      if (!data?.ok || !data.prices) return;
+      setPrices({
+        basic: Number(data.prices.basic) || 0,
+        pro: Number(data.prices.pro) || 0,
+        topup: Number(data.prices.topup) || 0,
+      });
+    }).catch(() => {});
+  }, []);
+  return prices;
+}
+
 export function PricingPage() {
   usePublicV2();
   const basic = PLANS.basic;
   const pro = PLANS.pro;
+  const prices = useCatalogPrices();
   const again = freeAgainLine();
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#F7F8FA", fontFamily: font, color: "#16181D", letterSpacing: "-0.01em" }}>
@@ -54,7 +87,7 @@ export function PricingPage() {
           <h1 style={{ margin: 0, fontSize: 40, lineHeight: 1.3, fontWeight: 800, letterSpacing: "-0.03em" }}>우리 가게에 맞는 요금제를 고르세요</h1>
           <p style={{ margin: 0, fontSize: 18, color: "#5B6270", lineHeight: 1.6 }}>사진 한 장, 한 줄이면 블로그·인스타·쇼츠까지. 언제든 해지할 수 있어요. 가격은 부가세 포함이에요.</p>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 20, alignItems: "stretch" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: 20, alignItems: "stretch" }}>
           <section style={{ background: "#FFFFFF", border: "1px solid #E3E6EA", borderRadius: 20, padding: 28, display: "flex", flexDirection: "column", gap: 20 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>무료 체험</h2>
@@ -69,13 +102,13 @@ export function PricingPage() {
             </ul>
             <a href="/?mode=guest" style={{ display: "block", textAlign: "center", border: "1.5px solid #0B6E8A", color: "#0B6E8A", textDecoration: "none", fontWeight: 700, fontSize: 16, borderRadius: 14, padding: 14 }}>무료로 시작</a>
           </section>
-          <PlanCard name="베이직" badge="추천" blurb="하루 한 번 꾸준히 올리는 가게" amount={basic.amount} unit="글 1세트 약 920원" lines={[`글 만들고 발행 월 ${basic.monthlyPosts}회 (하루 ${basic.createLimit}번)`, `쇼츠 영상 월 ${basic.shortsPerMonth}편`, "SNS·블로그 바로 올리기", "사진·영상 보관 1GB"]} href="/billing/checkout?plan=basic" button="베이직 시작하기" filled />
-          <PlanCard name="프로" blurb="하루 두 번, 영상까지 챙기는 가게" amount={pro.amount} unit="글 1세트 약 830원" lines={[`글 만들고 발행 월 ${pro.monthlyPosts}회 (하루 ${pro.createLimit}번)`, `쇼츠 영상 월 ${pro.shortsPerMonth}편`, "SNS·블로그 바로 올리기", "사진·영상 보관 5GB · 먼저 만들기"]} href="/billing/checkout?plan=pro" button="프로 시작하기" />
+          <PlanCard name="베이직" badge="추천" blurb="하루 한 번 꾸준히 올리는 가게" amount={prices.basic} unit="글 1세트 약 920원" lines={[`글 만들고 발행 월 ${basic.monthlyPosts}회 (하루 ${basic.createLimit}번)`, `쇼츠 영상 월 ${basic.shortsPerMonth}편`, "SNS·블로그 바로 올리기", "사진·영상 보관 1GB"]} href="/billing/checkout?plan=basic" button="베이직 시작하기" filled />
+          <PlanCard name="프로" blurb="하루 두 번, 영상까지 챙기는 가게" amount={prices.pro} unit="글 1세트 약 830원" lines={[`글 만들고 발행 월 ${pro.monthlyPosts}회 (하루 ${pro.createLimit}번)`, `쇼츠 영상 월 ${pro.shortsPerMonth}편`, "SNS·블로그 바로 올리기", "사진·영상 보관 5GB · 먼저 만들기"]} href="/billing/checkout?plan=pro" button="프로 시작하기" />
         </div>
         <div style={{ background: "#DDF1F5", borderRadius: 20, padding: "22px 28px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <b style={{ fontSize: 17, color: "#0A2A33" }}>쇼츠가 더 필요하면</b>
-            <span style={{ fontSize: 15, color: "#3D434D" }}>이번 달 쇼츠를 다 쓰면 {TOPUP.points}편을 더 충전해요 · {money(TOPUP.amount)}. 남은 횟수는 다음 달로 넘어가지 않아요</span>
+            <span style={{ fontSize: 15, color: "#3D434D" }}>이번 달 쇼츠를 다 쓰면 {TOPUP.points}편을 더 충전해요 · {money(prices.topup)}. 남은 횟수는 다음 달로 넘어가지 않아요</span>
           </div>
           <a href="/billing/checkout?plan=topup" style={{ background: "#FFFFFF", color: "#0B6E8A", border: "1.5px solid #0B6E8A", textDecoration: "none", fontWeight: 700, fontSize: 15, borderRadius: 12, padding: "11px 18px" }}>쇼츠 충전</a>
         </div>
@@ -166,8 +199,8 @@ function Faq(props: { q: string; a: string }) {
 }
 
 async function requireUser(next: string) {
-  const me = await fetch("/api/auth/me");
-  if (me.ok) return true;
+  const me = await fetch("/api/auth/me").then((res) => res.json()).catch(() => null);
+  if (me?.ok && me.user) return true;
   sessionStorage.setItem("mj_next", next);
   location.assign("/?view=login");
   return false;
@@ -175,60 +208,131 @@ async function requireUser(next: string) {
 
 export function CheckoutPage() {
   usePublicV2();
-  const plan = new URLSearchParams(location.search).get("plan") || "basic";
+  const [plan, setPlan] = useState("basic");
   const topup = plan === "topup";
   const cardChange = plan === "card";
   const spec = plan === "pro" ? PLANS.pro : PLANS.basic;
-  const amount = topup || cardChange ? (topup ? TOPUP.amount : 0) : spec.amount;
+  const prices = useCatalogPrices();
+  const amount = topup || cardChange ? (topup ? prices.topup : 0) : plan === "pro" ? prices.pro : prices.basic;
   const day = kstParts(new Date()).day;
   const [agreed, setAgreed] = useState([false, false, false]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [buyerName, setBuyerName] = useState("");
+  const [buyerPhone, setBuyerPhone] = useState("");
   const ready = agreed.every(Boolean);
   useEffect(() => {
-    void requireUser(location.pathname + location.search);
+    setPlan(new URLSearchParams(location.search).get("plan") || "basic");
+    void requireUser(location.pathname + location.search).then((ok) => {
+      if (!ok) return;
+      void fetch("/api/auth/me").then((res) => res.json()).then((data) => {
+        if (data?.user?.name) setBuyerName(String(data.user.name));
+      }).catch(() => {});
+    });
   }, []);
   async function pay() {
-    if (!ready || busy) return;
-    setBusy(true);
-    setError("");
-    const kind = topup ? "topup" : cardChange ? "card_change" : "subscribe";
-    if (topup) {
-      const me = await fetch("/api/billing/me").then((res) => res.json()).catch(() => null);
-      if (me?.card) {
-        const yes = window.confirm(`등록된 카드로 ${money(TOPUP.amount)} 결제할게요`);
-        if (!yes) { setBusy(false); return; }
-        const paid = await fetch("/api/billing/topup", { method: "POST" }).then((res) => res.json());
-        if (paid.ok) location.assign(`/billing/success?amount=${TOPUP.amount}&receipt=${encodeURIComponent(paid.receiptUrl || "")}`);
-        else location.assign(`/billing/fail?message=${encodeURIComponent(paid.message || "결제가 안 됐어요")}`);
-        return;
-      }
-    }
-    const intent = await fetch("/api/billing/intent", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ kind, plan: kind === "subscribe" ? spec.code : undefined }),
-    }).then((res) => res.json());
-    if (!intent.ok) {
-      if (intent.code === "ALREADY_SUBSCRIBED") {
-        location.assign("/billing");
-        return;
-      }
-      setError(intent.message || "결제 준비에 실패했어요");
-      setBusy(false);
+    if (busy) return;
+    if (!ready) {
+      setError("필수 항목에 동의해 주세요");
       return;
     }
-    const origin = location.origin;
-    const { loadTossPayments } = await import("@tosspayments/tosspayments-sdk");
-    const toss = await loadTossPayments(intent.clientKey);
-    const payment = toss.payment({ customerKey: intent.customerKey });
-    await payment.requestBillingAuth({
-      method: "CARD",
-      successUrl: `${origin}/billing/success?intent=${intent.intentId}`,
-      failUrl: `${origin}/billing/fail?intent=${intent.intentId}`,
-      customerEmail: intent.customerEmail,
-      customerName: intent.customerName,
-    });
+    setBusy(true);
+    setError("");
+    try {
+      const kind = topup ? "topup" : cardChange ? "card_change" : "subscribe";
+      if (topup) {
+        const me = await fetch("/api/billing/me").then((res) => res.json()).catch(() => null);
+        if (me?.card) {
+          const yes = window.confirm(`등록된 카드로 ${money(prices.topup)} 결제할게요`);
+          if (!yes) { setBusy(false); return; }
+          const paid = await fetch("/api/billing/topup", { method: "POST" }).then((res) => res.json());
+          if (paid.ok) location.assign(`/billing/success?amount=${prices.topup}&receipt=${encodeURIComponent(paid.receiptUrl || "")}&kind=topup`);
+          else location.assign(`/billing/fail?message=${encodeURIComponent(paid.message || "결제가 안 됐어요")}`);
+          return;
+        }
+      }
+      if (!buyerName.trim()) {
+        setError("결제자 이름을 입력해 주세요");
+        setBusy(false);
+        return;
+      }
+      if (!validPhone(buyerPhone)) {
+        setError("휴대폰 번호를 입력해 주세요");
+        setBusy(false);
+        return;
+      }
+      const intent = await fetch("/api/billing/intent", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind, plan: kind === "subscribe" ? spec.code : undefined }),
+      }).then((res) => res.json());
+      if (!intent.ok) {
+        if (intent.code === "ALREADY_SUBSCRIBED") {
+          location.assign("/billing");
+          return;
+        }
+        if (intent.error === "로그인해 주세요") {
+          sessionStorage.setItem("mj_next", location.pathname + location.search);
+          location.assign("/?view=login");
+          return;
+        }
+        setError(intent.message || intent.error || "결제 준비에 실패했어요");
+        setBusy(false);
+        return;
+      }
+      if (!intent.storeId || !intent.channelKey) {
+        setError("결제 설정이 아직 없어요");
+        setBusy(false);
+        return;
+      }
+      const origin = location.origin;
+      const PortOne = await import("@portone/browser-sdk/v2");
+      const issued = await PortOne.requestIssueBillingKey({
+        storeId: intent.storeId,
+        channelKey: intent.channelKey,
+        billingKeyMethod: "CARD",
+        issueId: intent.intentId,
+        issueName: topup ? "마중물ON 쇼츠 충전" : cardChange ? "마중물ON 카드 변경" : `${spec.name} 월 결제`,
+        displayAmount: amount,
+        currency: "KRW",
+        customer: {
+          customerId: intent.customerKey,
+          email: intent.customerEmail,
+          fullName: buyerName.trim() || intent.customerName || "사장님",
+          phoneNumber: digitsPhone(buyerPhone),
+        },
+        offerPeriod: { interval: "1m" },
+        redirectUrl: `${origin}/billing/success?intent=${encodeURIComponent(intent.intentId)}&customerKey=${encodeURIComponent(intent.customerKey)}`,
+      });
+      if (!issued) return;
+      if (issued.code !== undefined) {
+        setError(issued.message || "카드 등록을 완료하지 못했어요");
+        setBusy(false);
+        return;
+      }
+      if (!issued.billingKey || issued.billingKey === "NEEDS_CONFIRMATION") {
+        setError("카드 등록 결과를 확인하지 못했어요");
+        setBusy(false);
+        return;
+      }
+      const confirmed = await fetch("/api/billing/confirm", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          intentId: intent.intentId,
+          customerKey: intent.customerKey,
+          billingKey: issued.billingKey,
+        }),
+      }).then((res) => res.json());
+      if (!confirmed.ok) {
+        location.assign(`/billing/fail?message=${encodeURIComponent(confirmed.message || "결제가 안 됐어요")}`);
+        return;
+      }
+      location.assign(`/billing/success?amount=${confirmed.amount || amount}&receipt=${encodeURIComponent(confirmed.receiptUrl || "")}&kind=${encodeURIComponent(confirmed.kind || "")}&next=${encodeURIComponent(confirmed.nextBillingAt || "")}&cardCompany=${encodeURIComponent(confirmed.cardCompany || "")}&cardNumber=${encodeURIComponent(confirmed.cardNumber || "")}`);
+    } catch (caught) {
+      setError(portOneErrorMessage(caught));
+      setBusy(false);
+    }
   }
   const title = cardChange ? "카드 바꾸기" : topup ? "쇼츠 충전" : `${spec.name} · 월 결제`;
   const detail = topup ? "쇼츠 영상 5편" : cardChange ? "다음 결제부터 이 카드로 결제돼요" : `글 만들고 발행 월 ${spec.monthlyPosts}회 (하루 ${spec.createLimit}번) · 쇼츠 영상 월 ${spec.shortsPerMonth}편`;
@@ -254,9 +358,17 @@ export function CheckoutPage() {
         <section style={{ background: "#FFFFFF", border: "1px solid #E3E6EA", borderRadius: 16, padding: 18, display: "flex", flexDirection: "column", gap: 12 }}>
           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>결제 카드</h2>
           <div style={{ border: "1.5px dashed #9AA6B2", borderRadius: 12, padding: "18px 14px", background: "#FAFBFC", display: "flex", flexDirection: "column", alignItems: "center", gap: 8, textAlign: "center" }}>
-            <b style={{ fontSize: 15 }}>토스페이먼츠 카드 등록 창</b>
-            <span style={{ fontSize: 13, color: "#5B6270", lineHeight: 1.6 }}>아래 버튼을 누르면 토스페이먼츠 창이 열려요.<br />카드 번호는 토스페이먼츠가 받고, 마중물ON은 저장하지 않아요.</span>
+            <b style={{ fontSize: 15 }}>포트원 카드 등록 창</b>
+            <span style={{ fontSize: 13, color: "#5B6270", lineHeight: 1.6 }}>아래 버튼을 누르면 포트원 결제 창이 열려요.<br />카드 번호는 결제대행사가 받고, 마중물ON은 저장하지 않아요.</span>
           </div>
+          <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 700, color: "#5B6270" }}>
+            결제자 이름
+            <input value={buyerName} onChange={(event) => setBuyerName(event.target.value)} autoComplete="name" style={{ height: 44, border: "1px solid #D5DAE0", borderRadius: 10, padding: "0 12px", fontSize: 15, color: "#16181D" }} />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 700, color: "#5B6270" }}>
+            휴대폰 번호
+            <input value={buyerPhone} onChange={(event) => setBuyerPhone(event.target.value)} inputMode="tel" autoComplete="tel" placeholder="01012345678" style={{ height: 44, border: "1px solid #D5DAE0", borderRadius: 10, padding: "0 12px", fontSize: 15, color: "#16181D" }} />
+          </label>
           <p style={{ margin: 0, fontSize: 13, color: "#5B6270", lineHeight: 1.6 }}>결제하면 카드 영수증이 나와요. 사업자라면 이 영수증으로 부가세 공제를 받을 수 있어요.</p>
         </section>
         {cardChange ? null : (
@@ -285,36 +397,56 @@ export function CheckoutPage() {
         {error ? <p style={{ margin: 0, color: "#C2410C", fontSize: 14 }}>{error}</p> : null}
       </div>
       <div style={{ background: "#FFFFFF", borderTop: "1px solid #E3E6EA", padding: "12px 16px 22px" }}>
-        <button type="button" disabled={!ready || busy} onClick={() => void pay()} style={{ width: "100%", textAlign: "center", background: ready ? "#0B6E8A" : "#9AA6B2", color: "#FFFFFF", border: 0, fontWeight: 800, fontSize: 17, borderRadius: 14, padding: 16 }}>{cardChange ? "카드 바꾸기" : `카드 등록하고 ${money(amount)} 결제`}</button>
+        <button type="button" disabled={busy} onClick={() => void pay()} style={{ width: "100%", textAlign: "center", background: ready ? "#0B6E8A" : "#9AA6B2", color: "#FFFFFF", border: 0, fontWeight: 800, fontSize: 17, borderRadius: 14, padding: 16 }}>{cardChange ? "카드 바꾸기" : `카드 등록하고 ${money(amount)} 결제`}</button>
       </div>
     </>,
-    1070,
+    1220,
   );
 }
 
 export function SuccessPage() {
   usePublicV2();
-  const params = new URLSearchParams(location.search);
   const [view, setView] = useState<{ amount: string; next: string; card: string; receipt: string; name: string } | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
+    const params = new URLSearchParams(location.search);
     const intent = params.get("intent");
-    const authKey = params.get("authKey");
+    const billingKey = params.get("billingKey");
     const customerKey = params.get("customerKey");
-    if (!intent || !authKey || !customerKey) {
+    const failCode = params.get("code");
+    if (failCode) {
+      location.replace(`/billing/fail?message=${encodeURIComponent(params.get("message") || params.get("pgMessage") || "결제가 안 됐어요")}`);
+      return;
+    }
+    const fillFromMe = (receiptUrl: string) => {
+      const query = receiptUrl ? `?receipt=${encodeURIComponent(receiptUrl)}` : "";
+      void fetch(`/api/billing/me${query}`).then((res) => res.json()).then((data) => {
+        if (!data?.ok) return;
+        setView((current) => current ? {
+          ...current,
+          next: dateLabel(data.nextBillingAt) || dateLabel(data.plan?.nextBillingAt) || current.next,
+          card: current.card || (data.card ? `${data.card.company || "카드"} ••••${String(data.card.number || "").slice(-4)}` : ""),
+          receipt: current.receipt || String(data.payments?.[0]?.receiptUrl || ""),
+        } : current);
+      }).catch(() => {});
+    };
+    if (!intent || !billingKey || !customerKey) {
+      const cardCompany = params.get("cardCompany") || "";
+      const cardNumber = params.get("cardNumber") || "";
       setView({
         amount: money(Number(params.get("amount") || 0)),
-        next: "",
-        card: "",
+        next: dateLabel(params.get("next")),
+        card: cardCompany || cardNumber ? `${cardCompany || "카드"} ••••${cardNumber.slice(-4)}` : "",
         receipt: params.get("receipt") || "",
-        name: "쇼츠 충전",
+        name: params.get("kind") === "card_change" ? "카드 변경" : params.get("kind") === "subscribe" ? "월 결제" : "쇼츠 충전",
       });
+      fillFromMe(params.get("receipt") || "");
       return;
     }
     void fetch("/api/billing/confirm", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ intentId: intent, customerKey, authKey }),
+      body: JSON.stringify({ intentId: intent, customerKey, billingKey }),
     }).then((res) => res.json()).then((data) => {
       if (!data.ok) {
         location.replace(`/billing/fail?message=${encodeURIComponent(data.message || "결제가 안 됐어요")}`);
@@ -328,6 +460,7 @@ export function SuccessPage() {
         receipt: data.receiptUrl || "",
         name: data.kind === "topup" ? "쇼츠 충전" : data.kind === "card_change" ? "카드 변경" : "월 결제",
       });
+      if (!data.nextBillingAt) fillFromMe(String(data.receiptUrl || ""));
     }).catch(() => setError("결제 결과를 확인하지 못했어요."));
   }, []);
   return frame(
@@ -345,7 +478,7 @@ export function SuccessPage() {
           <Row k="결제 카드" v={view.card || "-"} last />
         </dl>
       ) : <p>결제 결과를 확인하고 있어요.</p>}
-      {view?.receipt ? <a href={view.receipt} style={{ textAlign: "center", border: "1px solid #D5DAE0", borderRadius: 12, padding: "12px 0", textDecoration: "none", color: "#3D434D", fontSize: 14, fontWeight: 700 }}>영수증 보기</a> : null}
+      {view?.receipt ? <a href={view.receipt} target="_blank" rel="noopener noreferrer" style={{ textAlign: "center", border: "1px solid #D5DAE0", borderRadius: 12, padding: "12px 0", textDecoration: "none", color: "#3D434D", fontSize: 14, fontWeight: 700 }}>영수증 보기</a> : null}
       <div style={{ flexGrow: 1 }} />
       <a href="/" style={{ display: "block", textAlign: "center", background: "#0B6E8A", color: "#FFFFFF", textDecoration: "none", fontWeight: 800, fontSize: 17, borderRadius: 14, padding: 16 }}>첫 글 만들러 가기</a>
       <p style={{ margin: 0, fontSize: 13, color: "#5B6270", textAlign: "center" }}>결제 내역과 해지는 우리 가게 → 요금제에서 할 수 있어요.</p>
@@ -364,7 +497,11 @@ function Row(props: { k: string; v: string; last?: boolean }) {
 
 export function FailPage() {
   usePublicV2();
-  const message = new URLSearchParams(location.search).get("message") || "카드사에서 결제를 받지 않았어요.";
+  const [message, setMessage] = useState("카드사에서 결제를 받지 않았어요.");
+  useEffect(() => {
+    const next = new URLSearchParams(location.search).get("message");
+    if (next) setMessage(next);
+  }, []);
   return frame(
     <div style={{ background: "#FFFFFF", minHeight: 844, display: "flex", flexDirection: "column", padding: "56px 20px 24px", gap: 24 }}>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, textAlign: "center" }}>
@@ -403,6 +540,7 @@ export function ManagePage() {
       void fetch("/api/billing/me").then((res) => res.json()).then((data) => { if (data.ok) setMe(data); });
     });
   }, []);
+  const prices = useCatalogPrices();
   const plan = me?.plan;
   const free = !plan;
   const postLimit = me?.usage.postsLimit || 5;
@@ -441,7 +579,7 @@ export function ManagePage() {
             <div style={{ height: 10, background: "#EEF0F2", borderRadius: 999 }}><div style={{ width: `${shortsLimit ? Math.min(100, (shortsUsed / shortsLimit) * 100) : 0}%`, height: 10, background: "#F2643A", borderRadius: 999 }} /></div>
             <span style={{ fontSize: 12, color: "#5B6270" }}>충전한 쇼츠 {me?.usage.topupShorts || 0}편 (이번 달이 지나면 사라져요)</span>
           </div>
-          <a href="/billing/checkout?plan=topup" style={{ textAlign: "center", border: "1.5px solid #0B6E8A", color: "#0B6E8A", borderRadius: 12, padding: "12px 0", textDecoration: "none", fontSize: 14, fontWeight: 700 }}>쇼츠 5편 충전 · {money(TOPUP.amount)}</a>
+          <a href="/billing/checkout?plan=topup" style={{ textAlign: "center", border: "1.5px solid #0B6E8A", color: "#0B6E8A", borderRadius: 12, padding: "12px 0", textDecoration: "none", fontSize: 14, fontWeight: 700 }}>쇼츠 5편 충전 · {money(prices.topup)}</a>
         </section>
         <section style={{ background: "#FFFFFF", border: "1px solid #E3E6EA", borderRadius: 16, padding: 18 }}>
           <h2 style={{ margin: "0 0 10px", fontSize: 16, fontWeight: 800 }}>결제 내역</h2>
@@ -452,7 +590,7 @@ export function ManagePage() {
                   <td style={{ padding: "8px 0" }}>{dateLabel(item.at)}</td>
                   <td>{item.name}</td>
                   <td style={{ textAlign: "right", fontWeight: 700 }}>{item.amountLabel}</td>
-                  <td style={{ textAlign: "right" }}>{item.receiptUrl ? <a href={item.receiptUrl}>보기</a> : ""}</td>
+                  <td style={{ textAlign: "right" }}>{item.receiptUrl ? <a href={item.receiptUrl} target="_blank" rel="noopener noreferrer">보기</a> : ""}</td>
                 </tr>
               ))}
             </tbody>

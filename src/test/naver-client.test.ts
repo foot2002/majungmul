@@ -225,3 +225,76 @@ it("server publish network failure is never replayed or switched to the PC", asy
   ).rejects.toThrow("서버의 네이버");
   expect(posts).toBe(1);
 });
+
+it("submits credentials only to the account connection and never replays a lost response", async () => {
+  const input = {
+    requestId: "connect-1234567890",
+    credentials: { username: "tester", password: "fixture-password" },
+  };
+  const calls = network(({ path }) => {
+    if (path === "/health") return reply(health);
+    if (path === "/auth/connect") return reply({ token: "guest", expires: Date.now() + 7200000 });
+    if (path === "/naver/connections") throw new Error("lost");
+    return reply({ kind: "connect", requestId: input.requestId, status: "done" });
+  });
+  const client = new NaverClient(false, false);
+  await expect(client.connectAccount(input)).rejects.toBeInstanceOf(ConnectorError);
+  await expect(client.lookup(input.requestId)).resolves.toMatchObject({ kind: "connect" });
+  expect(calls.filter((c) => c.method === "POST" && c.path.startsWith("/naver/"))).toEqual([
+    { path: "/naver/connections", method: "POST", token: "Bearer guest", body: input },
+  ]);
+  expect(JSON.stringify(sessionStorage)).not.toContain(input.credentials.password);
+});
+
+
+it("binds every scoped member request to the initiating member even after transport setup", async () => {
+  const requests: URL[]=[];
+  vi.stubGlobal("fetch",vi.fn(async (url:string)=>{
+    const parsed=new URL(url,location.origin); requests.push(parsed);
+    return reply(parsed.searchParams.get("op")==="config"?{enabled:true}:parsed.searchParams.get("op")==="connect"?{expires:Date.now()+7200000}:status);
+  }));
+  const client=new NaverClient(true,true,"/api/sns/naver",true,"initiating-member");
+  await client.status(); await client.connectAccount({requestId:"manual-connect-12345"}); await client.forget();
+  expect(requests.length).toBeGreaterThanOrEqual(5);
+  for(const url of requests) expect(url.searchParams.get("expectedUserId")).toBe("initiating-member");
+});
+
+it("shares remote ticket preparation between simultaneous list and panel reads scoped to the initiating member", async () => {
+  const connected: (string | null)[] = [];
+  let statuses = 0;
+  vi.stubGlobal("fetch", async (path: string) => {
+    const params = new URL(path, location.origin).searchParams;
+    if (params.get("op") === "config") return reply({ enabled: true });
+    if (params.get("op") === "connect") {
+      connected.push(params.get("expectedUserId"));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return reply({ expires: Date.now() + 7200000 });
+    }
+    statuses++;
+    return reply(status);
+  });
+  const client = (id: string) => new NaverClient(true, true, "/api/sns/naver", true, id);
+  await Promise.all([client("a").status(), client("a").status(), client("b").status()]);
+  expect(connected.sort()).toEqual(["a", "b"]);
+  expect(statuses).toBe(3);
+});
+
+it("coalesces the entire remote handshake when the list and panel would receive their config responses at different times", async () => {
+  let configs = 0,
+    tickets = 0;
+  vi.stubGlobal("fetch", async (path: string) => {
+    const params = new URL(path, location.origin).searchParams;
+    if (params.get("op") === "config") {
+      if (++configs === 2) await new Promise((resolve) => setTimeout(resolve, 15));
+      return reply({ enabled: true });
+    }
+    if (params.get("op") === "connect") {
+      tickets++;
+      return reply({ expires: Date.now() + 7200000 });
+    }
+    return reply(status);
+  });
+  const create = () => new NaverClient(false, true, "/api/sns/naver", true);
+  await Promise.all([create().status(), create().status()]);
+  expect(tickets).toBe(1);
+});

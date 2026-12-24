@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PLANS, TOPUP } from "@/billing/plans";
 import { AdminSupport } from "@/site/admin-support";
+import { AdminApiError, AdminLogoutButton, adminRequest } from "@/site/admin-auth";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -10,7 +10,8 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-type Section = "home" | "members" | "permissions" | "posts" | "settings" | "freeUse" | "payments" | "inquiries";
+type Section = "home" | "members" | "permissions" | "posts" | "settings" | "freeUse" | "payments" | "inquiries" | "partners" | "notices" | "faqs";
+const SUPPORT_SECTIONS = ["inquiries", "partners", "notices", "faqs"] as const;
 type Grant = {
   status: "active" | "inactive";
   period: "day" | "week" | "month" | "year" | "none";
@@ -33,6 +34,7 @@ type Service = Grant & {
   name: string;
   description: string;
   pointAmount: number;
+  price: number;
   monthlyPostLimit: number;
   storageLabel: "7일" | "1GB" | "5GB";
   makePriority: "normal" | "first";
@@ -85,7 +87,14 @@ const NAV_GROUPS: { id: Section; label: string }[][] = [
     { id: "posts", label: "글관리" },
     { id: "freeUse", label: "무료사용 로그" },
   ],
-  [{ id: "inquiries", label: "문의" }],
+  [
+    { id: "notices", label: "공지" },
+    { id: "faqs", label: "자주 묻는 질문" },
+  ],
+  [
+    { id: "inquiries", label: "문의" },
+    { id: "partners", label: "제휴" },
+  ],
 ];
 const PERIODS: { id: Grant["period"]; label: string }[] = [
   { id: "day", label: "1일" },
@@ -119,6 +128,7 @@ const EMPTY_SERVICE: Service = {
   createLimit: 1,
   editLimit: 3,
   pointAmount: 4,
+  price: 0,
   monthlyPostLimit: 30,
   storageLabel: "1GB",
   makePriority: "normal",
@@ -128,10 +138,7 @@ function memberChoiceLabel(member: Member) {
   return name === member.email ? member.email : `${name} · ${member.email}`;
 }
 function suggestedPaymentAmount(service: Service) {
-  if (service.code === "basic") return PLANS.basic.amount;
-  if (service.code === "pro") return PLANS.pro.amount;
-  if (service.code === "topup") return TOPUP.amount;
-  return 0;
+  return service.price || 0;
 }
 function paymentKindLabel(kind: string) {
   if (kind === "subscribe") return "첫 결제";
@@ -178,21 +185,15 @@ function payDay(value: string) {
   return new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 async function api(path: string, init?: RequestInit) {
-  const res = await fetch(path, {
-    credentials: "include",
-    headers: { "content-type": "application/json" },
-    ...init,
-  });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-  if (!res.ok || data.ok === false) throw new Error(data.error || "요청에 실패했어요");
-  return data;
+  return adminRequest(path, init);
 }
 
 function AdminPage() {
   const [section, setSection] = useState<Section>("home");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [gate, setGate] = useState<"loading" | "login" | "denied" | "ready" | "support">("loading");
+  const [gate, setGate] = useState<"loading" | "login" | "denied" | "error" | "ready" | "support">("loading");
+  const [gateAttempt, setGateAttempt] = useState(0);
   const [overview, setOverview] = useState<{ members: number; posts: number; services: number; recent: { email: string; name: string; createdAt: string }[] } | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [memberQuery, setMemberQuery] = useState("");
@@ -245,7 +246,7 @@ function AdminPage() {
 
   const load = useCallback(async (next: Section, extra = "") => {
     setError("");
-    if (next === "payments" || next === "inquiries") return;
+    if (next === "payments" || SUPPORT_SECTIONS.includes(next as (typeof SUPPORT_SECTIONS)[number])) return;
     const data = await api(`/api/admin?section=${next === "home" ? "overview" : next === "permissions" ? "members" : next}${extra}`);
     if (next === "home") setOverview((data as { overview: typeof overview }).overview);
     if (next === "members" || next === "permissions") {
@@ -266,23 +267,28 @@ function AdminPage() {
   }, []);
 
   useEffect(() => {
-    api("/api/admin?section=overview")
+    let active = true;
+    setGate("loading");
+    setError("");
+    adminRequest("/api/auth/admin", undefined, false)
       .then((data) => {
-        setOverview((data as { overview: typeof overview }).overview);
-        setGate("ready");
+        if (!active) return;
+        if (data["access"] === "admin") setGate("ready");
+        else if (data["access"] === "support") setGate("support");
+        else throw new Error("관리자 권한을 확인하지 못했어요.");
       })
       .catch((reason: Error) => {
-        api("/api/support/admin?status=received")
-          .then(() => {
-            setSection("inquiries");
-            setGate("support");
-          })
-          .catch(() => {
-            setGate(reason.message.includes("로그인") ? "login" : reason.message.includes("관리자") ? "denied" : "denied");
-            setError(reason.message);
-          });
+        if (!active) return;
+        if (reason instanceof AdminApiError && reason.status === 401) {
+          setGate("login");
+          window.location.replace("/admin/login");
+        } else {
+          setGate(reason instanceof AdminApiError && reason.status === 403 ? "denied" : "error");
+          setError(reason.message);
+        }
       });
-  }, []);
+    return () => { active = false; };
+  }, [gateAttempt]);
 
   useEffect(() => {
     if (gate !== "ready") return;
@@ -353,12 +359,13 @@ function AdminPage() {
   }
 
   if (gate === "loading") return <main className="admin-gate"><p>관리 화면을 확인하고 있어요.</p></main>;
-  if (gate === "support") return <AdminSupport />;
+  if (gate === "support") return <><header className="admin-support-session"><AdminLogoutButton /></header><AdminSupport /></>;
   if (gate !== "ready") {
     return (
       <main className="admin-gate">
         <h1>마중물ON 관리</h1>
         <p>{error || "관리자만 들어올 수 있어요."}</p>
+        {gate === "error" ? <button className="btn primary" onClick={() => setGateAttempt((value) => value + 1)}>다시 확인</button> : <a className="btn primary" href="/admin/login">관리자 계정으로 로그인</a>}
         <a className="btn primary" href="/">가게 화면으로</a>
       </main>
     );
@@ -379,11 +386,14 @@ function AdminPage() {
             </div>
           ))}
         </nav>
+        <AdminLogoutButton />
       </aside>
       <main className="admin-main">
         {error ? <p className="admin-alert" role="alert">{error}</p> : null}
         {notice ? <p className="admin-note">{notice}</p> : null}
-        {section === "inquiries" ? <AdminSupport /> : null}
+        {SUPPORT_SECTIONS.includes(section as (typeof SUPPORT_SECTIONS)[number]) ? (
+          <AdminSupport key={section} initialTab={section as (typeof SUPPORT_SECTIONS)[number]} hideTabs />
+        ) : null}
         {section === "home" && overview ? (
           <section className="stack">
             <h1>메인</h1>
@@ -858,6 +868,7 @@ function AdminPage() {
                   <thead>
                     <tr>
                       <th>이름</th>
+                      <th>금액</th>
                       <th>상태</th>
                       <th>글 만들고 발행</th>
                       <th>쇼츠 영상</th>
@@ -870,6 +881,7 @@ function AdminPage() {
                     {services.map((service) => (
                       <tr key={service.id}>
                         <td><b>{service.name}</b></td>
+                        <td>{service.price.toLocaleString("ko-KR")}원</td>
                         <td>{service.status === "active" ? "사용" : "중지"}</td>
                         <td>{postLimitLabel(service)}</td>
                         <td>{shortsLimitLabel(service)}</td>
@@ -890,7 +902,7 @@ function AdminPage() {
                         </td>
                       </tr>
                     ))}
-                    {loaded === "settings" && !services.length ? <tr><td colSpan={7}>등록한 서비스가 없어요.</td></tr> : null}
+                    {loaded === "settings" && !services.length ? <tr><td colSpan={8}>등록한 서비스가 없어요.</td></tr> : null}
                   </tbody>
                 </table>
               </div>
@@ -905,6 +917,7 @@ function AdminPage() {
                 <button className="btn sm" type="button" onClick={() => { setDraft(EMPTY_SERVICE); setServiceEditor(false); }}>닫기</button>
               </div>
               <label className="stack" style={{ gap: 6 }}><span className="lbl">이름</span><input className="inp" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+              <label className="stack" style={{ gap: 6 }}><span className="lbl">금액</span><input className="inp" type="number" min={0} max={10000000} value={draft.price} onChange={(event) => setDraft({ ...draft, price: Number(event.target.value) })} /></label>
               <div className="admin-service-areas">
                     <section className="admin-service-area">
                       <h3>상태</h3>
@@ -955,7 +968,7 @@ function AdminPage() {
                   </div>
               <div className="row" style={{ justifyContent: "flex-end" }}>
                 <button className="btn" type="button" onClick={() => { setDraft(EMPTY_SERVICE); setServiceEditor(false); }}>취소</button>
-                <button className="btn dark" type="button" onClick={() => save({ section: "service", id: draft.id || undefined, name: draft.name, description: draft.description, status: draft.status, createLimit: draft.createLimit, editLimit: draft.editLimit, pointAmount: draft.pointAmount, monthlyPostLimit: draft.monthlyPostLimit, storageLabel: draft.storageLabel, makePriority: draft.makePriority }, async () => { setDraft(EMPTY_SERVICE); setServiceEditor(false); await load("settings"); })}>{draft.id ? "수정 저장" : "서비스 등록"}</button>
+                <button className="btn dark" type="button" onClick={() => save({ section: "service", id: draft.id || undefined, name: draft.name, description: draft.description, status: draft.status, createLimit: draft.createLimit, editLimit: draft.editLimit, pointAmount: draft.pointAmount, price: draft.price, monthlyPostLimit: draft.monthlyPostLimit, storageLabel: draft.storageLabel, makePriority: draft.makePriority }, async () => { setDraft(EMPTY_SERVICE); setServiceEditor(false); await load("settings"); })}>{draft.id ? "수정 저장" : "서비스 등록"}</button>
               </div>
             </div>
           </div>

@@ -11,11 +11,21 @@ function memoryPoints(pointAmount: number) {
     { id: "expired", remaining: 5, created_at: new Date("2026-03-01T00:00:00.000Z") },
   ];
   const spent: string[] = [];
+  let pointLock = Promise.resolve();
+  let releasePointLock: (() => void) | undefined;
   const tag = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join(" ");
     // The application role can use existing tables but does not own them.
     if (/^\s*(alter|create|drop|grant|revoke|truncate)\b/i.test(text)) {
       throw Object.assign(new Error("must be owner of table services"), { code: "42501" });
+    }
+    if (text.includes("from users") && text.includes("for update")) {
+      const previous = pointLock;
+      let release!: () => void;
+      pointLock = new Promise(resolve => { release = resolve; });
+      await previous;
+      releasePointLock = release;
+      return [{ id: values[0] }];
     }
     if (text.includes("information_schema.columns")) return [{ exists: 1 }];
     if (text.includes("from member_service_grants")) {
@@ -65,7 +75,10 @@ function memoryPoints(pointAmount: number) {
     return [];
   };
   const db = Object.assign(tag, {
-    begin: async (run: (tx: Sql) => Promise<unknown>) => run(db as unknown as Sql),
+    begin: async (run: (tx: Sql) => Promise<unknown>) => {
+      try { return await run(tag as unknown as Sql); }
+      finally { releasePointLock?.(); releasePointLock = undefined; }
+    },
   });
   return { db: db as unknown as Sql, cycles, topups, spent };
 }
@@ -106,4 +119,15 @@ describe("spendPoints order and monthly refill", () => {
     expect(topups.map((item) => item.remaining)).toEqual([5, 5]);
     expect(balance.topupRemaining).toBe(5);
   });
+});
+
+
+it("does not report two successful spends when concurrent videos share the last allowance", async () => {
+  const { db, spent } = memoryPoints(0);
+  const results = await Promise.all([
+    spendPoints(db, "user-1", 4, new Date("2026-05-15T03:00:00.000Z")),
+    spendPoints(db, "user-1", 4, new Date("2026-05-15T03:00:00.000Z")),
+  ]);
+  expect(results.filter(result => result.ok)).toHaveLength(1);
+  expect(spent).toEqual(["topup:old:4"]);
 });

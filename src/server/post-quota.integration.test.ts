@@ -34,6 +34,13 @@ it.skipIf(process.env["TEST_MEMBER_DB"] !== "1")(
           update member_post_grants set status='active',create_limit=1,edit_limit=3
           where user_id=${id}::uuid
         `;
+          // Active trial grants take priority over the legacy base grant.
+          // Configure this fixture's effective bucket too; roll back both rows below.
+          await tx`
+          update member_service_grants g set create_limit=1,edit_limit=3
+          from services s
+          where g.user_id=${id}::uuid and s.id=g.service_id and s.code='trial'
+        `;
           const state = { profile: { name: "가게 저장 검증" }, posts: [] };
           await enforcePostQuota(tx, id, null, state);
           await tx`insert into shop_state(user_id,state) values(${id}::uuid,${tx.json(state)})`;

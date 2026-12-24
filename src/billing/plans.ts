@@ -177,11 +177,17 @@ export function renewOrderId(subscriptionId: string, periodStartAt: Date) {
   return `renew-${subscriptionId.slice(0, 8)}-${kstStamp(periodStartAt)}`;
 }
 
-export function upgradeAmount(now: Date, periodStartAt: Date, periodEnd: Date) {
+export function upgradeAmount(
+  now: Date,
+  periodStartAt: Date,
+  periodEnd: Date,
+  basicAmount = PLANS.basic.amount,
+  proAmount = PLANS.pro.amount,
+) {
   const total = periodEnd.getTime() - periodStartAt.getTime();
   if (total <= 0) return 0;
   const left = Math.max(0, periodEnd.getTime() - now.getTime());
-  const raw = ((PLANS.pro.amount - PLANS.basic.amount) * left) / total;
+  const raw = ((proAmount - basicAmount) * left) / total;
   const amount = Math.floor(raw / 10) * 10;
   return amount < UPGRADE_MIN_AMOUNT ? 0 : amount;
 }

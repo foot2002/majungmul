@@ -24,17 +24,23 @@ const status: AiStatus = {
 };
 beforeEach(() => {
   localStorage.clear();
+  window.history.replaceState({}, "", "/");
   vi.clearAllMocks();
 });
 
 describe("AI preferences and client adapter", () => {
-  it("selects an available provider and persists an explicit off choice", () => {
+  it("migrates the old off choice to a configured AI", () => {
     expect(resolveAiProvider(status)).toBe("openai");
     saveAiPreference("off");
     expect(readAiPreference()).toBe("off");
-    expect(resolveAiProvider(status)).toBe("off");
+    expect(resolveAiProvider(status)).toBe("openai");
     localStorage.setItem("majungmul-ai-provider", "invalid");
     expect(readAiPreference()).toBeNull();
+  });
+  it("keeps an available choice and replaces an unavailable choice", () => {
+    expect(resolveAiProvider(status, "openai")).toBe("openai");
+    expect(resolveAiProvider(status, "anthropic")).toBe("openai");
+    expect(resolveAiProvider({ ...status, providers: [] }, "openai")).toBe("off");
   });
   it("sends image data, task and selected provider without any API key", async () => {
     vi.mocked(requestAiJson).mockResolvedValue({
@@ -115,5 +121,20 @@ describe("AI preferences and client adapter", () => {
       }),
     ).rejects.toMatchObject({ name: "AbortError" });
     expect(requestAiJson).not.toHaveBeenCalled();
+  });
+});
+
+
+it("marks JSON generation as free mode without reading browser session cookies", async () => {
+  window.history.replaceState({}, "", "/?mode=guest");
+  vi.mocked(requestAiJson).mockResolvedValue({ ok: true, json: "{}", provider: "openai", model: "test" });
+  await createAiSample("openai").json("shorts", { task: "shortsScript" });
+  expect(requestAiJson).toHaveBeenCalledWith(expect.objectContaining({ headers: { "x-majungmul-mode": "guest" } }));
+});
+
+it.each([undefined, {}, { ok: true }, { ok: false }])("handles malformed RPC envelopes with a readable retry error: %j", async value => {
+  vi.mocked(requestAiJson).mockResolvedValue(value as never);
+  await expect(createAiSample("openai").json("shorts", { task: "shortsScript" })).rejects.toMatchObject({
+    name: "AiClientError", code: "unavailable", message: expect.stringContaining("다시 시도"),
   });
 });

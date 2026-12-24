@@ -39,14 +39,18 @@ type Material = {
   excluded?: boolean;
   faces?: boolean;
   faceApproved?: boolean;
+  faceCleared?: boolean;
   storePhoto?: boolean;
+  storePhotoAck?: boolean;
   status?: string;
 };
 type Flow = {
+  startedAt?: number | null;
   topic: string;
   photoMat: string | null;
   photo: string | null;
   photoAck?: boolean;
+  photoOnce?: string[];
   mats: string[];
   drafts: Record<string, { body?: string }>;
 };
@@ -65,11 +69,11 @@ export function promotionBrief(
         !!m &&
         m.src === "photo" &&
         !!m.thumb &&
-        !m.archived &&
-        !m.excluded &&
-        (!m.faces || !!m.faceApproved) &&
+        (!m.archived || !!(flow.photoOnce || []).includes(m.id)) &&
+        (!m.excluded || !!(flow.photoOnce || []).includes(m.id)) &&
+        (!m.faces || !!m.faceApproved || !!m.faceCleared) &&
         (m.status === "ready" || (m.id === flow.photoMat && m.status !== "error")) &&
-        (m.storePhoto !== false || (m.id === flow.photoMat && !!flow.photoAck)),
+        (m.storePhoto !== false || !!m.storePhotoAck || (m.id === flow.photoMat && !!flow.photoAck)),
     )
     .slice(0, MAX_PROMOTION_PHOTOS)
     .map((m) => ({
@@ -79,6 +83,7 @@ export function promotionBrief(
       example: !!m.example,
     }));
   return {
+    ...(flow.startedAt ? { recoveryId: String(flow.startedAt) } : {}),
     topic: flow.topic,
     name: profile.name,
     area: profile.area,

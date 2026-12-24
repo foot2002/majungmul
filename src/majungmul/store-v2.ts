@@ -1,4 +1,5 @@
 import { v2Icon } from "./v2-icons";
+import { weeklyHoursSentence, type DayHours, type WritingStyle } from "./shop-details";
 
 function esc(value: unknown) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] || ch));
@@ -221,6 +222,9 @@ export function viewV2Fill(input: {
   hoursSaved: string;
   hoursFree?: boolean;
   hoursText?: string;
+  hoursMode?: "uniform" | "weekly";
+  weeklyHours?: DayHours[];
+  writingStyle?: WritingStyle;
   traits: { key: string; label: string; options: string[]; selected: string[] }[];
   item: string;
   itemPh: string;
@@ -232,6 +236,7 @@ export function viewV2Fill(input: {
   tone: string;
   shop: string;
   doneBits: string[];
+  fieldHint?: string;
 }) {
   const edit = input.edit;
   const action = input.step >= 8 ? "homePhoto" : "v2FillNext";
@@ -240,21 +245,24 @@ export function viewV2Fill(input: {
   let body = "";
   if (input.step === 1) {
     body = `<div><h1>어떤 가게인가요?</h1><p>업종에 맞춰 질문과 글이 달라져요. 나중에 바꿀 수 있어요.</p></div>
-      <div class="mj-v2-picks">${input.industries.map((item) => `<button type="button" class="mj-v2-pick${input.industry === item.id ? " is-on" : ""}" data-act="setInd" data-v="${esc(item.id)}" role="radio" aria-checked="${input.industry === item.id}">
+      <div class="mj-v2-picks"${input.fieldHint === "industry" ? ` aria-invalid="true" aria-describedby="mj-hint-industry"` : ""}>${input.industries.map((item) => `<button type="button" class="mj-v2-pick${input.industry === item.id ? " is-on" : ""}" data-act="setInd" data-v="${esc(item.id)}" role="radio" aria-checked="${input.industry === item.id}">
         <span class="mj-v2-row-ico">${v2Icon(item.icon, 22)}</span>
         <span><b>${esc(item.label)}</b><span>${esc(item.desc)}</span></span>
         <i></i>
-      </button>`).join("")}</div>`;
+      </button>`).join("")}</div>${input.fieldHint === "industry" ? `<p class="mj-v2-fieldhint" id="mj-hint-industry" role="alert">업종을 먼저 골라 주세요</p>` : ""}`;
   } else if (input.step === 2) {
+    const shopInvalid = input.fieldHint === "shop" ? ` aria-invalid="true" aria-describedby="mj-hint-shop"` : "";
     body = `<div><h1>이름과 동네를 알려 주세요</h1><p>글 제목과 첫 문장에 들어가요.</p></div>
-      <label class="mj-v2-field"><span>${esc(input.nameLabel)}</span><input class="mj-v2-input" data-field="name" value="${esc(input.name)}" placeholder="예) 온기카페"></label>
-      <label class="mj-v2-field"><span>동네</span><input class="mj-v2-input" data-field="area" value="${esc(input.area)}" placeholder="예) 성수동"></label>
+      <label class="mj-v2-field"><span>${esc(input.nameLabel)}</span><input class="mj-v2-input" data-field="name" value="${esc(input.name)}" placeholder="예) 온기카페"${shopInvalid}></label>
+      <label class="mj-v2-field"><span>동네</span><input class="mj-v2-input" data-field="area" value="${esc(input.area)}" placeholder="예) 성수동"${shopInvalid}></label>
+      ${input.fieldHint === "shop" ? `<p class="mj-v2-fieldhint" id="mj-hint-shop" role="alert">가게 이름과 동네를 먼저 적어 주세요</p>` : ""}
       ${edit ? `<button type="button" class="mj-v2-textlink" data-act="v2Edit" data-v="3">영업시간 고치기 · ${esc(input.hoursSaved || "아직 없어요")}</button>` : ""}`;
   } else if (input.step === 3) {
     const sentence = input.hoursFree ? (input.hoursText || input.hoursSaved) : v2HoursSentence(input.hours);
     const presetOn = (open: string, close: string) => !input.hours.custom && input.hours.open === open && input.hours.close === close;
     const savedField = input.hoursFree ? `<label class="mj-v2-field"><span>지금 저장된 영업시간</span><input class="mj-v2-input" data-v2hoursfree value="${esc(input.hoursText || input.hoursSaved)}"></label><p class="mj-v2-helptext">이 문장은 칩으로 옮길 수 없어요. 아래를 고르면 새 영업시간으로 바뀌어요.</p>` : "";
-    body = `<div><h1>언제 문을 여나요?</h1></div>
+    const modeButtons=`<div class="mj-v2-chips">${chip('같은 시간으로',input.hoursMode!=='weekly','v2HoursMode','data-v="uniform"')}${chip('요일별로 다르게',input.hoursMode==='weekly','v2HoursMode','data-v="weekly"')}</div>`;
+    body = `<div><h1>언제 문을 여나요?</h1></div>${modeButtons}
       ${savedField ? `<div data-v2hours-free>${savedField}</div>` : ""}
       <div><b class="mj-v2-label">여는 날 <span>· 쉬는 날은 눌러서 끄세요</span></b>
         <div class="mj-v2-days">${V2_DAYS.map((day) => chip(day, input.hours.days.includes(day), "v2HourDay", `data-v="${day}"`)).join("")}</div>
@@ -270,6 +278,10 @@ export function viewV2Fill(input: {
       <button type="button" class="mj-v2-switchrow" data-act="v2Break" role="switch" aria-checked="${input.hours.breakOn}"><span>브레이크 타임이 있어요</span><i class="${input.hours.breakOn ? "is-on" : ""}"></i></button>
       ${input.hours.breakOn ? `<div class="mj-v2-times"><label><span class="sr">브레이크 시작</span><input class="mj-v2-input" type="time" data-v2hour="breakStart" value="${esc(input.hours.breakStart)}"></label><span>~</span><label><span class="sr">브레이크 끝</span><input class="mj-v2-input" type="time" data-v2hour="breakEnd" value="${esc(input.hours.breakEnd)}"></label></div>` : ""}
       <div class="mj-v2-preview"><span>글에는 이렇게 들어가요</span><b data-v2hours-preview>${esc(sentence || "여는 날과 시간을 모두 골라 주세요")}</b></div>`;
+    if(input.hoursMode==='weekly')body=`<div><h1>언제 문을 여나요?</h1><p>요일별로 영업시간과 휴무를 정해요. 닫는 시각이 이르면 다음 날로 표시돼요.</p></div>${modeButtons}
+      <div class="mj-v2-weekhours">${(input.weeklyHours||[]).map(row=>`<fieldset><legend>${row.day}요일</legend><button type="button" class="mj-v2-chip${row.closed?' is-on':''}" data-act="v2WeekClosed" data-v="${row.day}" aria-pressed="${row.closed}">휴무</button>
+      ${row.closed?'':`<div class="mj-v2-times"><label>여는 시각<input class="mj-v2-input" type="time" data-weekday="${row.day}" data-weekfield="open" value="${esc(row.open)}"></label><span>~</span><label>닫는 시각<input class="mj-v2-input" type="time" data-weekday="${row.day}" data-weekfield="close" value="${esc(row.close)}"></label></div><div class="mj-v2-times"><label>브레이크 시작 (선택)<input class="mj-v2-input" type="time" data-weekday="${row.day}" data-weekfield="breakStart" value="${esc(row.breakStart)}"></label><span>~</span><label>브레이크 끝 (선택)<input class="mj-v2-input" type="time" data-weekday="${row.day}" data-weekfield="breakEnd" value="${esc(row.breakEnd)}"></label></div>`}</fieldset>`).join('')}</div>
+      <div class="mj-v2-preview"><span>글에는 이렇게 들어가요</span><b data-v2hours-preview>${esc(weeklyHoursSentence(input.weeklyHours||[])||'각 요일의 시간이나 휴무를 정해 주세요')}</b></div>`;
   } else if (input.step === 4) {
     body = `<div><h1>우리 가게는 어떤 곳인가요?</h1></div>
       ${input.traits.map((group) => `<div><b class="mj-v2-label">${esc(group.label)}</b><div class="mj-v2-chips">${group.options.map((option) => chip(option, group.selected.includes(option), "fieldChip", `data-k="${esc(group.key)}" data-v="${esc(option)}"`)).join("")}</div></div>`).join("")}
@@ -281,7 +293,7 @@ export function viewV2Fill(input: {
       <div class="mj-v2-menulist">${input.menu.map((item, index) => `<div class="mj-v2-menurow"><span>${esc(item.name)}</span><b>${esc(item.price)}</b><button type="button" data-act="delMenu" data-i="${index}" aria-label="${esc(item.name)} 지우기">${v2Icon("x", 18)}</button></div>`).join("") || `<p class="mj-v2-helptext">아직 없어요. 사진으로 채우거나 직접 추가하세요.</p>`}</div>
       <div class="mj-v2-menuadd">
         <label class="sr" for="mName">${esc(input.item)} 이름</label><input id="mName" class="mj-v2-input" placeholder="${esc(input.itemPh)}">
-        <label class="mj-v2-price"><span class="sr">가격</span><input id="mPrice" class="mj-v2-input" inputmode="numeric" placeholder="가격"><span>원</span></label>
+        <label class="mj-v2-price"><span class="sr">가격</span><input id="mPrice" class="mj-v2-input" inputmode="text" placeholder="8,000~12,000 또는 5,000원부터"><span>원</span></label>
         <button type="button" class="mj-v2-save" data-act="addMenu">추가</button>
       </div>`;
   } else if (input.step === 6) {
@@ -298,8 +310,10 @@ export function viewV2Fill(input: {
     ];
     body = `<div><h1>어떤 말투로 쓸까요?</h1><p>예시 문장을 보고 골라 주세요.</p></div>
       <div class="mj-v2-picks">${tones.map(([id, label, desc, sample]) => `<button type="button" class="mj-v2-pick${input.tone === id ? " is-on" : ""}" data-act="tone" data-v="${id}" role="radio" aria-checked="${input.tone === id}"><span><b>${label}</b><span>${desc}</span><em>${sample}</em></span><i></i></button>`).join("")}</div>`;
+    body+=`<label class="mj-v2-field"><span>내가 쓴 글 예시 (선택)</span><textarea class="mj-v2-input" rows="5" data-writing="examples" maxlength="4000" placeholder="평소 고객에게 쓰는 글을 붙여 넣어 주세요">${esc(input.writingStyle?.examples||'')}</textarea></label>
+      <label class="mj-v2-field"><span>글쓰기 지침 (선택)</span><textarea class="mj-v2-input" rows="3" data-writing="instructions" maxlength="1000" placeholder="예) 짧은 문장과 존댓말, 이모지는 한 개만">${esc(input.writingStyle?.instructions||'')}</textarea></label><p class="mj-v2-helptext">내 가게의 글과 쇼츠에만 참고해요. 예시의 옛 가격이나 행사 내용은 그대로 가져오지 않아요.</p>`;
   } else {
-    body = `<div class="mj-v2-done"><span>${v2Icon("check", 36, 2.6)}</span><h1>준비 끝!</h1><p>이제 글이 ${esc(input.shop || "우리 가게")}답게 나와요. 정보는 우리 가게에서 언제든 고칠 수 있어요.</p><div class="mj-v2-donebits">${input.doneBits.map((bit) => `<span class="mj-v2-pill">${esc(bit)}</span>`).join("")}</div><button type="button" class="mj-v2-textlink" data-act="v2FillLater">우리 가게 보기</button></div>`;
+    body = `<div class="mj-v2-done"><span>${v2Icon("check", 36, 2.6)}</span><h1>준비 끝!</h1><p>이제 글이 ${esc(input.shop || "우리 가게")}답게 나와요. 정보는 우리 가게에서 언제든 고칠 수 있어요.</p><div class="mj-v2-donebits">${input.doneBits.map((bit) => `<span class="mj-v2-pill">${esc(bit)}</span>`).join("")}</div><button type="button" class="mj-v2-outline" data-act="v2Panel" data-v="channels">채널 연결하기</button><button type="button" class="mj-v2-textlink" data-act="v2FillLater">우리 가게 보기</button></div>`;
   }
   return flowShell({ title: "가게 정보", later: !edit && input.step < 8, back, step: input.step, edit, body, action, actionLabel, save: input.save });
 }
@@ -319,6 +333,7 @@ export function viewV2StorePanel(input: {
   ai: string;
   aiBusy: boolean;
   aiNote: string;
+  aiProviders?: { id: string; configured: boolean }[];
 }) {
   const titles = { extra: "더 알려 주기", sns: "SNS 주소", stories: "가게 이야기", words: "쓰지 말 표현", channels: "채널 연결", ai: "글 쓰는 AI" };
   let body = "";
@@ -342,33 +357,30 @@ export function viewV2StorePanel(input: {
       <div class="mj-v2-chips">${input.suggest.map((word) => chip(`＋ ${word}`, false, "v2BanSuggest", `data-v="${esc(word)}"`)).join("")}</div>
       <p class="mj-v2-helptext">고친 내용은 바로 저장돼요.</p>`;
   } else if (input.kind === "channels") {
-    body = `<div class="mj-v2-lock">${v2Icon("lock", 20)}<span>비밀번호는 받지 않아요. 블로그는 복사해서 올리고, SNS는 공식 로그인 화면에서 허용만 하면 돼요.</span></div>
+    body = `<div class="mj-v2-lock">${v2Icon("lock", 20)}<span>네이버는 로그인과 보안인증을 완료하면 연결돼요. 다른 SNS는 공식 로그인 화면에서 연결을 허용해 주세요. 연결 후 올리기 화면에서 스위치를 켜고 게시할 수 있어요.</span></div>
       <section class="mj-v2-home-card">
-        <h2>직접 올리는 곳</h2>
-        <div class="mj-v2-channel"><span class="mj-v2-mark" style="background:#03C75A">N</span><div>
-          <b>네이버 블로그</b><span>글을 복사해서 블로그에 붙여 넣어요</span>
-          <label class="mj-v2-field"><span class="sr">블로그 주소</span><input class="mj-v2-input" data-sns="blog" value="${esc(input.blogUrl)}" placeholder="예) https://blog.naver.com/store" inputmode="url"></label>
-          <a class="mj-v2-chlink" href="/guide/accounts/blog">블로그 만드는 법 ›</a>
-        </div></div>
+        <h2>플레이스 연결</h2>
         <div class="mj-v2-channel"><span class="mj-v2-mark" style="background:#03C75A">P</span><div>
           <b>플레이스 소식</b><span>스마트플레이스에서 블로그를 한 번 연결해 두면, 블로그 글이 소식에 떠요</span>
           <button type="button" class="mj-v2-switchrow" data-act="v2Place" role="switch" aria-checked="${input.placeOn}"><span>연결해 두었어요</span><i class="${input.placeOn ? "is-on" : ""}"></i></button>
-          <a class="mj-v2-chlink" href="/guide/accounts/smartplace">연결 방법 보기 ›</a>
+          <a class="mj-v2-chlink" href="/guide/accounts/smartplace" target="_blank" rel="noopener noreferrer">연결 방법 보기 ›</a>
         </div></div>
       </section>
       <section class="mj-v2-home-card">
         <h2>바로 올리는 곳</h2>
         ${input.channels.map((item) => `<button type="button" class="mj-v2-row" data-act="openChannelCred" data-v="${esc(item.id)}"><span class="mj-v2-mark" style="background:${esc(item.color)}">${esc(item.mark)}</span><span><b>${esc(item.name)}</b><span>${esc(item.detail)}</span></span><em class="mj-v2-chstate">${esc(item.state)}</em></button>`).join("")}
-        <a class="mj-v2-chlink" href="/guide/accounts">계정이 없나요? 만드는 법 보기 ›</a>
+        <a class="mj-v2-chlink" href="/guide/accounts" target="_blank" rel="noopener noreferrer">계정이 없나요? 만드는 법 보기 ›</a>
       </section>`;
   } else {
     const options = [
       ["anthropic", "깔끔하게", "Claude · 정보가 정확하고 차분한 글", "“직접 담근 유자청으로 만든 따뜻한 유자 라떼예요.”"],
       ["openai", "재치 있게", "ChatGPT · 눈에 띄는 첫 문장", "“추운 날, 손이 먼저 찾는 그 한 잔!”"],
-      ["off", "AI 없이 예시 문구만", "글을 직접 쓰실 때", ""],
     ];
-    body = `<p class="mj-v2-helptext">블로그·인스타 같은 글을 쓸 때 쓰는 AI예요. 쇼츠 대본 느낌은 쇼츠 설정에서 따로 골라요.</p>
-      <div class="mj-v2-picks">${options.map(([id, label, desc, sample]) => `<button type="button" class="mj-v2-pick${input.ai === id ? " is-on" : ""}" data-act="v2Ai" data-v="${id}" role="radio" aria-checked="${input.ai === id}" ${input.aiBusy ? "disabled" : ""}><span><b>${label}</b><span>${desc}</span>${sample ? `<em>${sample}</em>` : ""}</span><i></i></button>`).join("")}</div>
+    body = `<p class="mj-v2-helptext">가게 정보와 쓰지 말 표현을 반영해 글을 쓰는 AI예요. 쇼츠 대본 느낌은 쇼츠 설정에서 따로 골라요.</p>
+      <div class="mj-v2-picks">${options.map(([id, label, desc, sample]) => {
+        const unavailable = input.aiProviders && !input.aiProviders.some((p) => p.id === id && p.configured);
+        return `<button type="button" class="mj-v2-pick${input.ai === id ? " is-on" : ""}" data-act="v2Ai" data-v="${id}" role="radio" aria-checked="${input.ai === id}" ${input.aiBusy || unavailable ? "disabled" : ""}><span><b>${label}</b><span>${desc}${unavailable ? " · 연결 설정 필요" : ""}</span>${sample ? `<em>${sample}</em>` : ""}</span><i></i></button>`;
+      }).join("")}</div>
       <button type="button" class="mj-v2-outline" data-act="testAi" ${input.aiBusy || input.ai === "off" ? "disabled" : ""}>잘 되는지 확인하기 · AI 1번 사용</button>
       ${input.aiNote ? `<p class="mj-v2-helptext" role="status">${esc(input.aiNote)}</p>` : ""}
       <p class="mj-v2-helptext">AI를 쓰면 가게 정보와 고른 자료가 그 AI에 전달돼요.</p>`;

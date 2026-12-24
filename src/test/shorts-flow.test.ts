@@ -7,8 +7,19 @@ const mocks = vi.hoisted(() => ({
   charge: vi.fn(),
   config: vi.fn(),
   script: vi.fn(),
+  scopeKey: (scope: { owner: string; briefKey: string; mode: string; recoveryId?: string }) => JSON.stringify([scope.owner, scope.recoveryId || scope.briefKey, scope.mode]),
+  completions: new Map<string, object>(),
+}));
+vi.mock("@/majungmul/shorts-completion-cache", () => ({
+  cacheShortsCompletion: async (scope: unknown, value: object) => { mocks.completions.set(mocks.scopeKey(scope as { owner: string; briefKey: string; mode: string; recoveryId?: string }), { ...value, settled: false }); },
+  readShortsCompletion: async (scope: unknown) => mocks.completions.get(mocks.scopeKey(scope as { owner: string; briefKey: string; mode: string; recoveryId?: string })) || null,
+  markShortsCompletionSettled: async (scope: unknown) => {
+    const value = mocks.completions.get(mocks.scopeKey(scope as { owner: string; briefKey: string; mode: string; recoveryId?: string }));
+    if (value) mocks.completions.set(mocks.scopeKey(scope as { owner: string; briefKey: string; mode: string; recoveryId?: string }), { ...value, settled: true });
+  },
 }));
 vi.mock("@/lib/ai/client", () => ({
+  aiRequestHeaders: () => new URLSearchParams(location.search).get("mode") === "guest" ? { "x-majungmul-mode": "guest" } : {},
   getAiConfiguration: mocks.config,
   resolveAiProvider: () => "openai",
   createAiSample: () => ({ json: mocks.script }),
@@ -32,6 +43,7 @@ vi.mock("@/lib/ai/shorts-functions", () => ({
     value: { state: "ready", url: "https://example.com/scene.mp4" },
   }),
   chargeFinishedShorts: mocks.charge,
+  beginShortsCompletion: async ({ data }: { data: { requestId: string } }) => ({ ok: true, requestId: data.requestId }),
 }));
 vi.mock("@/majungmul/shorts-video", async (original) => ({
   ...(await original<typeof import("@/majungmul/shorts-video")>()),
@@ -47,6 +59,10 @@ vi.mock("@/majungmul/shorts-renderer", () => ({
   shortsTimeline: () => [],
   prepareShortsAudio: async () => ({ state: "running", close: async () => {} }),
   recordReferenceShorts: mocks.record,
+  holdShortsScreen: async () => false,
+  releaseShortsScreen: () => {},
+  shortsScreenHeld: () => false,
+  shortsWakeLockSupported: () => false,
 }));
 
 const key = "8ed744ce-f84f-4ec6-b09d-83ed8d4ca00c";
@@ -63,6 +79,7 @@ let completeRecording: (value: ReturnType<typeof recording>) => void;
 beforeEach(() => {
   vi.resetModules();
   left = 2;
+  mocks.completions.clear();
   window.history.replaceState(null, "", "/?mode=guest");
   mocks.config.mockReset().mockResolvedValue({
     environment: "dev",
@@ -505,10 +522,104 @@ it.each(["making", "done"])(
     await waitFor(() => expect(el("[data-act=v2Resume][data-v=continue]")).toBeInTheDocument());
     fireEvent.click(el("[data-act=v2Resume][data-v=continue]"));
     await waitFor(() => expect(el("[data-act=v2Resume][data-v=continue]")).toBeNull());
-    expect(studio.shortsStudioSnapshot()).toMatchObject({ busy: false, resultUrl: "" });
+    await waitFor(() => expect(studio.shortsStudioSnapshot()).toMatchObject({ busy: false, restoringCompletion: false }));
     expect(document.body.textContent).not.toContain("쇼츠를 만들고 있어요");
-    expect(el("[data-act=shortsGenerate]")).toBeInTheDocument();
+    if (state === "done") await expectDone();
+    else {
+      expect(studio.shortsStudioSnapshot().resultUrl).toBe("");
+      await waitFor(() => expect(el("[data-act=shortsGenerate]")).toBeInTheDocument());
+    }
     expect(mocks.record).toHaveBeenCalledOnce();
     expect(mocks.charge).toHaveBeenCalledTimes(state === "done" ? 1 : 0);
   },
 );
+
+
+it("recovers a charged video's lost response after leaving and resuming the flow", async () => {
+  const studio = await openSettings();
+  mocks.charge.mockRejectedValueOnce(new Error("completion response lost"));
+  await startRecording();
+  completeRecording(recording());
+  await waitFor(() => expect(studio.shortsStudioSnapshot()).toMatchObject({ busy: false, completionPending: true }));
+  const request = mocks.charge.mock.calls[0]![0];
+  fireEvent.click(el("[data-act=v2Menu]"));
+  await waitFor(() => expect(el("[data-act=v2Leave]")).toBeInTheDocument());
+  fireEvent.click(el("[data-act=v2Leave]"));
+  await waitFor(() => expect(el("[data-act=v2Resume][data-v=continue]")).toBeInTheDocument());
+  fireEvent.click(el("[data-act=v2Resume][data-v=continue]"));
+  await waitFor(() => expect(el("[data-act=shortsGenerate]")).toHaveTextContent("완료 확인 다시 시도"));
+  fireEvent.click(el("[data-act=shortsGenerate]"));
+  await expectDone();
+  expect(mocks.record).toHaveBeenCalledOnce();
+  expect(mocks.charge.mock.calls[1]![0]).toEqual(request);
+});
+
+it.each(['image','settings'])('failed shorts screen can navigate to %s', async target => {
+  const studio=await openSettings();
+  mocks.record.mockRejectedValueOnce(new Error('서버 연결을 확인하지 못했어요.'));
+  fireEvent.click(el('[data-act=shortsGenerate]'));
+  await waitFor(() => expect(studio.shortsStudioSnapshot().error).toBe('서버 연결을 확인하지 못했어요.'));
+  expect(document.body.textContent).toContain('쇼츠를 다 만들지 못했어요');
+  fireEvent.click(el(`[data-act=v2Shorts][data-v=${target}]`));
+  await waitFor(() => expect(document.body.textContent).toContain(target==='image'?'어떤 사진을 올릴까요?':'이 설정으로 쇼츠 만들기'));
+});
+
+
+it('full app reload restores a charged video-mode completion', async () => {
+  const first=await openSettings('video');
+  mocks.record.mockResolvedValueOnce(recording());
+  fireEvent.click(el('[data-act=shortsGenerate]'));
+  await waitFor(() => expect(first.shortsStudioSnapshot().resultUrl).toBeTruthy());
+  expect(mocks.charge).toHaveBeenCalledTimes(1);
+  first.clearShortsStudio();
+  removeListeners();
+  vi.resetModules();
+  document.body.innerHTML=SHELL_HTML;
+  const {startMajungmul}=await import('@/majungmul/app');
+  startMajungmul();
+  const next=await import('@/majungmul/shorts-studio');
+  await waitFor(() => expect(next.shortsStudioSnapshot().shortsLeft).toBe(left));
+  await waitFor(() => expect(next.shortsStudioSnapshot().restoringCompletion).toBe(false));
+  expect(next.shortsStudioSnapshot().resultUrl, JSON.stringify(next.shortsStudioSnapshot())).toBeTruthy();
+});
+
+it("shows the actual failure detail and the stage that stopped", async () => {
+  const studio = await openSettings();
+  mocks.record.mockRejectedValueOnce(new Error("취소 여부를 확인하지 못했어요. 다시 확인해 주세요."));
+  fireEvent.click(el("[data-act=shortsGenerate]"));
+  await waitFor(() => expect(studio.shortsStudioSnapshot().busy).toBe(false));
+  await waitFor(() => expect(document.body.textContent).toContain("취소 여부를 확인하지 못했어요. 다시 확인해 주세요."));
+  expect(studio.shortsStudioSnapshot().stage).toContain("영상 합성");
+  expect(document.querySelector(".mj-v2-stages .is-fail b")?.textContent).toBe("합치기");
+});
+
+it("allows leaving a settlement failure while preserving the same completed video", async () => {
+  const studio = await openSettings("video");
+  mocks.charge.mockRejectedValueOnce(new Error("완료 응답을 받지 못했어요"));
+  mocks.record.mockResolvedValueOnce(recording());
+  fireEvent.click(el("[data-act=shortsGenerate]"));
+  await waitFor(() => expect(studio.shortsStudioSnapshot()).toMatchObject({ busy: false, completionPending: true }));
+  const receipt = mocks.charge.mock.calls[0]![0];
+  fireEvent.click(el("[data-act=v2Shorts][data-v=settings]"));
+  await waitFor(() => expect(el("[data-act=shortsCaption]" )).toBeDisabled());
+  expect(studio.shortsStudioSnapshot().completionPending).toBe(true);
+  expect(el("[data-act=shortsGenerate]")).toHaveTextContent("완료 확인 다시 시도");
+  fireEvent.click(el("[data-act=shortsGenerate]"));
+  await expectDone();
+  expect(mocks.record).toHaveBeenCalledOnce();
+  expect(mocks.charge.mock.calls[1]![0]).toEqual(receipt);
+});
+
+it("shows a new failure even if the previous identical error was acknowledged", async () => {
+  const studio = await openSettings();
+  mocks.record.mockRejectedValue(new Error("다시 연결해 주세요"));
+  fireEvent.click(el("[data-act=shortsGenerate]"));
+  await waitFor(() => expect(studio.shortsStudioSnapshot().error).toBe("다시 연결해 주세요"));
+  fireEvent.click(el("[data-act=v2Shorts][data-v=settings]"));
+  await waitFor(() => expect(document.body.textContent).toContain("이 설정으로 쇼츠 만들기"));
+  expect(studio.shortsStudioSnapshot().errorAcknowledged).toBe(true);
+  fireEvent.click(el("[data-act=shortsGenerate]"));
+  await waitFor(() => expect(mocks.record).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(document.body.textContent).toContain("쇼츠를 다 만들지 못했어요"));
+  expect(studio.shortsStudioSnapshot().errorAcknowledged).toBe(false);
+});

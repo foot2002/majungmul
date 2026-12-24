@@ -38,7 +38,7 @@ export const HELP_FAQ: HelpFaq[] = [
     frequent: true,
     question: "블로그에는 어떻게 올리나요?",
     answer:
-      "글 확인 화면에서 블로그를 고르면 제목 복사, 본문 복사, 네이버 블로그 열기가 나와요. 붙여 넣은 뒤 ‘네이버에 올렸어요’를 눌러 주세요.",
+      "올리기 화면에서 네이버 연결하기를 누르고 필요한 로그인과 보안인증을 완료해 주세요. 연결된 뒤 네이버 스위치를 켜고 올리기를 누르면 글과 사진을 게시해요.",
   },
   {
     id: "sns",
@@ -46,7 +46,7 @@ export const HELP_FAQ: HelpFaq[] = [
     frequent: false,
     question: "인스타그램·페이스북·유튜브에 바로 올라가나요?",
     answer:
-      "공식 연결이 준비된 채널은 올리기 화면에서 연결한 뒤 올려요. 준비 중으로 보이면 글을 복사해서 직접 올려 주세요.",
+      "올리기 화면에서 계정을 연결한 뒤 스위치를 켜고 올리기를 눌러 주세요. 네이버는 필요한 로그인과 보안인증을 완료하면 연결돼요.",
   },
   {
     id: "shorts-fail",
@@ -54,7 +54,7 @@ export const HELP_FAQ: HelpFaq[] = [
     frequent: true,
     question: "쇼츠가 만들어지지 않아요",
     answer:
-      "화면을 새로 고친 뒤 다시 해 보세요. 영상이 다 만들어지기 전에 멈추면 쇼츠 횟수는 빠지지 않아요. 계속 안 되면 ‘문의 남기기’에서 오류 신고로 알려 주세요. 보고 있던 화면이 함께 전달돼요.",
+      "화면을 새로 고친 뒤 다시 해 보세요. 영상이 다 만들어지기 전에 멈추면 쇼츠 생성 횟수는 차감되지 않아요. 계속 안 되면 소통하기 › 문의에서 알려 주세요. 보고 있던 화면이 함께 전달돼요.",
   },
   {
     id: "shorts-more",
@@ -83,7 +83,7 @@ export const HELP_FAQ: HelpFaq[] = [
     category: "요금·결제",
     frequent: false,
     question: "환불은 어떻게 하나요?",
-    answer: "소통하기 ‘문의 남기기’에서 결제·환불로 남겨 주세요.",
+    answer: "소통하기 › 문의에서 결제·환불로 남겨 주세요.",
   },
   {
     id: "password",
@@ -102,7 +102,7 @@ export const HELP_FAQ: HelpFaq[] = [
   },
 ];
 
-export function helpFaqFor(chip: string): HelpFaq[] {
-  if (chip === "자주 묻는") return HELP_FAQ.filter((item) => item.frequent);
-  return HELP_FAQ.filter((item) => item.category === chip);
+export function helpFaqFor(chip: string, items: readonly HelpFaq[] = HELP_FAQ): HelpFaq[] {
+  if (chip === "자주 묻는") return items.filter((item) => item.frequent);
+  return items.filter((item) => item.category === chip);
 }

@@ -293,18 +293,15 @@ export const withRemoteControls = (Base) => class extends Base {
       context.remoteInputBusy = false;
     }
   }
-  async release(job, remember) {
+  async release(job, remember, guestProfile) {
     const current = [...this.drivers.values()].find(c => c.remoteJobId === job.id);
     if (["done", "failed", "cancelled", "uncertain"].includes(job.status))
       current?.authTrace?.record({ phase: "job_finished", status: job.status });
     current?.authTrace?.stop();
     closeClickObserver(current);
+    if (guestProfile) return super.release(job, remember, guestProfile);
     if (!remember) return super.close(job);
-    const context = this.drivers.get(job.owner);
-    if (context) {
-      await quitDriver(context.driver);
-      this.drivers.delete(job.owner);
-    }
+    await this.parkMember(job);
   }
   async shutdown() {
     for (const context of this.drivers.values()) {

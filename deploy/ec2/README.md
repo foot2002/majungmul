@@ -204,6 +204,8 @@ MAJUNGMUL_SSH_KEY=/path/to/key.pem npm run release:dev
 
 검증 결과 재사용은 이 실행에서 확인한 정확한 파일 트리에 한정한다.
 실제 네이버 로그인·추가 인증·공개 발행은 자동 검증에 포함되지 않는다.
+실제 미디어 합성 테스트는 기본 검증에서 제외하며 별도 실행 옵션이 필요하다.
+영상 렌더링은 `SHORTS_RENDER_FIXTURE`, 음악 합성은 `SHORTS_AUDIO_FIXTURE`가 `1`일 때만 실행된다.
 인증이나 발행 작업이 진행 중이면 배포를 중단하며, 완료 후 같은 명령을 다시 실행한다.
 배포만 실패했다면 Git의 머지는 보존된다. 원인을 해결한 뒤 재배포한다.
 
@@ -226,6 +228,26 @@ MAJUNGMUL_SSH_KEY=/path/to/key.pem bash deploy/ec2/deploy.sh prod
 
 각 서버 릴리스의 `release.json`에는 배포 환경, 브랜치, 전체 커밋 ID, 파일 트리 ID,
 빌드 시간이 기록된다. 환경파일과 API 키는 포함하지 않는다.
+
+### 서버 쇼츠 합성 준비
+
+Node 빌드는 `@napi-rs/canvas`를 사용한다. `build:ec2`는 빌드한 PC의 전용 네이티브 패키지를
+런타임 의존성 목록에서 제외하고, 배포 스크립트는 새 릴리스 디렉터리에서 서버 OS/CPU에 맞는
+바이너리를 설치한다. 실행 중인 릴리스를 바꾸기 전에 canvas, 한글 글꼴, FFmpeg의
+libx264/AAC 인코더를 확인하며 실패하면 전환하지 않는다.
+
+FFmpeg는 서버 PATH에 미리 설치해야 한다. 개발서버의 Amazon Linux 패키지 저장소에 없는 경우
+사용한 설치 명령은 다음과 같다. 이미 FFmpeg가 있으면 기존 경로와 인코더 지원을 먼저 확인한다.
+
+```sh
+sudo mkdir -p /opt/majungmul-tools/ffmpeg-5.3.0
+sudo npm --prefix /opt/majungmul-tools/ffmpeg-5.3.0 install --save-exact --no-audit --no-fund ffmpeg-static@5.3.0
+sudo ln -s /opt/majungmul-tools/ffmpeg-5.3.0/node_modules/ffmpeg-static/ffmpeg /usr/local/bin/ffmpeg
+ffmpeg -hide_banner -encoders
+```
+
+작업 데이터는 기존 서비스 `StateDirectory`의 `mj-shorts-v1` 아래에 저장해 릴리스 교체와 분리한다.
+실제 SNS 게시 및 유료 생성 검증은 배포 상태 검사에 포함하지 않는다.
 
 이 스크립트 자체도 운영에 사용할 `main`에 반영되어 있어야 한다.
 `main` 반영 및 운영 버전 교체는 이번 환경 분리와 별도로 수행한다.

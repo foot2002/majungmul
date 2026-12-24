@@ -54,6 +54,8 @@ export type NoticeStore = {
   getAdmin(id: string): Promise<Notice | null>;
   save(draft: NoticeDraft): Promise<Notice>;
   hide(id: string): Promise<boolean>;
+  publish(id: string): Promise<boolean>;
+  remove(id: string): Promise<boolean>;
 };
 
 export function createPostgresNoticeStore(db = getDb()): NoticeStore {
@@ -88,7 +90,7 @@ export function createPostgresNoticeStore(db = getDb()): NoticeStore {
           update notices set
             category = ${draft.category}, title = ${title}, body = ${body}, is_important = ${draft.isImportant},
             show_from = ${draft.showFrom}, show_until = ${draft.showUntil},
-            published_at = coalesce(published_at, now()), hidden_at = null, updated_at = now()
+            published_at = coalesce(published_at, now()), updated_at = now()
           where id = ${draft.id}::uuid
           returning *
         `;
@@ -105,6 +107,21 @@ export function createPostgresNoticeStore(db = getDb()): NoticeStore {
     },
     async hide(id) {
       const rows = await db`update notices set hidden_at = now(), updated_at = now() where id = ${id}::uuid returning id`;
+      return rows.length > 0;
+    },
+    async publish(id) {
+      const rows = await db`
+        update notices set
+          hidden_at = null,
+          published_at = coalesce(published_at, now()),
+          updated_at = now()
+        where id = ${id}::uuid
+        returning id
+      `;
+      return rows.length > 0;
+    },
+    async remove(id) {
+      const rows = await db`delete from notices where id = ${id}::uuid returning id`;
       return rows.length > 0;
     },
   };
@@ -146,7 +163,6 @@ export function createMemoryNoticeStore(rows: Notice[] = []): NoticeStore & { ro
           showFrom: draft.showFrom,
           showUntil: draft.showUntil,
           publishedAt: current.publishedAt || now,
-          hiddenAt: null,
           updatedAt: now,
         });
         return current;
@@ -171,6 +187,22 @@ export function createMemoryNoticeStore(rows: Notice[] = []): NoticeStore & { ro
       const current = rows.find((item) => item.id === id);
       if (!current) return false;
       current.hiddenAt = new Date().toISOString();
+      current.updatedAt = current.hiddenAt;
+      return true;
+    },
+    async publish(id) {
+      const current = rows.find((item) => item.id === id);
+      if (!current) return false;
+      const now = new Date().toISOString();
+      current.hiddenAt = null;
+      current.publishedAt = current.publishedAt || now;
+      current.updatedAt = now;
+      return true;
+    },
+    async remove(id) {
+      const index = rows.findIndex((item) => item.id === id);
+      if (index < 0) return false;
+      rows.splice(index, 1);
       return true;
     },
   };

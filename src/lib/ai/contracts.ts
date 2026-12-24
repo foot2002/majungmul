@@ -3,6 +3,7 @@ import { MAX_PROMOTION_PHOTOS } from "./photo-limits";
 export { MAX_PROMOTION_PHOTOS } from "./photo-limits";
 import { shortsScriptSchema } from "./shorts-contracts";
 import { promotionImagePlanSchema } from "./promotion-image-contracts";
+import { validMaterialFactDate } from "../../majungmul/material-facts";
 
 export const providerSchema = z.enum(["anthropic", "openai"]);
 export type AiProvider = z.infer<typeof providerSchema>;
@@ -30,6 +31,26 @@ const channelDrafts = z.object({
   facebook: draft,
   daangn: draft,
 });
+const factItem = z.string().trim().min(1).max(80);
+export const observedMaterialFactSchema = z.union([
+  z.object({
+    type: z.literal("price"),
+    item: factItem,
+    value: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  }),
+  z.object({ type: z.literal("menu"), item: factItem }),
+  z.object({
+    type: z.literal("event"),
+    title: z.string().trim().min(1).max(160),
+    ends: z
+      .string()
+      .trim()
+      .max(10)
+      .refine((value) => value === "" || validMaterialFactDate(value))
+      .default(""),
+  }),
+]);
+export type ObservedMaterialFact = z.infer<typeof observedMaterialFactSchema>;
 const photoAnalysisSchema = z.object({
   index: z
     .number()
@@ -41,6 +62,7 @@ const photoAnalysisSchema = z.object({
   storePhoto: z.boolean(),
   faces: z.boolean(),
   menu: z.array(z.string().max(80)).max(10),
+  facts: z.array(observedMaterialFactSchema).max(50).default([]),
 });
 const analyzedPhotos = z.array(photoAnalysisSchema).min(1).max(MAX_PROMOTION_PHOTOS);
 export const photoPreparationSchema = z.object({
@@ -59,10 +81,6 @@ export const photoPromotionSchema = z.object({
   drafts: channelDrafts,
 });
 export type PhotoPromotion = z.infer<typeof photoPromotionSchema>;
-const fact = z.union([
-  z.object({ type: z.literal("price"), item: text, value: z.number().nonnegative() }),
-  z.object({ type: z.literal("event"), title: text, ends: z.string().max(10).optional() }),
-]);
 
 // Validate model output before legacy rendering and post-processing use it.
 export const outputSchemas = {
@@ -96,7 +114,7 @@ export const outputSchemas = {
     summary: text,
     menu: z.array(text).max(50).default([]),
     tags: z.array(text).max(10).default([]),
-    facts: z.array(fact).max(50).default([]),
+    facts: z.array(observedMaterialFactSchema).max(50).default([]),
     faces: z.boolean().default(false),
     storePhoto: z.boolean().optional(),
     topicIdea: text.optional(),
@@ -105,13 +123,31 @@ export const outputSchemas = {
   menu: z.object({
     items: z
       .array(
-        z.object({ name: text.trim().min(1), price: z.number().int().nonnegative().nullable() }),
+        z.object({ name: text.trim().min(1), price: z.number().int().nonnegative().nullable(), priceKind: z.enum(["range", "from"]).optional(), priceMax: z.number().int().nonnegative().optional() }).superRefine((item,ctx)=>{
+          if(item.priceKind==='range'&&(item.price===null||item.priceMax===undefined||item.priceMax<item.price))ctx.addIssue({code:'custom',message:'범위 가격을 확인해 주세요'});
+          if(item.priceKind==='from'&&item.price===null)ctx.addIssue({code:'custom',message:'시작 가격을 확인해 주세요'});
+          if(item.priceKind!=='range'&&item.priceMax!==undefined)ctx.addIssue({code:'custom',message:'최대 가격은 범위에만 사용해 주세요'});
+        }),
       )
       .max(100),
   }),
   connection: z.object({ connected: z.literal(true) }),
 };
 export type AiTask = keyof typeof outputSchemas;
+
+const postRulesSchema = z.object({
+  banned: z.array(z.string().max(200)).max(100),
+  menu: z.array(z.object({
+    name: z.string().max(200),
+    price: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+    priceKind: z.enum(["range", "from"]).optional(),
+    priceMax: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
+  })).max(500),
+  hours: z.string().max(4_000),
+  ownerNotes: z.string().max(20_000),
+  photoPermissions: z.array(z.object({ face: z.boolean(), store: z.boolean() })).max(MAX_PROMOTION_PHOTOS),
+});
+export type PostRules = z.infer<typeof postRulesSchema>;
 
 export const generateSchema = z
   .object({
@@ -130,6 +166,7 @@ export const generateSchema = z
       "connection",
     ]),
     prompt: z.string().trim().min(1).max(40_000),
+    postRules: postRulesSchema.optional(),
     modelTier: z.enum(["default", "quick"]).default("default"),
     images: z
       .array(

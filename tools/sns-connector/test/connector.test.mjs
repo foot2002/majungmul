@@ -343,6 +343,14 @@ test("HTTP enforces origin, member verification and owner isolation", async (t) 
   const guest = await (
     await call("/auth/connect", { body: { mode: "guest", userId: "user-1" } })
   ).json();
+  const linked = await call("/naver/connections", { token: guest.token, body: connection() });
+  assert.equal(linked.status, 202);
+  assert.equal((await linked.json()).kind, "connect");
+  await finish(c);
+  assert.equal(
+    (await (await call("/naver/status", { token: guest.token })).json()).connected,
+    true,
+  );
   const post = await (
     await call("/naver/jobs", { token: member.token, body: input({ remember: true }) })
   ).json();
@@ -356,9 +364,222 @@ test("HTTP enforces origin, member verification and owner isolation", async (t) 
   assert.equal((await (await call("/naver/status", { token: guest.token })).json()).saved, false);
 });
 
-
 test("accepts five selected original photos and rejects a sixth before browser work", () => {
   const photo = "data:image/jpeg;base64,/9j/";
   assert.equal(postInput(input({ photos: Array(5).fill(photo) })).photos.length, 5);
   assert.throws(() => postInput(input({ photos: Array(6).fill(photo) })), /최대 5장/);
 });
+
+const connection = () => ({ requestId: "connect-1234567890", credentials: input().credentials });
+test("connection only verifies the editor, is owner scoped, and never replays as publication", async (t) => {
+  const { connector: c, browser, root } = await setup(t);
+  const guest = owner("guest"),
+    other = owner("stranger");
+  const job = await c.connect(guest, connection());
+  await finish(c);
+  assert.equal(c.get(guest, job.id).kind, "connect");
+  assert.equal(c.byRequest(guest, job.requestId).status, "done");
+  assert.equal(c.get(guest, job.id).url, undefined);
+  assert.equal((await c.connect(guest, connection())).id, job.id);
+  assert.equal(browser.calls.login, 1);
+  assert.equal(browser.calls.prepare + browser.calls.publish, 0);
+  assert.throws(() => c.get(other, job.id), { status: 404 });
+  await assert.rejects(c.create(guest, input({ requestId: job.requestId })), { status: 409 });
+  await assert.rejects(
+    c.connect(guest, {
+      ...connection(),
+      credentials: { ...input().credentials, username: "other_user" },
+    }),
+    { status: 409 },
+  );
+  await assert.rejects(c.create(other, input({ credentials: undefined })), /비밀번호/);
+  assert.equal((await c.status(other)).connected, false);
+  assert.doesNotMatch(
+    await readFile(join(root, "naver-jobs.json"), "utf8"),
+    /naver_test|secret-test-password/,
+  );
+  const status = await c.status(guest);
+  assert.equal(status.connected, true);
+  assert.equal(status.saved, false);
+  assert.equal(status.blogUrl, "https://blog.naver.com/my_blog");
+  assert.ok(status.expiresAt > Date.now() && status.expiresAt <= Date.now() + 7200000);
+  browser.login = async (work, login) => {
+    assert.equal(login.password, undefined);
+    assert.equal(work.guestProfile.id, job.id);
+    return { blogId: "my_blog" };
+  };
+  const post = await c.create(guest, input({ credentials: undefined }));
+  await finish(c);
+  assert.equal(post.kind, "publish");
+  assert.equal(browser.calls.publish, 1);
+  assert.equal((await c.status(guest)).expiresAt, status.expiresAt);
+  await assert.rejects(c.connect(guest, { ...connection(), requestId: post.requestId }), {
+    status: 409,
+  });
+  await c.forget(guest);
+  assert.equal((await c.status(guest)).connected, false);
+  await assert.rejects(
+    c.create(guest, input({ credentials: undefined, requestId: "new-request-123456" })),
+    /비밀번호/,
+  );
+});
+
+test("guest connection cannot outlive the transport session or worker restart", async (t) => {
+  const { connector: c, root, browser } = await setup(t);
+  const guest = owner("guest");
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const expires = now + 60000;
+  await c.connect({ ...guest, expires }, connection());
+  await finish(c);
+  assert.equal((await c.status(guest)).expiresAt, expires);
+  now = expires;
+  assert.equal((await c.status(guest)).connected, false);
+  await assert.rejects(c.create(guest, input({ credentials: undefined })), /비밀번호/);
+  await c.connect(guest, { ...connection(), requestId: "connect-1234567891" });
+  await finish(c);
+  const fresh = new Connector(root, browser);
+  await fresh.init();
+  assert.equal((await fresh.status(guest)).connected, false);
+  await assert.rejects(fresh.create(guest, input({ credentials: undefined })), /비밀번호/);
+});
+
+test("cancelled and failed connections clean up without retaining authentication", async (t) => {
+  for (const cancel of [true, false]) {
+    let resume;
+    const gate = new Promise((resolve) => {
+      resume = resolve;
+    });
+    const { connector: c, browser } = await setup(
+      t,
+      driver({
+        async login(_job, _login, _remember, needsAuth) {
+          await needsAuth();
+          if (!cancel) throw new Error("secret-test-password");
+          await gate;
+          return { blogId: "my_blog" };
+        },
+      }),
+    );
+    const guest = owner("guest");
+    const job = await c.connect(guest, connection());
+    if (cancel) {
+      await waitStatus(c, guest, job.id, "needs_auth");
+      await assert.rejects(c.forget(guest), { status: 409 });
+      await c.cancel(guest, job.id);
+      resume();
+    }
+    await finish(c);
+    assert.equal(c.get(guest, job.id).status, cancel ? "cancelled" : "failed");
+    assert.equal(browser.calls.close, 1);
+    assert.equal((await c.status(guest)).connected, false);
+    assert.equal(browser.calls.publish, 0);
+  }
+});
+
+test("member connection survives restart and refuses a different blog on publish", async (t) => {
+  const { connector: c, root, browser } = await setup(t);
+  const member = owner("member", true);
+  await c.connect(member, connection());
+  await finish(c);
+  const fresh = new Connector(root, browser);
+  await fresh.init();
+  assert.equal((await fresh.status(member)).connected, true);
+  browser.login = async () => ({ blogId: "wrong_blog" });
+  const job = await fresh.create(member, input({ credentials: undefined }));
+  await finish(fresh);
+  assert.equal(fresh.get(member, job.id).status, "failed");
+  assert.equal(browser.calls.prepare + browser.calls.publish, 0);
+  assert.equal((await fresh.status(member)).connected, false);
+});
+
+test("expiry blocks new work immediately and defers profile deletion until the active browser releases", async (t) => {
+  const { connector: c, browser } = await setup(t);
+  const guest = owner("active");
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const expires = now + 60000;
+  await c.connect({ ...guest, expires }, connection());
+  await finish(c);
+  let resume;
+  const gate = new Promise((resolve) => {
+    resume = resolve;
+  });
+  browser.prepare = async () => {
+    await gate;
+  };
+  const job = await c.create(guest, input({ credentials: undefined }));
+  await waitStatus(c, guest, job.id, "preparing");
+  now = expires;
+  assert.equal((await c.status(guest)).connected, false);
+  assert.ok(c.guests.has(guest.owner));
+  await assert.rejects(c.forget(guest), { status: 409 });
+  resume();
+  await finish(c);
+  assert.equal(c.guests.has(guest.owner), false);
+  assert.equal(c.get(guest, job.id).status, "failed");
+  assert.equal(browser.calls.publish, 0);
+});
+
+test("a failed member connection cannot leave a profile authenticated for a future account", async (t) => {
+  let forgotten = 0;
+  const { connector: c } = await setup(
+    t,
+    driver({
+      async login() {
+        throw new Error("failed");
+      },
+      async forget() {
+        forgotten++;
+      },
+    }),
+  );
+  const member = owner("member", true);
+  await c.connect(member, connection());
+  await finish(c);
+  assert.equal((await c.status(member)).saved, false);
+  assert.equal(forgotten, 2); // Stale profile after an earlier crash, then the failed attempt.
+});
+
+for (const member of [false, true]) {
+  test(`one-click ${member ? "member" : "guest"} connection waits for manual login and publishes only on a later request`, async (t) => {
+    let resume;
+    const gate = new Promise(resolve => { resume = resolve; });
+    const browser = driver({
+      async login(_job, login, _remember, needsAuth) {
+        assert.ok(!login.password);
+        await needsAuth({step: "manual_login", waiting: true, message: "네이버 화면에서 로그인해 주세요."});
+        await gate;
+        return {blogId: "my_blog"};
+      },
+    });
+    const {connector: c, root} = await setup(t, browser);
+    const session = owner("manual-owner", member);
+    const request = {requestId: "connect-manual-123456"};
+    const work = await c.connect(session, request);
+    await waitStatus(c, session, work.id, "needs_auth");
+    assert.equal((await c.status(session)).connected, false);
+    assert.equal((await c.connect(session, request)).id, work.id);
+    assert.equal(browser.calls.prepare + browser.calls.publish, 0);
+    assert.throws(() => c.get(owner("other", member), work.id), {status: 404});
+    resume();
+    await finish(c);
+    const status = await c.status(session);
+    assert.equal(status.connected, true);
+    assert.equal(status.username, "my_blog");
+    assert.equal(status.saved, member);
+    if (member) {
+      const saved = await c.vault.read(session.owner);
+      assert.ok(!saved.password);
+      const fresh = new Connector(root, browser);
+      await fresh.init();
+      assert.equal((await fresh.status(session)).connected, true);
+    }
+    assert.equal(browser.calls.publish, 0);
+    await c.create(session, input({credentials: undefined}));
+    await finish(c);
+    assert.equal(browser.calls.publish, 1);
+    await assert.rejects(c.connect(session, {requestId: "connect-invalid-123", credentials: {username: "x"}}));
+    await c.forget(session);
+  });
+}

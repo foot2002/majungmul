@@ -7,7 +7,17 @@ function esc(value: unknown) {
 const chev = v2Icon("chev", 18);
 
 export type V2HomeTodo = { title: string; detail: string; done: boolean; act: string; value?: string; icon?: string };
-export type V2Check = { id: string; title: string; thumb: string };
+export type V2Check = { id: string; title: string; thumb: string; eventEnd?: string; needsPrice?: boolean };
+export function viewV2Check(item: V2Check) {
+  return `<div class="mj-v2-check">
+    ${item.thumb ? `<img src="${esc(item.thumb)}" alt="">` : `<span class="mj-v2-checkph" aria-hidden="true">${v2Icon("image", 18)}</span>`}
+    <span><b>${esc(item.title)}</b>
+      ${item.eventEnd !== undefined ? `<label class="mj-v2-label" for="ev${esc(item.id)}">이벤트 종료일<input id="ev${esc(item.id)}" class="mj-v2-input" type="date" value="${esc(item.eventEnd)}"></label>` : ""}
+      ${item.needsPrice ? `<label class="mj-v2-label" for="price${esc(item.id)}">메뉴 가격<input id="price${esc(item.id)}" class="mj-v2-input" inputmode="numeric" placeholder="가격을 확인해 주세요"></label>` : ""}
+    </span>
+    <span class="mj-v2-checkacts"><button type="button" data-act="inYes" data-i="${esc(item.id)}">맞아요</button><button type="button" data-act="inNo" data-i="${esc(item.id)}">아니에요</button></span>
+  </div>`;
+}
 export type V2HomeTopic = { tag: string; title: string; why: string };
 
 export function v2TodayLabel(now = new Date()) {
@@ -65,12 +75,8 @@ export function viewV2Home(input: {
     <button type="button" class="mj-v2-continue" data-act="v2Resume" data-v="continue">이어서 쓰기</button>
   </section>` : "";
   const checkItems = input.checks || [];
-  const checks = checkItems.map((item) => `<div class="mj-v2-check">
-      ${item.thumb ? `<img src="${esc(item.thumb)}" alt="">` : `<span class="mj-v2-checkph" aria-hidden="true">${v2Icon("image", 18)}</span>`}
-      <span><b>${esc(item.title)}</b></span>
-      <span class="mj-v2-checkacts"><button type="button" data-act="inYes" data-i="${esc(item.id)}">맞아요</button><button type="button" data-act="inNo" data-i="${esc(item.id)}">아니에요</button></span>
-    </div>`).join("");
-  const checkHead = checkItems.length > 1 ? `<button type="button" class="mj-v2-textlink" data-act="inboxAll">모두 확인</button>` : `<span>${input.todos.length - open}/${input.todos.length}</span>`;
+  const checks = checkItems.map(viewV2Check).join("");
+  const checkHead = checkItems.length ? `<span>확인할 것 ${checkItems.length}개</span>` : `<span>${input.todos.length - open}/${input.todos.length}</span>`;
   const todos = open || checkItems.length ? `<section class="mj-v2-home-card mj-v2-todos">
     <div class="mj-v2-sec"><h2>먼저 해 두면 좋은 일</h2>${checkHead}</div>
     ${input.todos.map((item) => `<button type="button" class="mj-v2-row${item.done ? " is-done" : ""}" data-act="${esc(item.act)}"${item.value ? ` data-v="${esc(item.value)}"` : ""}>
@@ -157,6 +163,7 @@ export function v2AppNav(input: {
   email: string;
   plan: string;
   loggedIn: boolean;
+  admin?: boolean;
   accountOpen: boolean;
   helpHref?: string;
 }) {
@@ -165,6 +172,7 @@ export function v2AppNav(input: {
   const account = input.loggedIn
     ? `<button type="button" class="mj-v2-side-account" data-act="v2Account" aria-expanded="${input.accountOpen}"><span><b>${esc(input.shop || "사장님")}</b><span>${esc(input.email)}</span></span>${chev}</button>
       <div class="mj-v2-account-menu"${input.accountOpen ? "" : " hidden"}>
+        ${input.admin ? `<a href="/admin">관리자</a>` : ""}
         <button type="button" data-act="nav" data-v="account">가입 정보 수정</button>
         <button type="button" data-act="logout">로그아웃</button>
       </div>`

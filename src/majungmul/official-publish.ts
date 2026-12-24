@@ -6,6 +6,7 @@ import {
   type OfficialPost,
   type OfficialStatus,
 } from "@/lib/sns/official-client";
+import { awaitOfficialPopup, reserveOfficialPopup } from "@/lib/sns/official-oauth-popup";
 import { completedShorts } from "./shorts-studio";
 import { threadsTextLength } from "@/lib/sns/text-length";
 import { isOfficialVideo } from "@/lib/sns/official-video";
@@ -18,6 +19,8 @@ import {
 import "./naver-publish.css";
 export type OfficialContext = {
   account: string;
+  expectedUserId?: string;
+  isCurrent?: () => boolean;
   flow: object;
   getDraft: (platform: OfficialPlatform) => {
     title: string;
@@ -26,12 +29,14 @@ export type OfficialContext = {
     mediaError?: string;
   };
   getVideo?: () => Blob | null;
+  validateDraft?: (platform: OfficialPlatform, draft: { title: string; text: string }) => boolean;
   videoSourceKey?: () => string;
   persist: () => Promise<unknown> | void;
   mediaLabel?: () => string;
   onJob?: (platform: OfficialPlatform, job: OfficialJob) => void;
   onSelect?: (platform: OfficialPlatform) => void;
   onConnection?: (platform: OfficialPlatform, status: OfficialStatus) => void;
+  onConnectionUnknown?: (platform: OfficialPlatform) => void;
   onMediaReady?: () => void;
   manageOnly?: boolean;
   example?: boolean;
@@ -193,7 +198,7 @@ export async function officialLinkMap(member: boolean, account: string) {
   return links;
 }
 
-export async function publishOfficialSelected(platforms: OfficialPlatform[]): Promise<void> {
+export async function publishOfficialSelected(platforms: OfficialPlatform[], beforePublish?: () => Promise<void>): Promise<void> {
   if (batch) throw new Error("선택한 SNS 게시를 확인하고 있어요.");
   const token = Symbol("official publish");
   batch = token;
@@ -201,6 +206,7 @@ export async function publishOfficialSelected(platforms: OfficialPlatform[]): Pr
     const selected = [...new Set(platforms)].map(getPanel);
     const prepared: Prepared[] = [];
     for (const panel of selected) prepared.push(await panel.prepare());
+    await beforePublish?.();
     for (let index = 0; index < selected.length; index++)
       await selected[index]!.publish(prepared[index]);
   } finally {
@@ -270,6 +276,7 @@ export class OfficialPanel {
   private loading = false;
   private sending = false;
   private disposed = false;
+  private login: AbortController | null = null;
   private loadPromise: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private polling = false;
@@ -292,7 +299,7 @@ export class OfficialPanel {
     readonly platform: OfficialPlatform,
     client?: OfficialClient,
   ) {
-    this.client = client || new OfficialClient(context.account !== "guest", platform);
+    this.client = client || new OfficialClient(context.account !== "guest", platform, context.expectedUserId);
     this.receipt = (context.flow as Flow).officialReceipts?.[platform] || null;
     this.job = this.receipt?.job || null;
     this.mediaMode = platform === "youtube" ? "generated" : "photos";
@@ -323,6 +330,7 @@ export class OfficialPanel {
   }
   invalidate() {
     this.disposed = true;
+    this.login?.abort();
     this.detach();
   }
   private previewOnly() {
@@ -350,7 +358,7 @@ export class OfficialPanel {
     else this.schedule();
   }
   private active() {
-    if (this.disposed)
+    if (this.disposed || this.context.isCurrent?.() === false)
       throw new Error("계정이나 글이 바뀌었어요. 현재 화면에서 다시 확인해 주세요.");
   }
   private sourceKey() {
@@ -657,6 +665,8 @@ export class OfficialPanel {
       this.active();
       if (this.receipt) throw new Error("기존 게시 요청이 있어요. 먼저 게시 상태를 확인해 주세요.");
       const draft = prepared || (await this.prepare());
+      if (this.context.validateDraft?.(this.platform, draft) === false)
+        throw new Error("글을 확인한 뒤 다시 올려주세요.");
       const mediaIds: string[] = [];
       for (const blob of draft.blobs) {
         this.active();
@@ -726,6 +736,46 @@ export class OfficialPanel {
     this.draw();
     this.schedule();
   }
+  private async connectAccount() {
+    const popup = reserveOfficialPopup();
+    const login = new AbortController();
+    const close = () => popup?.close();
+    this.login = login;
+    login.signal.addEventListener("abort", close, { once: true });
+    this.loading = true;
+    this.error = "";
+    try {
+      this.draw();
+      await this.preserveMedia();
+      await this.persist();
+      if (popup?.closed) throw new Error("공식 로그인 창을 닫았어요. 다시 연결해 주세요.");
+      const { url, attempt } = await this.client.connect(!!popup);
+      this.active();
+      if (!safeUrl(url)) throw new Error("공식 로그인 주소를 확인하지 못했어요.");
+      if (!popup || (await awaitOfficialPopup(popup, url, this.platform, attempt || "", login.signal)) === "redirect") {
+        window.location.assign(url);
+        return;
+      }
+      this.active();
+      let info: OfficialStatus;
+      try {
+        info = await this.client.status(attempt);
+      } catch (error) {
+        this.active();
+        this.info = null;
+        linkCache = null;
+        this.context.onConnectionUnknown?.(this.platform);
+        throw error;
+      }
+      this.active();
+      this.setInfo(info);
+      if (!info.connected) throw new Error("계정 연결을 확인하지 못했어요. 연결 상태를 다시 확인해 주세요.");
+    } finally {
+      login.signal.removeEventListener("abort", close);
+      close();
+      this.login = null;
+    }
+  }
   private async action(action: string) {
     if (this.previewOnly()) {
       this.error = "예시 가게에서는 실제로 올라가지 않아요.";
@@ -736,16 +786,7 @@ export class OfficialPanel {
       if (action === "publish") return await this.publish();
       if (action === "check") return await this.load();
       if (this.sending || this.loading) return;
-      if (action === "connect") {
-        this.loading = true;
-        this.draw();
-        await this.preserveMedia();
-        await this.persist();
-        const { url } = await this.client.connect();
-        this.active();
-        if (!safeUrl(url)) throw new Error("공식 로그인 주소를 확인하지 못했어요.");
-        window.location.assign(url);
-      }
+      if (action === "connect") await this.connectAccount();
       if (action === "disconnect" && !this.receipt) {
         this.loading = true;
         this.draw();

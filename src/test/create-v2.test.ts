@@ -74,6 +74,7 @@ describe("create v2 step 2", () => {
     expect(html).toContain("다음: 쇼츠");
     expect(html).toContain("이번 글에 쓴 자료");
     expect(html).toContain("바꾸고 다시 쓰기");
+    expect(html).toContain("다시 만들기");
     expect(html).toContain("이렇게 보여요");
     expect(html).toContain("자동 저장됨");
     expect(html).toContain("처음부터 다시하기");
@@ -126,6 +127,42 @@ const shortsBase = {
 };
 
 describe("create v2 steps 3 and 4", () => {
+  it("keeps server recovery available when its original photos are no longer selected", () => {
+    document.body.innerHTML = createV2Shorts({ ...shortsBase, example: false, screen: "settings", photoCount: 0, serverRecoveryPending: true });
+    expect(document.querySelector('[data-act="shortsGenerate"]')).toHaveTextContent("기존 작업 이어서 확인");
+    expect(document.querySelector('[data-act="shortsCaption"]')).toBeDisabled();
+    expect(document.querySelector('[data-act="addShortsPhoto"]')).toBeNull();
+  });
+
+  it("keeps an older recovered video downloadable without attaching it to changed store content", () => {
+    const html = createV2Shorts({ ...shortsBase, example: false, screen: "done", resultStale: true, videoUrl: "blob:old-video" });
+    document.body.innerHTML = html;
+    expect(document.body.textContent).toContain("가게 정보나 글이 바뀌기 전에 만든 영상");
+    expect(document.querySelector('[data-act=v2Shorts][data-v=use]')).toBeDisabled();
+    expect(document.querySelector('a[download]')).toHaveAttribute("href", "blob:old-video");
+  });
+  it.each([0, 2])("shows saved-video recovery without starting or cancelling generation (%s photos)", photoCount => {
+    const html = createV2Shorts({ ...shortsBase, photoCount, example: false, screen: "making", restoring: true });
+    expect(html).toContain("보관한 쇼츠를 불러오고 있어요");
+    expect(html).not.toContain('data-act="shortsCancel"');
+    expect(html).not.toContain('data-act="shortsGenerate"');
+  });
+  it("does not claim an unknown saved completion was uncharged", () => {
+    const html = createV2Shorts({ ...shortsBase, example: false, screen: "failed", recoveryError: true });
+    expect(html).toContain('data-act="shortsRestore"');
+    expect(html).toContain("저장 상태 다시 확인");
+    expect(html).not.toContain("쇼츠 횟수는 빠지지 않았어요");
+    expect(html).not.toContain('data-act="shortsGenerate"');
+  });
+  it.each([0, 2])("separates completion settlement from a failed generation (%s photos)", photoCount => {
+    const settling = createV2Shorts({ ...shortsBase, photoCount, example: false, screen: "making", finalizing: true });
+    expect(settling).toContain("완료를 확인하고 있어요");
+    expect(settling).not.toContain('data-act="shortsCancel"');
+    const retry = createV2Shorts({ ...shortsBase, example: false, screen: "failed", completionPending: true });
+    expect(retry).toContain("완료 확인 다시 시도");
+    expect(retry).not.toContain("쇼츠 횟수는 빠지지 않았어요");
+    expect(retry).not.toContain("장면에서 멈췄어요");
+  });
   it("opens the shorts choice without starting a generator", () => {
     const html = createV2Shorts({ ...shortsBase, screen: "type" });
     expect(html).toContain("내레이션 쇼츠");
@@ -169,7 +206,7 @@ describe("create v2 steps 3 and 4", () => {
   it("shows the failed shorts actions", () => {
     const html = createV2Shorts({ ...shortsBase, screen: "failed", failedStage: "장면 이미지에서 멈췄어요" });
     expect(html).toContain("장면에서 멈췄어요 · 잠시 뒤 다시 해 보세요");
-    expect(html).toContain("쇼츠 횟수는 빠지지 않았어요");
+    expect(html).toContain("쇼츠 생성 횟수는 차감되지 않았어요");
     expect(html).toContain("이어서 만들기");
     expect(html).toContain("쇼츠 없이 넘어가기");
   });
@@ -194,7 +231,7 @@ describe("create v2 steps 3 and 4", () => {
   it("uses the right particle and does not say an example post was sent", () => {
     const html = createV2Done({
       posted: [
-        { id: "blog", name: "네이버 블로그", mark: "N", color: "#2B8A00", status: "copy" },
+        { id: "blog", name: "네이버 블로그", mark: "N", color: "#2B8A00", status: "pending" },
         { id: "insta", name: "인스타그램", mark: "IG", color: "#C13584", status: "done", url: "https://example.test/p" },
       ],
       pending: [{ id: "facebook", name: "페이스북 페이지", mark: "f", color: "#1877F2" }],
@@ -203,12 +240,12 @@ describe("create v2 steps 3 and 4", () => {
       example: true,
     });
     expect(html).toContain("1곳에 올렸어요");
-    expect(html).toContain("직접 올리기 남음");
-    expect(html).toContain("복사하기");
+    expect(html).toContain("게시 상태 확인");
+    expect(html).not.toContain("복사하기");
     expect(html).not.toContain("예약발행 등록됨");
     expect(html).toContain("올렸어요");
     expect(html).toContain("보기");
-    expect(html).toContain("연결하면 다음부터 같이 올라가요");
+    expect(html).toContain("연결 후 스위치를 켜서 선택해 주세요");
     expect(html).toContain("연결하기");
     expect(html).toContain("예시 가게라 실제로 올리지는 않았어요");
     expect(html).not.toContain("보내는 화면이에요");
@@ -235,42 +272,20 @@ describe("create v2 steps 3 and 4", () => {
     expect(devV2PreviewPlace("publishDone")).toEqual({ step: 4, screen: "publish" });
   });
 
-  it("keeps the blog as a copy row outside the publish count", () => {
-    const html = createV2Publish({
-      channels: [
-        { id: "blog", name: "네이버 블로그", on: false, enabled: false, summary: "복사해서 직접 올려요", warn: false, connectLabel: "", guideHref: "", manual: true },
-        { id: "insta", name: "인스타그램", on: true, enabled: true, summary: "AI 홍보 이미지 1장 · 74/2200자", warn: false, connectLabel: "", guideHref: "" },
-      ],
-      menuOpen: false,
-      example: true,
-      guest: false,
-      note: "",
-      sheet: { id: "blog", name: "네이버 블로그", official: false, copy: true, posted: false, title: "제목", text: "본문", photos: ["/media/demo/yuja-latte.png"], notice: "" },
-    });
-    expect(html).toContain("1곳에 지금 올리기");
-    expect(html).toContain("복사해서 직접 올려요");
-    expect(html).toContain("열기 ›");
-    expect(html).toContain("제목 복사");
-    expect(html).toContain("본문 복사");
-    expect(html).toContain("사진 저장");
-    expect(html).toContain("네이버 블로그 열기");
-    expect(html).toContain("네이버에 올렸어요");
-    expect(html).toContain("mj-v2-sheet-head");
-    expect(html).toContain("mj-v2-sheet-foot");
-    const fileRow = createV2Publish({
-      channels: [{ id: "shorts", name: "유튜브 쇼츠", on: false, enabled: false, summary: "올릴 쇼츠가 없어요 · MP4 파일 고르기", warn: false, connectLabel: "", guideHref: "", filePick: true }],
-      menuOpen: false, example: true, guest: false, note: "", sheet: null,
-    });
-    expect(fileRow).toContain('data-act="v2PickFile"');
-    expect(fileRow).toContain("MP4 파일 고르기");
-    expect(html).not.toContain("예약발행");
-    expect(html).not.toContain('data-act="v2PublishOne"');
-    const alone = createV2Publish({
-      channels: [{ id: "blog", name: "네이버 블로그", on: false, enabled: false, summary: "복사해서 직접 올려요", warn: false, connectLabel: "", guideHref: "", manual: true }],
-      menuOpen: false, example: false, guest: true, note: "", sheet: null,
-    });
-    expect(alone).toContain("블로그 글 복사하러 가기");
-    expect(alone).not.toContain("곳에 지금 올리기");
+  it("counts connected Naver alongside official channels and opens its publishing controls", () => {
+    const channels = [
+      { id: "blog", name: "네이버 블로그", on: true, enabled: true, summary: "연결됨 · 사진 5장", warn: false, connectLabel: "", guideHref: "" },
+      { id: "insta", name: "인스타그램", on: true, enabled: true, summary: "연결됨", warn: false, connectLabel: "", guideHref: "" },
+    ];
+    const html = createV2Publish({ channels, menuOpen: false, example: false, guest: false, note: "",
+      sheet: { id: "blog", name: "네이버 블로그", official: false, title: "제목", text: "본문", photos: [], notice: "" } });
+    expect(html).toContain("2곳에 지금 올리기");
+    expect(html).toContain('aria-label="네이버 블로그 올리기"');
+    expect(html).toContain('id="naver-channel-panel"');
+    expect(html).not.toContain('data-act="v2BlogCopy"');
+    expect(html).not.toContain("직접 복사해서 올리기");
+    expect(html).not.toContain("복사해서 직접 올려요");
+    expect(createV2Publish({ channels: channels.slice(0,1), menuOpen: false, example: false, guest: true, note: "", sheet: null })).toContain("1곳에 지금 올리기");
   });
 
   it("names the shorts stages the generator already reports", () => {
@@ -286,7 +301,7 @@ describe("create v2 steps 3 and 4", () => {
       style: "menu", voice: "marin", music: "bright", images: "ai", provider: "openai", failedStage: "", videoUrl: "", promoMode: "original", stage: "",
     });
     expect(failed).toContain("장면에서 멈췄어요 · 잠시 뒤 다시 해 보세요");
-    expect(failed).toContain("쇼츠 횟수는 빠지지 않았어요");
+    expect(failed).toContain("쇼츠 생성 횟수는 차감되지 않았어요");
     expect(failed).toContain("이어서 만들기");
     expect(failed).toContain("쇼츠 없이 넘어가기");
   });
@@ -301,12 +316,25 @@ describe("create v2 step 1", () => {
       guest: false,
       note: "",
     });
-    expect(photo).toContain("사진 찍기");
-    expect(photo).toContain("stroke=\"#0B6E8A\"");
+    expect(photo).not.toContain("사진 찍기");
     expect(photo).toContain("앨범에서 고르기");
+    expect(photo).toContain('data-act="delMat"');
+    expect(photo).toContain('data-mid="a"');
     expect(photo).toContain("자료함 전체");
     expect(photo).toContain("사진 없이 글부터 쓰기");
+    expect(photo).toContain("얼굴이 나온 사진은 손님 동의가 필요해요 · 가게와 관련된 사진만 써요 · 최대 5장");
+    expect(photo).toContain("먼저 고른 사진이 대표가 돼요");
+    expect(photo).toContain("1/5장");
+    expect(photo).not.toContain("최대 5장 · 먼저 고른 사진이 대표가 돼요");
     expect(photo).toContain("1/4 기본 입력");
+    const faced = createV2Photo({
+      selected: [{ id: "a", src: "/a.png", order: 1, face: true }],
+      recent: [{ id: "a", src: "/a.png", order: 1, face: true }],
+      menuOpen: false, guest: false, note: "",
+    });
+    expect(faced).toContain("동의받았어요");
+    expect(faced).toContain("얼굴이 없어요");
+    expect(faced).toContain(">빼기<");
     const guest = createV2Idea({
       guest: true, menuOpen: false, detailOpen: true, noteEdit: false, shopGap: "", photo: "", photoCount: 0, seen: "",
       topic: "유자 라떼", others: ["창가"], frequent: ["시즌 음료"], note: "",
@@ -324,6 +352,15 @@ describe("create v2 step 1", () => {
     expect(guest).not.toContain(">한 줄<");
     expect(guest).toContain('aria-label="다른 주제"');
     expect(guest).toContain('aria-label="AI 제안"');
+    const kept = createV2Idea({
+      guest: true, menuOpen: false, detailOpen: false, noteEdit: false, shopGap: "", photo: "", photoCount: 0, seen: "",
+      topic: "유자 라떼", others: ["창가"], frequent: ["시즌 음료"], note: "",
+      industries: [], questions: [], audiences: [], reasons: [], allowance: "무료 0/5회", hasDrafts: true,
+    });
+    expect(kept).toContain("만든 글 보기");
+    expect(kept).toContain('data-act="resumeReview"');
+    expect(kept).toContain("다시 만들기");
+    expect(kept).not.toContain('data-act="generate"');
   });
 });
 

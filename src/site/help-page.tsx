@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { COMPANY } from "@/majungmul/company-info";
-import { HELP_FAQ_CHIPS, helpFaqFor } from "@/majungmul/help-faq";
+import { HELP_FAQ_CHIPS, helpFaqFor, type HelpFaq } from "@/majungmul/help-faq";
 import { v2Icon } from "@/majungmul/v2-icons";
 import { companyInfoMarkup } from "./footer";
 import { TalkShell, talkHref } from "./talk-chrome";
@@ -11,9 +11,22 @@ function Icon({ name }: { name: string }) {
 
 export function HelpPage({ fromApp = false, mode }: { fromApp?: boolean; mode?: string | undefined }) {
   const [chip, setChip] = useState<(typeof HELP_FAQ_CHIPS)[number]>("자주 묻는");
-  const items = useMemo(() => helpFaqFor(chip), [chip]);
+  const [rows, setRows] = useState<HelpFaq[]>([]);
+  const items = useMemo(() => helpFaqFor(chip, rows), [chip, rows]);
   const hours = COMPANY.supportHours.trim();
   const askHref = talkHref("/help/ask", fromApp, mode);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/faqs")
+      .then((res) => res.json())
+      .then((data: { ok?: boolean; faqs?: HelpFaq[] }) => {
+        if (alive && data.ok) setRows(data.faqs || []);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
   return (
     <TalkShell fromApp={fromApp} mode={mode} tab="faq">
       <main className="mj-help-main">

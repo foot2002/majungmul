@@ -9,6 +9,7 @@ const allowed = (method: string, path: string) =>
   (method === "GET" &&
     /^\/naver\/(status|requests\?id=[\w%-]{1,200}|jobs\/[\w-]{1,100}(\/screen)?)$/.test(path)) ||
   (method === "POST" && /^\/naver\/jobs(\/[\w-]{1,100}\/(cancel|retry|input))?$/.test(path)) ||
+  (method === "POST" && path === "/naver/connections") ||
   (method === "DELETE" && path === "/naver/account");
 const allowedSocial = (method: string, path: string) =>
   (method === "GET" &&
@@ -95,6 +96,9 @@ async function handleRemoteSns(request: Request, channel: "naver" | "social") {
     if (mode === "member") {
       const user = await getUserFromRequest(request);
       if (!user) return reply({ error: "마중물에 다시 로그인해 주세요." }, 401);
+      const expectedUserId = url.searchParams.get("expectedUserId");
+      if (expectedUserId && expectedUserId !== user.id)
+        return reply({ error: "로그인 계정이 바뀌었어요. 화면을 새로고침한 뒤 다시 연결해 주세요." }, 409);
       identity = `member:${user.id}`;
     } else {
       let session = guest(request, secret, origin, cookieName);
@@ -148,6 +152,7 @@ async function handleRemoteSns(request: Request, channel: "naver" | "social") {
         Authorization: `Bearer ${secret}`,
         "X-SNS-Owner": sign(secret, `${origin}:${identity}`),
         "X-SNS-Member": mode === "member" ? "1" : "0",
+        ...(channel === "naver" && mode === "guest" ? { "X-SNS-Expires": String(expires) } : {}),
         "Content-Type": uploading ? contentType : "application/json",
       },
       ...(body !== undefined ? { body } : {}),

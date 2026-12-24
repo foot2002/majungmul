@@ -11,6 +11,7 @@ export type MediaPhoto = {
   clip?: string;
 };
 export type MediaBrief = {
+  recoveryId?: string;
   topic: string;
   name: string;
   area: string;

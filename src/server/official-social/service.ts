@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { getUserFromRequest, readSessionToken } from "../auth";
+import { officialPopupResponse } from "./popup-response";
 import { officialConfig, type OfficialConfig } from "./config";
 import {
   OfficialStore,
@@ -85,17 +86,23 @@ function reply(value: unknown, status = 200, cookie?: string) {
     },
   });
 }
-function redirect(path: string, parameter: "sns_connected" | "sns_error", value: string) {
+function oauthReturn(path: string, parameter: "sns_connected" | "sns_error", value: string, platform?: Platform, attempt?: string) {
   const url = new URL(path, "https://local.invalid");
   url.searchParams.set(parameter, value);
+  const location = `${url.pathname}${url.search}`;
+  if (platform && attempt)
+    return officialPopupResponse(platform, attempt, parameter === "sns_error" ? value : "", location);
   return new Response(null, {
     status: 303,
     headers: {
-      Location: `${url.pathname}${url.search}`,
+      Location: location,
       "Cache-Control": "no-store, private",
       "Referrer-Policy": "no-referrer",
     },
   });
+}
+function popupAttempt(key: Buffer, generation: string, binding: string) {
+  return mac(key, `popup:${generation}:${binding}`);
 }
 function platformOf(value: string | null): Platform {
   if (!PLATFORMS.includes(value as Platform)) throw new SocialError("지원하지 않는 SNS예요.", 400);
@@ -230,6 +237,9 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
       const user = await getUser(request);
       const session = readSessionToken(request);
       if (!user || !session) throw new SocialError("마중물에 다시 로그인해 주세요.", 401);
+      const expectedUserId = new URL(request.url).searchParams.get("expectedUserId");
+      if (expectedUserId && expectedUserId !== user.id)
+        throw new SocialError("로그인 계정이 바뀌었어요. 현재 계정에서 다시 연결해 주세요.", 409);
       return {
         owner: mac(key, `owner:member:${user.id}`),
         binding: mac(key, `session:${session}`),
@@ -271,26 +281,30 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
 
   async function callback(request: Request, url: URL, config: OfficialConfig) {
     let returnPath = "/";
+    let attempt = "";
     let callbackPlatform: Platform | undefined;
+    const finish = (parameter: "sns_connected" | "sns_error", value: string) =>
+      oauthReturn(returnPath, parameter, value, callbackPlatform, attempt);
     let stage = "state";
     try {
       const platform = platformOf(url.searchParams.get("callback"));
       callbackPlatform = platform;
       const settings = config.providers[platform];
       if (!settings || !config.key || !config.origin)
-        return redirect(returnPath, "sns_error", "setup_required");
+        return finish("sns_error", "setup_required");
       const stateToken = url.searchParams.get("state");
       if (!stateToken || !/^[a-f0-9]{64}$/.test(stateToken))
-        return redirect(returnPath, "sns_error", "invalid_state");
+        return finish("sns_error", "invalid_state");
       const stateId = hash(stateToken);
       const saved = await store!.transaction((state) => state.states[stateId]);
       if (!saved || saved.platform !== platform)
-        return redirect(returnPath, "sns_error", "invalid_state");
+        return finish("sns_error", "invalid_state");
       returnPath = saved.returnPath;
       stage = "session";
       const who = await identity(request, saved.mode, config);
       if (!who || who.owner !== saved.owner || who.binding !== saved.binding)
-        return redirect(returnPath, "sns_error", "session_mismatch");
+        return finish("sns_error", "session_mismatch");
+      if (saved.popup) attempt = popupAttempt(config.key, saved.generation, who.binding);
       const accepted = await store!.transaction((state) => {
         const pending = state.states[stateId];
         if (
@@ -303,10 +317,10 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
         delete state.states[stateId];
         return pending;
       });
-      if (!accepted) return redirect(returnPath, "sns_error", "invalid_state");
-      if (url.searchParams.has("error")) return redirect(returnPath, "sns_error", "access_denied");
+      if (!accepted) return finish("sns_error", "invalid_state");
+      if (url.searchParams.has("error")) return finish("sns_error", "access_denied");
       const code = url.searchParams.get("code");
-      if (!code || code.length > 8192) return redirect(returnPath, "sns_error", "missing_code");
+      if (!code || code.length > 8192) return finish("sns_error", "missing_code");
       stage = "exchange";
       const adapter = await providers();
       const tokens = await adapter.exchangeCode(platform, settings, code, accepted.verifier);
@@ -325,11 +339,10 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
         const owner = state.owners[who.owner];
         if (!owner || owner.generations[platform] !== accepted.generation) return false;
         invalidateJobs(state, who.owner, platform, now());
-        owner.connections[platform] = { tokens, revision: randomUUID() };
+        owner.connections[platform] = { tokens, revision: accepted.generation };
         return true;
       });
-      return redirect(
-        returnPath,
+      return finish(
         connected ? "sns_connected" : "sns_error",
         connected ? platform : "connection_changed",
       );
@@ -349,7 +362,7 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
             }
           : {}),
       });
-      return redirect(returnPath, "sns_error", reason);
+      return finish("sns_error", reason);
     }
   }
 
@@ -507,12 +520,22 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
         throw new SocialError("잘못된 SNS 요청이에요. 원래 페이지에서 다시 시도해 주세요.", 403);
       const who = await identity(request, mode, config, action === "connect");
       if (!who) {
-        if (action === "status")
+        if (action === "status" && !url.searchParams.has("attempt"))
           return reply(blankStatus(true, "SNS를 연결해 주세요. 무료 연결은 2시간 동안 유지돼요."));
         throw new SocialError("SNS 연결이 만료됐어요. 다시 연결해 주세요.", 401);
       }
       if (action === "status")
-        return reply(await store!.transaction((state) => viewStatus(state, who.owner, platform)));
+        return reply(await store!.transaction((state) => {
+          const attempt = url.searchParams.get("attempt");
+          if (attempt !== null) {
+            const owner = state.owners[who.owner];
+            const generation = owner?.generations[platform];
+            if (!generation || owner?.connections[platform]?.revision !== generation
+              || attempt !== popupAttempt(config.key!, generation, who.binding))
+              throw new SocialError("연결 요청이나 로그인 정보가 바뀌었어요. 현재 연결 상태를 다시 확인해 주세요.", 409);
+          }
+          return viewStatus(state, who.owner, platform);
+        }));
       if (action === "job") {
         const job = await store!.transaction((state) =>
           Object.values(state.jobs).find(
@@ -551,13 +574,14 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
           throw new SocialError("이용 방식과 돌아가기 주소가 일치하지 않아요.", 400);
         const token = randomBytes(32).toString("hex");
         const verifier = randomBytes(32).toString("base64url");
+        const generation = randomUUID();
+        const popup = body["popup"] === true;
         await store!.transaction((state) => {
           const owner: StoredOwner = (state.owners[who.owner] ||= {
             expiresAt: who.expiresAt,
             connections: {},
             generations: {},
           });
-          const generation = randomUUID();
           owner.generations[platform] = generation;
           for (const [id, saved] of Object.entries(state.states))
             if (saved.owner === who.owner && saved.platform === platform) delete state.states[id];
@@ -568,6 +592,7 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
             platform,
             verifier,
             returnPath,
+            ...(popup ? { popup } : {}),
             expiresAt: Math.min(now() + STATE_TTL, who.expiresAt || Infinity),
             generation,
           };
@@ -575,6 +600,7 @@ export function createOfficialSocialService(dependencies: OfficialSocialDependen
         });
         return reply(
           {
+            ...(popup ? { attempt: popupAttempt(config.key!, generation, who.binding) } : {}),
             url: (await providers()).authorizationUrl(
               platform,
               config.providers[platform]!,
