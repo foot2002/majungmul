@@ -45,20 +45,21 @@ export function HelpAskPage({
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
   const [mine, setMine] = useState(0);
-  const [plan, setPlan] = useState(() => supportPlanLabel(readContext()?.["plan"]));
-  const context = useMemo(() => {
+  const [plan, setPlan] = useState(supportPlanLabel());
+  // The server and first browser render must use the same context.
+  const [browserContext, setBrowserContext] = useState({ shop: "", screen: "", draft: "", device: "", at: "" });
+  const context = useMemo(() => ({ ...browserContext, plan }), [browserContext, plan]);
+
+  useEffect(() => {
     const saved = readContext() || {};
-    return {
+    setPlan(supportPlanLabel(saved["plan"]));
+    setBrowserContext({
       shop: saved["shop"] || "",
-      plan,
       screen: saved["screen"] || "",
       draft: saved["draft"] || "",
       device: deviceLabel(),
       at: new Date().toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }),
-    };
-  }, [plan]);
-
-  useEffect(() => {
+    });
     fetch("/api/support/session", { credentials: "include" })
       .then((res) => res.json())
       .then((data: Session & { ok?: boolean }) => {

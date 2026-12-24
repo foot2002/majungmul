@@ -87,7 +87,7 @@ export function PricingPage() {
           <h1 style={{ margin: 0, fontSize: 40, lineHeight: 1.3, fontWeight: 800, letterSpacing: "-0.03em" }}>우리 가게에 맞는 요금제를 고르세요</h1>
           <p style={{ margin: 0, fontSize: 18, color: "#5B6270", lineHeight: 1.6 }}>사진 한 장, 한 줄이면 블로그·인스타·쇼츠까지. 언제든 해지할 수 있어요. 가격은 부가세 포함이에요.</p>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 20, alignItems: "stretch" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: 20, alignItems: "stretch" }}>
           <section style={{ background: "#FFFFFF", border: "1px solid #E3E6EA", borderRadius: 20, padding: 28, display: "flex", flexDirection: "column", gap: 20 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>무료 체험</h2>

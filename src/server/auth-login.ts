@@ -2,14 +2,11 @@ import { BLOCKED_ACCOUNT_MESSAGE, accountStatus, createSession, isAdminGrade, js
 import { getDb, hasDatabaseUrl } from "./db";
 import { clientAddress } from "./free-quota";
 import { LOGIN_LOCK_MESSAGE, loginDenied, noteLoginFailure, noteLoginSuccess } from "./login-attempts";
-import { isSupportAdmin } from "./support";
+import { managementAccess } from "./management-access";
+
+export { managementAccess } from "./management-access";
 
 export const ADMIN_LOGIN_DENIED = "관리자 권한이 있는 계정으로 로그인해 주세요.";
-
-export function managementAccess(user: { grade: string; email: string }) {
-  if (isAdminGrade(user.grade)) return "admin" as const;
-  return isSupportAdmin(user.email) ? "support" as const : null;
-}
 
 export async function handlePasswordLogin(request: Request, managementOnly = false) {
   if (!hasDatabaseUrl()) {

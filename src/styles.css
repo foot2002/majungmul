@@ -1518,9 +1518,9 @@ body.mj-v2-flow main{padding:0}
 .mj-partner-hero em{display:inline-flex;height:22px;padding:0 8px;border-radius:6px;background:rgba(255,255,255,.14);font-style:normal;font-size:13px;font-weight:600}
 .mj-partner-points p,.mj-partner-form label{display:flex;flex-direction:column;gap:6px;margin:0 0 12px}
 .mj-partner-form input:not([type=checkbox]),.mj-partner-form textarea,.mj-cs-admin input:not([type=checkbox]),.mj-cs-admin select{width:100%;box-sizing:border-box;border:1px solid #E3E8EA;border-radius:12px;padding:12px 14px;font:inherit}
-.mj-partner-form .mj-ask-consent{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;white-space:nowrap}
+.mj-partner-form .mj-ask-consent{flex-direction:row;align-items:flex-start;justify-content:flex-start;gap:8px}
 .mj-partner-form .mj-ask-consent input[type=checkbox]{width:18px;height:18px;margin:0;padding:0;flex:0 0 18px;accent-color:#0B6E8A}
-.mj-partner-form .mj-ask-consent span{white-space:nowrap}
+.mj-partner-form .mj-ask-consent span{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere}
 .mj-partner-form .mj-ask-consent a{flex:0 0 auto;color:#0B6E8A;font-weight:600;text-decoration:none}
 .mj-partner-form textarea{min-height:124px}
 .mj-partner-split{display:grid;grid-template-columns:1fr 1fr;gap:8px}
