@@ -47,6 +47,8 @@ const config = (env: ConfigEnv) =>
     },
     vite: {
       plugins: [localClientAddress()],
+      // Route scanning sees server imports too; native .node binaries cannot be prebundled for browsers.
+      optimizeDeps: { exclude: ["@napi-rs/canvas"] },
       resolve: { alias: shortsRuntimeAliases(env.command, process.env["NITRO_PRESET"]) },
     },
   })(env);

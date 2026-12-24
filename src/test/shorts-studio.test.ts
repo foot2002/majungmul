@@ -93,6 +93,7 @@ const script = {
   })),
 };
 beforeEach(() => {
+  localStorage.clear();
   window.history.pushState({}, "", "/");
   mocks.config.mockReset().mockResolvedValue({
     defaultProvider: "anthropic",
@@ -168,7 +169,8 @@ beforeEach(() => {
     },
   );
 });
-afterEach(() => {
+afterEach(async () => {
+  (await import("../majungmul/shorts-studio")).clearShortsStudio();
   window.history.pushState({}, "", "/");
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -182,9 +184,10 @@ async function setup(input: MediaBrief = brief) {
   render();
   await studio.handleShortsAction("shortsSettings", "", render, vi.fn());
   await vi.waitFor(() =>
-    expect(document.querySelector<HTMLButtonElement>('[data-act="shortsGenerate"]')?.disabled).toBe(
-      false,
-    ),
+    expect(
+      document.querySelector<HTMLButtonElement>('[data-act="shortsGenerate"]')?.disabled === false ||
+      !!studio.shortsStudioSnapshot().resultUrl,
+    ).toBe(true),
   );
   return {
     studio,
@@ -840,6 +843,7 @@ function serverFixture() {
     const body = JSON.parse(String(init?.body));
     requests.push(body);
     if (body.action === "result") return new Response("video", { headers: { "content-type": "video/mp4" } });
+    if (body.action === "cancel") return Response.json({ state: "cancelled", stage: "취소했어요" });
     return Response.json({ state: ready ? "ready" : "running", stage: "서버에서 만드는 중", script });
   });
   return { requests, complete() { ready = true; } };
@@ -922,4 +926,168 @@ it("reports a lost server cancellation instead of asserting that the server stop
   await making;
   expect(studio.shortsStudioSnapshot().error).toContain("취소 여부");
   expect(mocks.charge).not.toHaveBeenCalled();
+});
+
+it('completed video-mode output should reappear after a fresh module reload', async () => {
+  const server = serverFixture();
+  server.complete();
+  const input = { ...brief, recoveryId: 'audit-video-complete-reload' };
+  const first = await setup(input);
+  await first.act('shortsMode', 'video');
+  await first.act('shortsMusic', 'none');
+  await first.act('shortsGenerate');
+  expect(first.studio.completedShorts(input)).not.toBeNull();
+  expect(mocks.charge).toHaveBeenCalledTimes(1);
+  first.studio.clearShortsStudio();
+  vi.resetModules();
+  const next = await setup(input);
+  await vi.waitFor(() => expect(next.studio.shortsStudioSnapshot().restoringCompletion).toBe(false));
+  expect(next.studio.shortsStudioSnapshot().mode).toBe('video');
+  expect(next.studio.completedShorts(input)).not.toBeNull();
+  expect(mocks.charge).toHaveBeenCalledTimes(1);
+  expect(server.requests.map(request => request.action)).toEqual(['start', 'result']);
+});
+
+it('lost settlement in video mode should remain recoverable on reload', async () => {
+  const server = serverFixture();
+  server.complete();
+  const input = { ...brief, recoveryId: 'audit-video-pending-reload' };
+  const first = await setup(input);
+  await first.act('shortsMode', 'video');
+  await first.act('shortsMusic', 'none');
+  mocks.charge.mockRejectedValueOnce(new Error('ack lost after commit'));
+  await first.act('shortsGenerate');
+  expect(first.studio.shortsStudioSnapshot().completionPending).toBe(true);
+  first.studio.clearShortsStudio();
+  vi.resetModules();
+  const next = await setup(input);
+  await vi.waitFor(() => expect(next.studio.shortsStudioSnapshot().restoringCompletion).toBe(false));
+  expect(next.studio.shortsStudioSnapshot()).toMatchObject({ mode: 'video', completionPending: true });
+  await next.act('shortsGenerate');
+  expect(next.studio.completedShorts(input)).not.toBeNull();
+  expect(mocks.charge.mock.calls[1]![0]).toEqual(mocks.charge.mock.calls[0]![0]);
+  expect(server.requests.map(request => request.action)).toEqual(['start', 'result']);
+});
+
+it('settings changes after an ambiguous server start must preserve the running receipt', async () => {
+  serverFixture();
+  const http = globalThis.fetch;
+  const requests: {action:string;id:string}[] = [];
+  vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url) !== '/api/shorts/video') return http(url, init);
+    const body = JSON.parse(String(init?.body));
+    requests.push(body);
+    // The real server has accepted the first start, but its response is lost.
+    if (body.action === 'start') throw new TypeError('response lost after server acceptance');
+    return Response.json({state:'running',stage:'서버에서 만드는 중',script});
+  });
+  const input = { ...brief, recoveryId: 'audit-settings-orphan' };
+  const first = await setup(input);
+  await first.act('shortsVoice', 'none');
+  await first.act('shortsMusic', 'none');
+  await first.act('shortsGenerate');
+  const keys = () => Array.from({length:localStorage.length}, (_,i) => localStorage.key(i)!).filter(k => k.startsWith('mj-shorts-job:'));
+  expect(keys()).toHaveLength(1);
+  await first.act('shortsCaption', 'soft');
+  expect(first.studio.shortsStudioSnapshot().captionPreset).toBe('basic');
+  expect(keys(), 'caption selection forgot a job that remains active on the server').toHaveLength(1);
+});
+
+it('a running video-mode job resumes in video mode on reload', async () => {
+  const server=serverFixture();
+  const input={...brief,recoveryId:'audit-running-video-control'};
+  const first=await setup(input);
+  await first.act('shortsMode','video');
+  await first.act('shortsMusic','none');
+  const making=first.act('shortsGenerate');
+  await vi.waitFor(() => expect(first.studio.shortsStudioSnapshot().background).toBe(true));
+  first.studio.clearShortsStudio();
+  await making;
+  server.complete();
+  vi.resetModules();
+  const next=await setup(input);
+  await vi.waitFor(() => expect(next.studio.completedShorts(input)).not.toBeNull());
+  expect(next.studio.shortsStudioSnapshot().mode).toBe('video');
+  expect(server.requests.map(r=>r.action)).toEqual(['start','status','result']);
+  expect(mocks.charge).toHaveBeenCalledTimes(1);
+});
+
+it("can regenerate a recovered video with the video provider after reload", async () => {
+  const server = serverFixture();
+  server.complete();
+  const input = { ...brief, recoveryId: "video-settings-after-reload" };
+  const first = await setup(input);
+  await first.act("shortsMode", "video");
+  await first.act("shortsGenerate");
+  first.studio.clearShortsStudio();
+  vi.resetModules();
+  const next = await setup(input);
+  expect(next.studio.shortsStudioSnapshot().mode).toBe("video");
+  await next.act("shortsCaption", "soft");
+  await next.act("shortsGenerate");
+  expect(next.studio.shortsStudioSnapshot().error).toBe("");
+  expect(server.requests.filter(request => request.action === "start")).toHaveLength(2);
+  expect(server.requests.at(-2)?.input).toMatchObject({ mode: "video", provider: "openai", captionPreset: "soft" });
+});
+
+it("prioritizes an unacknowledged video over an older completed narration on reload", async () => {
+  const server = serverFixture();
+  server.complete();
+  const input = { ...brief, recoveryId: "two-mode-completions" };
+  const first = await setup(input);
+  await first.act("shortsGenerate");
+  await first.act("shortsMode", "video");
+  mocks.charge.mockRejectedValueOnce(new Error("ack lost"));
+  await first.act("shortsGenerate");
+  const receipt = mocks.charge.mock.calls[1]![0];
+  first.studio.clearShortsStudio();
+  vi.resetModules();
+  const next = await setup(input);
+  expect(next.studio.shortsStudioSnapshot()).toMatchObject({ mode: "video", completionPending: true });
+  await next.act("shortsGenerate");
+  expect(mocks.charge.mock.calls[2]![0]).toEqual(receipt);
+  expect(server.requests.filter(request => request.action === "start")).toHaveLength(2);
+  expect(next.studio.completedShorts(input)).not.toBeNull();
+});
+
+it("does not restore a completed or unsettled video to a different owner", async () => {
+  const server = serverFixture();
+  server.complete();
+  const input = { ...brief, recoveryId: "video-completion-owners" };
+  const first = await setup(input);
+  await first.act("shortsMode", "video");
+  mocks.charge.mockRejectedValueOnce(new Error("ack lost"));
+  await first.act("shortsGenerate");
+  first.studio.clearShortsStudio();
+  vi.resetModules();
+  mocks.member.mockReturnValue("another-member");
+  const next = await setup(input);
+  expect(next.studio.shortsStudioSnapshot()).toMatchObject({ completionPending: false, resultUrl: "" });
+  expect(mocks.charge).toHaveBeenCalledOnce();
+  expect(server.requests.map(request => request.action)).toEqual(["start", "result"]);
+});
+
+it("unlocks settings and starts again when the server explicitly did not accept the first attempt", async () => {
+  const server = serverFixture();
+  server.complete();
+  const http = globalThis.fetch;
+  let rejected = false;
+  vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url) === "/api/shorts/video" && !rejected) {
+      rejected = true;
+      return Response.json({ error: "서버 합성을 준비하지 못했어요.", code: "SHORTS_NOT_ACCEPTED" }, { status: 503 });
+    }
+    return http(url, init);
+  });
+  const input = { ...brief, recoveryId: "renderer-unavailable-settings" };
+  const { act, studio } = await setup(input);
+  await act("shortsGenerate");
+  expect(studio.shortsStudioSnapshot()).toMatchObject({ error: "서버 합성을 준비하지 못했어요.", serverRecoveryPending: false });
+  await act("shortsCaption", "soft");
+  expect(studio.shortsStudioSnapshot().captionPreset).toBe("soft");
+  await act("shortsGenerate");
+  expect(studio.completedShorts(input)).not.toBeNull();
+  expect(server.requests.map(request => request.action)).toEqual(["start", "result"]);
+  expect(server.requests[0]?.input).toMatchObject({ captionPreset: "soft" });
+  expect(mocks.charge).toHaveBeenCalledOnce();
 });

@@ -20,6 +20,7 @@ import { Route as PartnersRouteImport } from './routes/partners'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AdminLoginRouteImport } from './routes/admin_.login'
 import { Route as ApiAdminRouteImport } from './routes/api/admin'
 import { Route as ApiFaqsRouteImport } from './routes/api/faqs'
 import { Route as ApiIndustriesRouteImport } from './routes/api/industries'
@@ -40,6 +41,7 @@ import { Route as NoticeIndexRouteImport } from './routes/notice.index'
 import { Route as NoticeIdRouteImport } from './routes/notice.$id'
 import { Route as ApiAdminPaymentsRouteImport } from './routes/api/admin.payments'
 import { Route as ApiAuthAccountRouteImport } from './routes/api/auth.account'
+import { Route as ApiAuthAdminRouteImport } from './routes/api/auth.admin'
 import { Route as ApiAuthLoginRouteImport } from './routes/api/auth.login'
 import { Route as ApiAuthLogoutRouteImport } from './routes/api/auth.logout'
 import { Route as ApiAuthMeRouteImport } from './routes/api/auth.me'
@@ -129,6 +131,11 @@ const PrivacyRoute = PrivacyRouteImport.update({
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminLoginRoute = AdminLoginRouteImport.update({
+  id: '/admin_/login',
+  path: '/admin/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminRoute = ApiAdminRouteImport.update({
@@ -229,6 +236,11 @@ const ApiAdminPaymentsRoute = ApiAdminPaymentsRouteImport.update({
 const ApiAuthAccountRoute = ApiAuthAccountRouteImport.update({
   id: '/api/auth/account',
   path: '/api/auth/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthAdminRoute = ApiAuthAdminRouteImport.update({
+  id: '/api/auth/admin',
+  path: '/api/auth/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthLoginRoute = ApiAuthLoginRouteImport.update({
@@ -419,6 +431,7 @@ export interface FileRoutesByFullPath {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/admin/login': typeof AdminLoginRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
   '/api/faqs': typeof ApiFaqsRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
@@ -439,6 +452,7 @@ export interface FileRoutesByFullPath {
   '/notice/': typeof NoticeIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
+  '/api/auth/admin': typeof ApiAuthAdminRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
@@ -483,6 +497,7 @@ export interface FileRoutesByTo {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/admin/login': typeof AdminLoginRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
   '/api/faqs': typeof ApiFaqsRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
@@ -502,6 +517,7 @@ export interface FileRoutesByTo {
   '/notice': typeof NoticeIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
+  '/api/auth/admin': typeof ApiAuthAdminRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
@@ -551,6 +567,7 @@ export interface FileRoutesById {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/admin_/login': typeof AdminLoginRoute
   '/api/admin': typeof ApiAdminRouteWithChildren
   '/api/faqs': typeof ApiFaqsRouteWithChildren
   '/api/industries': typeof ApiIndustriesRoute
@@ -571,6 +588,7 @@ export interface FileRoutesById {
   '/notice/': typeof NoticeIndexRoute
   '/api/admin/payments': typeof ApiAdminPaymentsRoute
   '/api/auth/account': typeof ApiAuthAccountRoute
+  '/api/auth/admin': typeof ApiAuthAdminRoute
   '/api/auth/login': typeof ApiAuthLoginRoute
   '/api/auth/logout': typeof ApiAuthLogoutRoute
   '/api/auth/me': typeof ApiAuthMeRoute
@@ -621,6 +639,7 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/terms'
+    | '/admin/login'
     | '/api/admin'
     | '/api/faqs'
     | '/api/industries'
@@ -641,6 +660,7 @@ export interface FileRouteTypes {
     | '/notice/'
     | '/api/admin/payments'
     | '/api/auth/account'
+    | '/api/auth/admin'
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
@@ -685,6 +705,7 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/terms'
+    | '/admin/login'
     | '/api/admin'
     | '/api/faqs'
     | '/api/industries'
@@ -704,6 +725,7 @@ export interface FileRouteTypes {
     | '/notice'
     | '/api/admin/payments'
     | '/api/auth/account'
+    | '/api/auth/admin'
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
@@ -752,6 +774,7 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/terms'
+    | '/admin_/login'
     | '/api/admin'
     | '/api/faqs'
     | '/api/industries'
@@ -772,6 +795,7 @@ export interface FileRouteTypes {
     | '/notice/'
     | '/api/admin/payments'
     | '/api/auth/account'
+    | '/api/auth/admin'
     | '/api/auth/login'
     | '/api/auth/logout'
     | '/api/auth/me'
@@ -821,6 +845,7 @@ export interface RootRouteChildren {
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
+  AdminLoginRoute: typeof AdminLoginRoute
   ApiAdminRoute: typeof ApiAdminRouteWithChildren
   ApiFaqsRoute: typeof ApiFaqsRouteWithChildren
   ApiIndustriesRoute: typeof ApiIndustriesRoute
@@ -828,6 +853,7 @@ export interface RootRouteChildren {
   ApiPartnersRoute: typeof ApiPartnersRouteWithChildren
   ApiPointsRoute: typeof ApiPointsRoute
   ApiAuthAccountRoute: typeof ApiAuthAccountRoute
+  ApiAuthAdminRoute: typeof ApiAuthAdminRoute
   ApiAuthLoginRoute: typeof ApiAuthLoginRoute
   ApiAuthLogoutRoute: typeof ApiAuthLogoutRoute
   ApiAuthMeRoute: typeof ApiAuthMeRoute
@@ -937,6 +963,13 @@ declare module '@tanstack/react-router' {
       path: '/terms'
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin_/login': {
+      id: '/admin_/login'
+      path: '/admin/login'
+      fullPath: '/admin/login'
+      preLoaderRoute: typeof AdminLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin': {
@@ -1077,6 +1110,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/account'
       fullPath: '/api/auth/account'
       preLoaderRoute: typeof ApiAuthAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/admin': {
+      id: '/api/auth/admin'
+      path: '/api/auth/admin'
+      fullPath: '/api/auth/admin'
+      preLoaderRoute: typeof ApiAuthAdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/login': {
@@ -1458,6 +1498,7 @@ const rootRouteChildren: RootRouteChildren = {
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
+  AdminLoginRoute: AdminLoginRoute,
   ApiAdminRoute: ApiAdminRouteWithChildren,
   ApiFaqsRoute: ApiFaqsRouteWithChildren,
   ApiIndustriesRoute: ApiIndustriesRoute,
@@ -1465,6 +1506,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPartnersRoute: ApiPartnersRouteWithChildren,
   ApiPointsRoute: ApiPointsRoute,
   ApiAuthAccountRoute: ApiAuthAccountRoute,
+  ApiAuthAdminRoute: ApiAuthAdminRoute,
   ApiAuthLoginRoute: ApiAuthLoginRoute,
   ApiAuthLogoutRoute: ApiAuthLogoutRoute,
   ApiAuthMeRoute: ApiAuthMeRoute,

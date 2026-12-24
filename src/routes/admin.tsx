@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminSupport } from "@/site/admin-support";
+import { AdminApiError, AdminLogoutButton, adminRequest } from "@/site/admin-auth";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -184,21 +185,15 @@ function payDay(value: string) {
   return new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 async function api(path: string, init?: RequestInit) {
-  const res = await fetch(path, {
-    credentials: "include",
-    headers: { "content-type": "application/json" },
-    ...init,
-  });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-  if (!res.ok || data.ok === false) throw new Error(data.error || "요청에 실패했어요");
-  return data;
+  return adminRequest(path, init);
 }
 
 function AdminPage() {
   const [section, setSection] = useState<Section>("home");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [gate, setGate] = useState<"loading" | "login" | "denied" | "ready" | "support">("loading");
+  const [gate, setGate] = useState<"loading" | "login" | "denied" | "error" | "ready" | "support">("loading");
+  const [gateAttempt, setGateAttempt] = useState(0);
   const [overview, setOverview] = useState<{ members: number; posts: number; services: number; recent: { email: string; name: string; createdAt: string }[] } | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [memberQuery, setMemberQuery] = useState("");
@@ -272,23 +267,28 @@ function AdminPage() {
   }, []);
 
   useEffect(() => {
-    api("/api/admin?section=overview")
+    let active = true;
+    setGate("loading");
+    setError("");
+    adminRequest("/api/auth/admin", undefined, false)
       .then((data) => {
-        setOverview((data as { overview: typeof overview }).overview);
-        setGate("ready");
+        if (!active) return;
+        if (data["access"] === "admin") setGate("ready");
+        else if (data["access"] === "support") setGate("support");
+        else throw new Error("관리자 권한을 확인하지 못했어요.");
       })
       .catch((reason: Error) => {
-        api("/api/support/admin?status=received")
-          .then(() => {
-            setSection("inquiries");
-            setGate("support");
-          })
-          .catch(() => {
-            setGate(reason.message.includes("로그인") ? "login" : reason.message.includes("관리자") ? "denied" : "denied");
-            setError(reason.message);
-          });
+        if (!active) return;
+        if (reason instanceof AdminApiError && reason.status === 401) {
+          setGate("login");
+          window.location.replace("/admin/login");
+        } else {
+          setGate(reason instanceof AdminApiError && reason.status === 403 ? "denied" : "error");
+          setError(reason.message);
+        }
       });
-  }, []);
+    return () => { active = false; };
+  }, [gateAttempt]);
 
   useEffect(() => {
     if (gate !== "ready") return;
@@ -359,12 +359,13 @@ function AdminPage() {
   }
 
   if (gate === "loading") return <main className="admin-gate"><p>관리 화면을 확인하고 있어요.</p></main>;
-  if (gate === "support") return <AdminSupport />;
+  if (gate === "support") return <><header className="admin-support-session"><AdminLogoutButton /></header><AdminSupport /></>;
   if (gate !== "ready") {
     return (
       <main className="admin-gate">
         <h1>마중물ON 관리</h1>
         <p>{error || "관리자만 들어올 수 있어요."}</p>
+        {gate === "error" ? <button className="btn primary" onClick={() => setGateAttempt((value) => value + 1)}>다시 확인</button> : <a className="btn primary" href="/admin/login">관리자 계정으로 로그인</a>}
         <a className="btn primary" href="/">가게 화면으로</a>
       </main>
     );
@@ -385,6 +386,7 @@ function AdminPage() {
             </div>
           ))}
         </nav>
+        <AdminLogoutButton />
       </aside>
       <main className="admin-main">
         {error ? <p className="admin-alert" role="alert">{error}</p> : null}

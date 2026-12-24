@@ -20,7 +20,7 @@ import { MAX_PROMOTION_PHOTOS, PROVIDER_LABELS } from '@/lib/ai/contracts';
 import { buildPhotoPromotionPrompt, buildPhotoRevisionPrompt, photoDraftQuality, formatPhotoDrafts, createGenerationGate } from '@/lib/ai/photo-promotion';
 import { buildMenuImportPrompt, menuReviewItems, parseMenuPrice, parseMenuPricing, formatMenuPrice, applyMenuImport } from '@/lib/ai/menu-import';
 import { clearMediaStudio, handleMediaAction, mediaStudioHtml, mountMediaCards, promotionBrief } from './media-studio';
-import { completedShorts, shortsStudioHtml, shortsStudioSnapshot } from './shorts-studio';
+import { acknowledgeShortsError, completedShorts, shortsStudioHtml, shortsStudioSnapshot } from './shorts-studio';
 import { KAKAO_CHANNEL_URL } from '@/guide/channels';
 import { installPublicHeader, publicHeaderMarkup } from '@/site/header';
 import { publicFooterMarkup } from '@/site/footer';
@@ -32,7 +32,7 @@ import { V2_BAN_SUGGEST, v2DefaultHours, v2EmptyHours, v2FirstEmptyStep, v2Hours
 import { v2Icon } from './v2-icons';
 import { viewV2LibAdd, viewV2Library } from './library-v2';
 import { SHOP_DAYS, weeklyHoursFromLegacy, weeklyHoursSentence, validateWeeklyHours, normalizeWritingStyle, writingStylePrompt } from './shop-details';
-import { findPromotionFactProblems } from '@/lib/ai/promotion-facts';
+import { findPromotionFactProblems, repairPromotionFacts } from '@/lib/ai/promotion-facts';
 import { viewV2Post, viewV2Status } from './status-v2';
 
 import { listMemberFiles, memberFileUrl, setMediaAccount, uploadMemberFile } from '@/lib/member-media-client';
@@ -237,9 +237,9 @@ function toast(msg,undo){const t=$('#toast');if(!t)return;t.replaceChildren(docu
 /* =========================================================
    저장 (상태 1개 문서 + 자료 1개당 1문서)
    ========================================================= */
-let saveT=null,saving=false,pendingSave=false,savePromise=null,USE_RDS=false;
+let saveT=null,saving=false,pendingSave=false,savePromise=null,saveOwner=null,USE_RDS=false;
 let cloudStateReadyAccount=null;
-const matWriting=new Set(), matPending=new Set();
+const matWriting=new Map();
 const AUTH_KEY='gk2-accounts', SESSION_KEY='gk2-session';
 async function apiFetch(path,opts){
   const res=await fetch(path,Object.assign({credentials:'include',headers:{'content-type':'application/json'}},opts||{}));
@@ -331,38 +331,74 @@ function persistFlow(immediate){
   return persist(immediate);
 }
 function restoreGuestShortsDraft(){
-  restoreGuestCreateDraft(3);
+  return restoreGuestCreateDraft(3);
 }
-function restoreGuestCreateDraft(step){
+function clearGuestResume(){
+  for(const key of ['mj_next','mj_guest_resume_state','mj_guest_resume_mats','mj_guest_resume_import'])sessionStorage.removeItem(key);
+}
+function guestResumeFailed(){
+  UI.view='home';
+  openAppNotice({title:'작성 중인 글을 가져오지 못했어요',body:'사진과 글은 보관하고 있어요. 연결을 확인하고 다시 가져와 주세요.',primary:{label:'다시 가져오기',act:'noticeResumeGuest'},secondary:{label:'닫기',act:'closeModal'}});
+}
+async function restoreGuestCreateDraft(step){
+  const current=workspaceCurrent();
   try{
     const raw=sessionStorage.getItem('mj_guest_resume_state');
     const mats=sessionStorage.getItem('mj_guest_resume_mats');
-    sessionStorage.removeItem('mj_next');
-    sessionStorage.removeItem('mj_guest_resume_state');
-    sessionStorage.removeItem('mj_guest_resume_mats');
-    if(raw){const saved=JSON.parse(raw); if(saved&&saved.profile){S=saved;}}
-    if(mats){const saved=JSON.parse(mats); if(saved&&typeof saved==='object') M=saved;}
-    applyDraftFlowFromState();
-    if(UI.flow){
-      UI.view='create';
-      if(step){UI.flow.stage='review'; UI.flow.createStep=step;}
+    const saved=raw?JSON.parse(raw):null;
+    const source=mats?JSON.parse(mats):{};
+    const draft=saved?.draftFlow;
+    if(!draft||typeof draft!=='object'||Array.isArray(draft)){clearGuestResume();return null;}
+    let receipt;try{receipt=JSON.parse(sessionStorage.getItem('mj_guest_resume_import')||'null');}catch(_){}
+    if(!receipt||receipt.owner!==AUTH.user?.id)receipt={owner:AUTH.user?.id,token:uid(),ids:{}};
+    // Import only selected materials. Keep a stable mapping until BOTH writes succeed.
+    const mapping=new Map(),imported=[];
+    const ids=[...new Set([...(Array.isArray(draft.mats)?draft.mats:[]),draft.photoMat].filter(id=>typeof id==='string'))];
+    for(const oldId of ids){
+      const material=source&&Object.hasOwn(source,oldId)&&source[oldId];
+      if(!material||typeof material!=='object'||Array.isArray(material))continue;
+      let id=receipt.ids[oldId]||oldId;
+      while((Object.hasOwn(M,id)&&M[id]?.guestImportId!==receipt.token)||['__proto__','constructor','prototype'].includes(id))id=uid();
+      receipt.ids[oldId]=id;mapping.set(oldId,id);
+      const copy={...material,id,example:false,guestImportId:receipt.token};
+      delete copy.fileSaved;delete copy.fileError;
+      imported.push(copy);
     }
-  }catch(_){}
+    sessionStorage.setItem('mj_guest_resume_import',JSON.stringify(receipt));
+    for(const material of imported){
+      if(!current())return false;
+      M[material.id]=material;
+      const written=await saveMat(material);
+      if(!current())return false;
+      if(written===false){guestResumeFailed();return false;}
+    }
+    draft.mats=ids.map(id=>mapping.get(id)).filter(Boolean);
+    draft.photoMat=mapping.get(draft.photoMat)||null;
+    draft.skipCoverFallback=true;
+    draft.photoOnce=(Array.isArray(draft.photoOnce)?draft.photoOnce:[]).map(id=>mapping.get(id)).filter(Boolean);
+    for(const key of ['officialReceipts','officialMediaCache','officialSubmitting','job','busy','preparation','prepSourceKey','prepContextKey','prepPhotoKey'])delete draft[key];
+    const missing=ids.some(id=>!mapping.has(id));
+    if(missing){draft.stage='input';draft.createStep=1;draft.generateError='이전에 고른 사진을 찾지 못했어요. 사진을 다시 골라 주세요.';UI.v2Prep='photo';}
+    S.draftFlow=draft;
+    // Do not substitute the member's cover photo for a missing guest selection.
+    UI.flow=restoreFlow(draft);
+    if(UI.flow){UI.view='create';if(step&&!missing){UI.flow.stage='review';UI.flow.createStep=step;}}
+    return true;
+  }catch(_){if(current())guestResumeFailed();return false;}
 }
 function rememberGuestCreateResume(next){
   try{
     sessionStorage.setItem('mj_next', next||'create');
+    sessionStorage.removeItem('mj_guest_resume_import');
     if(!freeMode) return;
-    const key=Object.keys(localStorage).find(item=>item.startsWith('gk2-free:')&&item.endsWith(':state'));
-    if(!key) return;
-    sessionStorage.setItem('mj_guest_resume_state', localStorage.getItem(key)||'');
-    sessionStorage.setItem('mj_guest_resume_mats', localStorage.getItem(key.replace(/:state$/, ':mats'))||'');
+    sessionStorage.setItem('mj_guest_resume_state', localStorage.getItem(stateKey)||'');
+    sessionStorage.setItem('mj_guest_resume_mats', localStorage.getItem(materialsKey)||'');
   }catch(_){}
 }
 function applyDraftFlowFromState(){
   if(!S.draftFlow) return;
   const f=restoreFlow(S.draftFlow);
-  if(f){UI.flow=f;if(!f.photoMat)applyCover(f);}
+  if(f){UI.flow=f;if(!f.photoMat&&!f.skipCoverFallback)applyCover(f);}
   else S.draftFlow=null;
 }
 async function saveState(){
@@ -372,55 +408,75 @@ async function saveState(){
   stampAccount();
   try{localStorage.setItem('gk2-state',JSON.stringify(S));UI.localKept=true;}catch(_){UI.localKept=false;}
   if(!USE_RDS||!AUTH.user)return true;
-  if(saving){pendingSave=true;return savePromise;}
+  const current=workspaceCurrent();
+  if(saving){
+    if(saveOwner?.()){pendingSave=true;return savePromise;}
+    // A previous login's flush cannot consume this workspace's queued save.
+    await savePromise;
+    return current()?saveState():false;
+  }
   saving=true;
+  saveOwner=current;
   const account=AUTH.user.id;
   savePromise=(async()=>{
     let ok=true;
     do{
       pendingSave=false;
-      if(AUTH.user?.id!==account)return false;
+      if(!current())return false;
       try{
         const {res,data}=await apiFetch('/api/shop/state',{method:'PUT',body:JSON.stringify({state:S,expectedUserId:account})});
         ok=!!(res.ok&&data?.ok);
-        if(!ok&&AUTH.user?.id===account)openSaveNotice('클라우드 저장에 실패했어요', data?.error||'인터넷 연결을 확인한 뒤 다시 저장해 주세요.', 'state');
-      }catch(_){ok=false;if(AUTH.user?.id===account)openSaveNotice('클라우드 저장에 실패했어요', '인터넷 연결을 확인한 뒤 다시 저장해 주세요.', 'state');}
+        if(!ok&&current())openSaveNotice('클라우드 저장에 실패했어요', data?.error||'인터넷 연결을 확인한 뒤 다시 저장해 주세요.', 'state');
+      }catch(_){ok=false;if(current())openSaveNotice('클라우드 저장에 실패했어요', '인터넷 연결을 확인한 뒤 다시 저장해 주세요.', 'state');}
     }while(pendingSave);
-    return ok&&AUTH.user?.id===account;
-  })().finally(()=>{saving=false;savePromise=null;});
+    return ok&&current();
+  })().finally(()=>{saving=false;savePromise=null;saveOwner=null;});
   return savePromise;
 }
+// A late result may only update the workspace that started it.
+function workspaceCurrent(){
+  const state=S,mats=M,account=AUTH.user?.id,generation=authGen;
+  return ()=>S===state&&M===mats&&AUTH.user?.id===account&&authGen===generation;
+}
+function materialWriteKey(id){return `${AUTH.user?.id||freeKey}:${id}`;}
 async function saveMat(m){
-  if(exampleMode||!m||!m.id)return;
+  if(exampleMode||!m||!m.id||M[m.id]!==m)return;
+  const current=workspaceCurrent();
   try{const all=JSON.parse(workspaceStorage().getItem(materialsKey)||'{}');all[m.id]=m;workspaceStorage().setItem(materialsKey,JSON.stringify(all));}catch(_){}
   if(guestMode||!USE_RDS||!AUTH.user)return;
-  if(matWriting.has(m.id)){matPending.add(m.id);return;}
-  matWriting.add(m.id);
-  let saved=true;
-  try{
-    const {res,data}=await apiFetch('/api/shop/materials',{method:'PUT',body:JSON.stringify({id:m.id,data:m})});
-    if(!res.ok||!data||!data.ok){
-      saved=false;console.warn('[saveMat]', m.id, res.status, data);
-      if(UI.view==='library') openSaveNotice('클라우드 저장에 실패했어요', (data&&data.error)||'자료함 사진을 다시 저장해 주세요.', 'mat', m.id);
-    }
-  }catch(_){
-    saved=false;
-    if(UI.view==='library') openSaveNotice('클라우드 저장에 실패했어요', '자료함 사진을 다시 저장해 주세요.', 'mat', m.id);
-  }
-  matWriting.delete(m.id);
-  if(matPending.has(m.id)){matPending.delete(m.id);if(M[m.id])saveMat(M[m.id]);}
-  return saved;
+  const account=AUTH.user.id,key=materialWriteKey(m.id),previous=matWriting.get(key);
+  if(previous&&previous.current()&&previous.material===m){previous.pending=true;return previous.promise;}
+  const entry={current,material:m,pending:false,promise:null};
+  entry.promise=(async()=>{
+    // Same account + material uses the same DB row across logins. Never let an
+    // older in-flight write finish after a newer edit to that row.
+    if(previous)await previous.promise;
+    let saved=true;
+    do{
+      entry.pending=false;
+      if(!current()||M[m.id]!==m)return false;
+      try{
+        const {res,data}=await apiFetch('/api/shop/materials',{method:'PUT',body:JSON.stringify({id:m.id,data:m,expectedUserId:account})});
+        saved=!!(res.ok&&data?.ok);
+        if(!saved&&current()&&UI.view==='library')openSaveNotice('클라우드 저장에 실패했어요',data?.error||'자료함 사진을 다시 저장해 주세요.','mat',m.id);
+      }catch(_){saved=false;if(current()&&UI.view==='library')openSaveNotice('클라우드 저장에 실패했어요','자료함 사진을 다시 저장해 주세요.','mat',m.id);}
+    }while(entry.pending);
+    return saved&&current();
+  })().finally(()=>{if(matWriting.get(key)===entry)matWriting.delete(key);});
+  matWriting.set(key,entry);
+  return entry.promise;
 }
 async function deleteMat(id,quiet=false){
   const state=S,mats=M,account=AUTH.user?.id,mode=guestMode;
+  const key=materialWriteKey(id);
   const current=()=>S===state&&M===mats&&AUTH.user?.id===account&&guestMode===mode;
   const deadline=Date.now()+10000;
-  while(matWriting.has(id)&&current()&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,50));
+  while(matWriting.has(key)&&current()&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,50));
   if(!current())return false;
-  if(matWriting.has(id)){if(!quiet)toast('자료 저장이 끝난 뒤 다시 지워 주세요.');return false;}
+  if(matWriting.has(key)){if(!quiet)toast('자료 저장이 끝난 뒤 다시 지워 주세요.');return false;}
   if(!exampleMode&&!guestMode&&USE_RDS&&AUTH.user){
     try{
-      const {res,data}=await apiFetch('/api/shop/materials?id='+encodeURIComponent(id),{method:'DELETE'});
+      const {res,data}=await apiFetch('/api/shop/materials?id='+encodeURIComponent(id)+'&expectedUserId='+encodeURIComponent(account),{method:'DELETE'});
       if(!current())return false;
       if(!res.ok||!data?.ok){if(!quiet)toast(data?.error||'자료 삭제에 실패했어요. 다시 시도해 주세요.');return false;}
     }catch(_){if(current()&&!quiet)toast('자료 삭제에 실패했어요. 다시 시도해 주세요.');return false;}
@@ -619,7 +675,7 @@ function examplePosts(){
       status:{blog:{state:'done',text:'서버에서 올렸어요'},insta:{state:'done',text:'올라갔어요'},threads:{state:'done',text:'올라갔어요'},place:{state:'done',text:'소식 탭에 떴어요'}},
       drafts:{blog:dr('성수동 조용한 카페, 오후 3시 창가 자리 | 온기카페','오후 3시쯤 창가 자리에 햇살이 가장 예쁘게 들어와요.\n\n혼자 오시는 손님을 위해 창가 6석은 늘 비워둬요. 콘센트도 있어서 노트북 하시기 좋아요.\n\n영업시간은 매일 10:00–21:00예요. 편하게 들러주세요.'),insta:dr('','오후 3시, 창가 자리에 햇살이 들어와요.\n혼자 오셔도 편한 자리로 비워뒀어요.\n\n#성수동카페 #온기카페 #창가자리 #카공'),threads:dr('','오후 3시 창가 자리, 오늘도 햇살 좋아요. 혼자 오셔도 편하게 앉으세요.'),shorts:dr('',''),facebook:dr('',''),daangn:dr('','')}}),
     mk({id:'ex2',topic:'유자청 담그는 날',when:at(3,14,30),at:at(3,13,50),photoMat:find('유자를'),mats:[find('유자를'),find('유자 라떼 한')].filter(Boolean),channels:['blog','insta','shorts','daangn'],edited:true,approveSec:95,caught:1,appeal:5,
-      status:{blog:{state:'done',text:'서버에서 올렸어요'},insta:{state:'done',text:'올라갔어요'},shorts:{state:'sched',text:'비공개 업로드 (심사 전)'},daangn:{state:'manual',text:'복사해서 붙여넣기'}},
+      status:{blog:{state:'done',text:'서버에서 올렸어요'},insta:{state:'done',text:'올라갔어요'},shorts:{state:'sched',text:'예약됨'},daangn:{state:'manual',text:'복사해서 붙여넣기'}},
       drafts:{blog:dr('직접 담그는 유자청, 유자 라떼가 되기까지 | 온기카페','오늘은 유자청을 담그는 날이에요.\n\n유자를 하나씩 직접 썰어 설탕과 함께 병에 담아요. 이 유자청으로 유자 라떼를 만들어요.\n\n유자 라떼는 5,800원이에요. 따뜻하게 한 잔 하러 오세요.'),insta:dr('','유자를 하나씩 직접 썰어요.\n이 유자청이 유자 라떼가 돼요. 5,800원\n\n#유자청 #수제청 #온기카페 #성수동카페'),shorts:dr('유자청 담그는 날 | 온기카페','유자를 하나씩 직접\n설탕과 함께 병에\n유자 라떼 5,800원'),threads:dr('',''),facebook:dr('',''),daangn:dr('[온기카페] 유자청 담갔어요','이웃분들, 오늘 유자청을 새로 담갔어요. 유자 라떼 5,800원, 포장도 돼요.')}}),
     mk({id:'ex3',topic:'주말 브런치 세트',when:at(-3,11,0),at:at(0,9,10),whenMode:'tom',photoMat:find('브런치'),mats:[find('브런치')].filter(Boolean),channels:['blog','insta','threads'],
       status:{blog:{state:'wait',text:'서버 발행 대기'},insta:{state:'sched',text:'예약됨'},threads:{state:'sched',text:'예약됨'}},
@@ -634,16 +690,18 @@ const photoFiles=new Map();
 async function storePhotoFile(id){
   const pending=photoFiles.get(id),m=M[id];
   if(!pending||!m||pending.saving||guestMode||exampleMode||AUTH.user?.id!==pending.accountId)return;
+  const ownerCurrent=workspaceCurrent(),current=()=>ownerCurrent()&&M[id]===m;
   pending.saving=true;
   try{
     await uploadMemberFile(pending.blob,{requestId:pending.requestId,materialId:id,role:'original',title:m.summary||'사진',sourceIds:[]},pending.accountId);
-    if(AUTH.user?.id!==pending.accountId)return;
+    if(!current())return;
     m.fileSaved=true;m.fileError='';photoFiles.delete(id);refreshMemberMediaLibrary();
     await saveMat(m);
-  }catch(e){if(AUTH.user?.id===pending.accountId){m.fileError=e.message;openPhotoFailNotice('store',[{id:m.id,name:m.fileName||m.summary||'사진',src:m.thumb||''}]);}}
+  }catch(e){if(current()){m.fileError=e.message;openPhotoFailNotice('store',[{id:m.id,name:m.fileName||m.summary||'사진',src:m.thumb||''}]);}}
   finally{pending.saving=false;}
 }
 async function ingestFiles(files,forPost=false){
+  const current=workspaceCurrent();
   const arr=[...files].slice(0,30);
   if(!arr.length)return [];
   if(!UI.photoBusy)toast(`${arr.length}장을 받았어요. 정리할게요`);
@@ -655,8 +713,10 @@ async function ingestFiles(files,forPost=false){
       await new Promise(resolve=>setTimeout(resolve,0));
       await paintSoon();
     }
+    if(!current())return [];
     try{
       const url=URL.createObjectURL(f);let img;try{img=await loadImg(url);}finally{URL.revokeObjectURL(url);}
+      if(!current())return [];
       const sheet=drawTo(img,forPost?1280:640);
       const thumb=sheet.toDataURL('image/jpeg',forPost?0.82:0.72);
       const hash=dHash(img), q=quality(img);
@@ -667,12 +727,14 @@ async function ingestFiles(files,forPost=false){
       // Keep deliberately selected photos separate, even when their compositions look similar.
       if(forPost)coverCanvas.set(m.id,sheet);
       M[m.id]=m; const saved=await saveMat(m);ids.push(m.id);
+      if(!current())return [];
       if(!guestMode&&!exampleMode&&AUTH.user?.id&&saved!==false){
         photoFiles.set(m.id,{blob:f,requestId:crypto.randomUUID(),accountId:AUTH.user.id,saving:false});
         await storePhotoFile(m.id);
       }
-    }catch(_){notePhotoFail('open', f.name||'사진', '');}
+    }catch(_){if(current())notePhotoFail('open', f.name||'사진', '');}
   }
+  if(!current())return [];
   if(dup)toast(`이미 올린 동일한 사진 ${dup}장은 자료함의 사진을 사용해요.`);
   if(!forPost){render();runQueue();}
   return ids;
@@ -685,23 +747,26 @@ async function loadLib(k){if(LIBMOD[k])return LIBMOD[k];LIBMOD[k]=k==='pdf'?awai
 function extOf(f){return (f.name.split('.').pop()||'').toLowerCase();}
 function isImageFile(f){return !!(f&&((f.type&&f.type.startsWith('image/'))||/^(jpe?g|png|webp|gif|bmp|heic|heif)$/.test(extOf(f))));}
 async function ingestAny(files,forPost=false){
+  const current=workspaceCurrent();
   const imgs=[],others=[];
   [...files].forEach(f=>{if(f.size>15*1024*1024){notePhotoFail('open', f.name||'사진', '');return;}if(isImageFile(f))imgs.push(f);else others.push(f);});
   const ids=imgs.length?await ingestFiles(imgs,forPost):[];
+  if(!current())return [];
   for(const f of others){
     const ext=extOf(f);
     try{
       if(ext==='pdf'){toast(`${f.name} 읽는 중…`);const lib=await loadLib('pdf');lib.GlobalWorkerOptions.workerSrc=LIBS.pdf[1];
         const doc=await lib.getDocument({data:await f.arrayBuffer()}).promise;const n=Math.min(doc.numPages,5);
         for(let i=1;i<=n;i++){const pg=await doc.getPage(i);const vp0=pg.getViewport({scale:1});const vp=pg.getViewport({scale:Math.min(2,1400/Math.max(vp0.width,vp0.height))});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
-          addDocPage(c,f.name+(doc.numPages>1?` (${i}쪽)`:''));}
+          if(!current())return [];addDocPage(c,f.name+(doc.numPages>1?` (${i}쪽)`:''));}
         if(doc.numPages>5)toast(`${f.name}은 앞 5쪽만 넣었어요`);
-      } else if(ext==='docx'){const mm=await loadLib('docx');const r=await (mm.default||mm).extractRawText({arrayBuffer:await f.arrayBuffer()});await ingestText(r.value,f.name);}
-      else if(ext==='xlsx'||ext==='xls'){const XL=await loadLib('xlsx');const wb=XL.read(await f.arrayBuffer(),{type:'array'});const txt=wb.SheetNames.slice(0,3).map(n=>'['+n+']\n'+XL.utils.sheet_to_csv(wb.Sheets[n])).join('\n');await ingestText(txt,f.name);}
-      else if(['txt','md','csv'].includes(ext)){await ingestText(await f.text(),f.name);}
+      } else if(ext==='docx'){const mm=await loadLib('docx');const r=await (mm.default||mm).extractRawText({arrayBuffer:await f.arrayBuffer()});if(!current())return [];await ingestText(r.value,f.name);}
+      else if(ext==='xlsx'||ext==='xls'){const XL=await loadLib('xlsx');const wb=XL.read(await f.arrayBuffer(),{type:'array'});if(!current())return [];const txt=wb.SheetNames.slice(0,3).map(n=>'['+n+']\n'+XL.utils.sheet_to_csv(wb.Sheets[n])).join('\n');await ingestText(txt,f.name);}
+      else if(['txt','md','csv'].includes(ext)){const text=await f.text();if(!current())return [];await ingestText(text,f.name);}
       else toast(`${f.name}은 아직 못 읽는 형식이에요. 사진으로 찍거나 PDF로 저장해서 올려주세요`);
-    }catch(_){toast(`${f.name}을 열지 못했어요. 사진으로 찍어서 올려주세요`);}
+    }catch(_){if(current())toast(`${f.name}을 열지 못했어요. 사진으로 찍어서 올려주세요`);}
   }
+  if(!current())return [];
   if(!forPost){render();runQueue();}
   return ids;
 }
@@ -806,7 +871,7 @@ function unusedGood(){return Object.values(M).filter(m=>usable(m)&&m.thumb&&m.sr
    검사 (막는 것 / 경고) + 손님 반응 체크
    ========================================================= */
 function priceSet(){return new Set(S.profile.menu.flatMap(m=>[m.price,m.priceMax]).filter(n=>Number.isFinite(n)));}
-function factRules(){return {menu:S.profile.menu||[],hours:S.profile.hours||'',ownerNotes:UI.flow?[UI.flow.note||'',UI.flow.whyDetail||'',...Object.values(UI.flow.answers||{})].join(' '):''};}
+function factRules(){return {menu:guestMode?[]:S.profile.menu||[],hours:guestMode?'':S.profile.hours||'',ownerNotes:UI.flow?[UI.flow.note||'',UI.flow.whyDetail||'',...Object.values(UI.flow.answers||{})].join(' '):''};}
 function checkDraft(chId,d,ctx){
   const issues=[];const text=(d.title||'')+'\n'+(d.body||'');
   findPromotionFactProblems(text,factRules()).forEach(pb=>issues.push({sev:'block',kind:'fact',msg:`‘${pb.token}’은 가게 정보와 달라요`,fix:'등록된 가격·영업시간을 확인해 주세요'}));
@@ -829,9 +894,8 @@ function contentProblems(d){
 }
 function dropSentence(text,token){const parts=String(text).split(/(?<=[.!?。\n])/);return parts.filter(p=>!p.includes(token)).join('').replace(/\n{3,}/g,'\n\n').trim();}
 function applyFix(d,pb,how){
-  if(how==='replace'&&pb.suggest){d[pb.field]=d[pb.field].replace(pb.token,pb.suggest);return;}
   if(pb.kind==='banned'){d[pb.field]=removeBannedExpressions(d[pb.field],S.profile.banned||[]);return;}
-  d[pb.field]=dropSentence(d[pb.field],pb.token);
+  d[pb.field]=repairPromotionFacts(d[pb.field],factRules());
 }
 function styleProblems(f,c){const d=f.drafts[c];const text=(d.title||'')+'\n'+(d.body||'');const out=CLICHES.filter(x=>text.includes(x)).map(x=>({kind:'cliche',token:x}));const others=f.selected.filter(x=>x!==c&&f.drafts[x]).map(x=>sentences(f.drafts[x].body)).flat();sentences(d.body).forEach(sn=>{if(others.includes(sn))out.push({kind:'dup',token:sn.slice(0,20)});});return out;}
 function paceBlocked(){return false;}
@@ -847,7 +911,7 @@ async function autoFixAll(f,allowRewrite=true){
       try{const r=await aiRewrite(c,d,'아래 문제만 고치고 나머지 문장은 최대한 그대로 둔다.',probs.map(p=>({msg:p.kind==='price'?`‘${p.token}’은 매장 정보에 없는 가격 → 매장 정보 값으로 바꾸거나 빼기`:p.kind==='time'?`‘${p.token}’은 영업시간에 없는 시각 → 빼기`:`‘${p.token}’은 금지 표현 → 다른 말로`})).concat(style.map(x=>({msg:x.kind==='cliche'?`상투 표현 ‘${x.token}’ → 구체적인 말로`:`다른 채널과 같은 문장 “${x.token}…” → 다르게`}))),f.mats);
         if(r&&r.body){d.body=r.body;if(r.title!=null&&CHMAP[c].title)d.title=r.title;fixedStyle+=style.length;}}catch(_){}
     }
-    const left=contentProblems(d);left.forEach(pb=>applyFix(d,pb,'replace'));
+    for(const field of ['title','body'])if(typeof d[field]==='string')d[field]=removeBannedExpressions(repairPromotionFacts(d[field],factRules()),S.profile.banned||[]).trim();
     probs.forEach(p=>{if(p.kind==='banned')fixedBan++;else fixedFact++;});
   }
   const dropped=[];f.selected.slice().forEach(c=>{if(paceBlocked(c,f.when)){f.selected=f.selected.filter(x=>x!==c);dropped.push(c);}});
@@ -959,7 +1023,7 @@ JSON만: {"topics":[{"title":"20자 이내","why":"오늘인 이유 한 문장",
   return r.topics.slice(0,3).map(t=>Object.assign(t,{matIds:(t.matIds||[]).filter(id=>M[id])}));
 }
 function postRulesFor(f,photos=selectedPhotoMats(f)){
-  return {banned:(guestMode?[]:S.profile.banned||[]).slice(0,100).map(x=>String(x).slice(0,200)),menu:(guestMode?[]:S.profile.menu||[]).slice(0,500).map(m=>({...m,name:String(m.name).slice(0,200)})),hours:guestMode?'':String(S.profile.hours||'').slice(0,4000),ownerNotes:[f.note||'',f.whyDetail||'',...Object.values(f.answers||{})].join(' ').slice(0,20000),photoPermissions:photos.map(m=>({face:!!(m.faceApproved||m.faceCleared),store:!!(m.storePhotoAck||(f.photoAck&&m.id===f.photoMat))}))};
+  return {banned:(S.profile.banned||[]).slice(0,100).map(x=>String(x).slice(0,200)),menu:(guestMode?[]:S.profile.menu||[]).slice(0,500).map(m=>({...m,name:String(m.name).slice(0,200)})),hours:guestMode?'':String(S.profile.hours||'').slice(0,4000),ownerNotes:[f.note||'',f.whyDetail||'',...Object.values(f.answers||{})].join(' ').slice(0,20000),photoPermissions:photos.map(m=>({face:!!(m.faceApproved||m.faceCleared),store:!!(m.storePhotoAck||(f.photoAck&&m.id===f.photoMat))}))};
 }
 async function aiDrafts(f,signal){
   const prompt=`당신은 동네 가게의 마케팅 글을 쓰는 작가다. 주제에 맞춰 채널별 글을 써라.
@@ -1067,16 +1131,22 @@ function applyMemberShopName(name, previous){
 }
 async function afterAuth(shopName, fromSignup){
   UI.authErr='';
-  if(USE_RDS){ const loaded=await loadCloudData(); if(loaded==='stale')return;if(loaded==='unavailable'){UI.view='home';render();return;} await loadQuota(); await loadChannelCreds(); }
+  const account=AUTH.user?.id,generation=authGen;
+  const sameLogin=()=>AUTH.user?.id===account&&authGen===generation;
+  if(USE_RDS){ const loaded=await loadCloudData(); if(loaded==='stale'||!sameLogin())return;if(loaded==='unavailable'){UI.view='home';render();return;} await loadQuota();if(!sameLogin())return;await loadChannelCreds();if(!sameLogin())return; }
   const next=sessionStorage.getItem('mj_next');
-  const resumed=next==='shorts3'||next==='create';
-  if(next==='shorts3') restoreGuestShortsDraft();
-  else if(next==='create') restoreGuestCreateDraft();
+  let resumed=false;
+  const current=workspaceCurrent();
+  if(next==='shorts3')resumed=await restoreGuestShortsDraft();
+  else if(next==='create')resumed=await restoreGuestCreateDraft();
+  if(!current()||((next==='shorts3'||next==='create')&&resumed===false))return;
   if(resumed){ stampAccount(); if(AUTH.user&&AUTH.user.email) S.accountEmail=AUTH.user.email; }
   else if(!shopBelongsToUser()) beginFreshShop();
   if(shopName) applyMemberShopName(shopName,'');
   S.seenLanding=true;
-  persist(true);
+  const saved=await persist(true);
+  if(!sameLogin())return;
+  if(resumed){if(saved===false){guestResumeFailed();return;}clearGuestResume();}
   if(resumed){
     if(!UI.flow) openMemberCreate();
   }else if(fromSignup&&!(S.setupDone&&!S.example)){
@@ -1572,8 +1642,8 @@ function viewV2Shorts(f){
   const sourcePhotos=brief.photos.map(p=>p.src);
   let screen=v2ShortsScreen();
   if(!exampleMode&&(snap.busy||snap.restoringCompletion)) screen='making';
-  else if(!exampleMode&&(snap.completionPending||snap.recoveryError)) screen='failed';
-  else if(!exampleMode&&snap.error&&!snap.resultUrl) screen='failed';
+  else if(!exampleMode&&!snap.errorAcknowledged&&(snap.completionPending||snap.recoveryError)) screen='failed';
+  else if(!exampleMode&&!snap.errorAcknowledged&&snap.error&&!snap.resultUrl) screen='failed';
   else if(!exampleMode&&snap.resultUrl&&UI.v2SeenShortsUrl!==snap.resultUrl){UI.v2SeenShortsUrl=snap.resultUrl;UI.v2Shorts='done';screen='done';}
   else if(!exampleMode&&snap.resultUrl&&(screen==='making'||screen==='done')) screen='done';
   else if(!exampleMode&&!snap.resultUrl&&screen==='done') screen='settings';
@@ -1590,7 +1660,7 @@ function viewV2Shorts(f){
     videoUrl:exampleMode?'':(snap.resultUrl||''),videoExtension:snap.resultExtension,resultStale:!exampleMode&&!!snap.resultStale, promoMode:promo&&promo.mode==='ai'?'ai':'original',
     originals:sourcePhotos.length?sourcePhotos:photos.map(m=>m.thumb).filter(Boolean), aiPhoto:(sampleCard&&sampleCard.src)||'', guestSignup:!!freeMode&&(FREE_QUOTA&&(FREE_QUOTA.shortsRemaining<=0||FREE_QUOTA.shortsDailyFull)),
     stage:exampleMode&&screen==='making'?(UI.v2ExampleStage||'대본을 쓰고 있어요'):exampleMode&&screen==='failed'?'장면':exampleMode?'':(snap.stage||''),
-    wakeLock:!!snap.wakeLock,background:!!snap.background,captionPreset:snap.captionPreset||'basic',
+    wakeLock:!!snap.wakeLock,background:!!snap.background,captionPreset:snap.captionPreset||'basic',serverRecoveryPending:!exampleMode&&!!snap.serverRecoveryPending,
   });
 }
 function armExampleShortsSteps(finish){
@@ -1925,7 +1995,7 @@ function rememberNoticeUndo(id){
   const m=M[id],f=UI.flow; if(!m||!UI.photoNotice)return;
   UI.photoNotice.undo=UI.photoNotice.undo||{};
   if(UI.photoNotice.undo[id])return;
-  UI.photoNotice.undo[id]={faceApproved:!!m.faceApproved,faceCleared:!!m.faceCleared,excluded:!!m.excluded,storePhotoAck:!!m.storePhotoAck,photoOnce:photoOnce(f,id),mats:(f&&f.mats||[]).slice(),photoMat:f&&f.photoMat||null,removed:(UI.photoNotice.removed||[]).includes(id)};
+  UI.photoNotice.undo[id]={faceApproved:!!m.faceApproved,faceCleared:!!m.faceCleared,excluded:!!m.excluded,storePhotoAck:!!m.storePhotoAck,photoOnce:photoOnce(f,id),index:(f&&f.mats||[]).indexOf(id),primary:f&&f.photoMat===id,removed:(UI.photoNotice.removed||[]).includes(id)};
 }
 function openPhotoNotice(f){
   const selected=selectedPhotoMats(f);
@@ -2173,16 +2243,15 @@ function openPicker(input){
   input.addEventListener('change', onChange);
   input.click();
 }
-function whenShown(img){
+function whenShown(img,maxWait=4000){
   return new Promise(resolve=>{
-    if(img.complete&&img.naturalWidth>0){resolve();return;}
+    if(img.complete){resolve();return;}
     let settled=false;
-    const done=()=>{if(settled)return;settled=true;resolve();};
-    const timer=setTimeout(done,30000);
-    const fin=()=>{clearTimeout(timer);done();};
+    const fin=()=>{if(settled)return;settled=true;clearTimeout(timer);img.removeEventListener('load',fin);img.removeEventListener('error',fin);resolve();};
+    const timer=setTimeout(fin,Math.max(0,maxWait));
     img.addEventListener('load',fin,{once:true});
     img.addEventListener('error',fin,{once:true});
-    if(typeof img.decode==='function')img.decode().then(fin).catch(()=>{});
+    if(typeof img.decode==='function')img.decode().then(fin).catch(fin);
   });
 }
 function mountCover(){
@@ -2204,7 +2273,7 @@ async function waitCoverPainted(){
   const canvas=document.querySelector('#coverSlot canvas');
   if(canvas&&canvas.width>0&&canvas.getBoundingClientRect().height>8){await paintSoon();return;}
   const img=document.querySelector('.prep .photo img[data-cover]');
-  if(img){if(typeof img.decode==='function'){try{await img.decode();}catch(_){}}else await whenShown(img);}
+  if(img)await whenShown(img);
   await paintSoon();
 }
 async function revealUploaded(srcs, ids){
@@ -2220,7 +2289,7 @@ async function revealUploaded(srcs, ids){
       return wantSrc.includes(raw)||wantSrc.includes(img.src);
     });
     if(imgs.length&&imgs.every(img=>img.complete&&img.naturalWidth>0)){await paintSoon();return;}
-    if(imgs.length)await whenShown(imgs.find(img=>!(img.complete&&img.naturalWidth>0))||imgs[0]);
+    if(imgs.length){await Promise.all(imgs.map(img=>whenShown(img,deadline-Date.now())));await paintSoon();return;}
     else await new Promise(resolve=>setTimeout(resolve,50));
   }
 }
@@ -2948,6 +3017,7 @@ document.addEventListener('click',async e=>{
     }
     case 'logout': {
       authGen++;
+      cancelPhotoPreparation();uploadVersion++;hideUpload();UI.photoFails=[];
       clearTimeout(saveT); saveT=null; pendingSave=false;
       generationGate.cancel();
       USE_RDS=false; QUOTA=null; UI.channelCreds={};
@@ -3177,8 +3247,21 @@ document.addEventListener('click',async e=>{
     case 'noticeStoreOk': { const m=M[v]; if(!m)break; rememberNoticeUndo(v); m.storePhotoAck=true; saveMat(m); persist(); render(); break; }
     case 'noticeUseOnce': { const f=UI.flow; if(!f)break; rememberNoticeUndo(v); f.photoOnce=f.photoOnce||[]; if(!f.photoOnce.includes(v))f.photoOnce.push(v); persistFlow(); render(); break; }
     case 'noticeDrop': { const f=UI.flow; if(!f)break; rememberNoticeUndo(v); f.mats=(f.mats||[]).filter(x=>x!==v); if(f.photoMat===v)f.photoMat=null; UI.photoNotice=UI.photoNotice||{ids:[],removed:[]}; UI.photoNotice.removed=(UI.photoNotice.removed||[]).concat(v); savePhotoSelection(f); render(); break; }
-    case 'noticeUndo': { const f=UI.flow, snap=UI.photoNotice&&UI.photoNotice.undo&&UI.photoNotice.undo[v], m=M[v]; if(!f||!snap||!m)break; m.faceApproved=snap.faceApproved; m.faceCleared=snap.faceCleared; m.excluded=snap.excluded; m.storePhotoAck=snap.storePhotoAck; f.photoOnce=(f.photoOnce||[]).filter(id=>id!==v); if(snap.photoOnce)f.photoOnce.push(v); if(snap.mats){f.mats=snap.mats.slice(); f.photoMat=snap.photoMat;} UI.photoNotice.removed=(UI.photoNotice.removed||[]).filter(id=>id!==v); delete UI.photoNotice.undo[v]; saveMat(m); persist(); persistFlow(); setPhotoFromMats(f); render(); break; }
-    case 'noticeGenerate': { const f=UI.flow; if(!f)break; if(blockedPhotoMats(f).length){render();break;} UI.modal=null; UI.photoNotice=null; restoreNoticeOpener(); await doGenerate(); break; }
+    case 'noticeUndo': {
+      const f=UI.flow,snap=UI.photoNotice?.undo?.[v],m=M[v];if(!f||!snap||!m)break;
+      const restorePhoto=snap.index>=0&&!f.mats.includes(v);
+      if(restorePhoto&&m.src==='photo'&&selectedPhotoMats(f).length>=MAX_PROMOTION_PHOTOS){toast(`사진은 최대 ${MAX_PROMOTION_PHOTOS}장까지 선택할 수 있어요.`);break;}
+      m.faceApproved=snap.faceApproved;m.faceCleared=snap.faceCleared;m.excluded=snap.excluded;m.storePhotoAck=snap.storePhotoAck;
+      f.photoOnce=(f.photoOnce||[]).filter(id=>id!==v);if(snap.photoOnce)f.photoOnce.push(v);
+      if(restorePhoto){
+        const orders=UI.photoNotice.orders||{},next=f.mats.findIndex(id=>orders[id]>orders[v]);
+        f.mats.splice(next<0?f.mats.length:next,0,v);
+      }
+      if(snap.primary)f.photoMat=v;
+      UI.photoNotice.removed=(UI.photoNotice.removed||[]).filter(id=>id!==v);delete UI.photoNotice.undo[v];
+      saveMat(m);setPhotoFromMats(f);persistFlow();render();break;
+    }
+    case 'noticeGenerate': { const f=UI.flow; if(!f)break; const blocked=new Set(blockedPhotoMats(f).map(m=>m.id));if(!usablePhotoCount(f)){render();break;}f.mats=(f.mats||[]).filter(id=>!blocked.has(id));savePhotoSelection(f);UI.modal=null; UI.photoNotice=null; restoreNoticeOpener(); await doGenerate(); break; }
     case 'noticeRepick': UI.modal=null; UI.photoNotice=null; restoreNoticeOpener(); UI.v2Prep='photo'; if(UI.flow)UI.flow.stage='input'; render(); window.scrollTo(0,0); break;
     case 'noticeNoPhoto': { const f=UI.flow; if(!f)break; f.mats=(f.mats||[]).filter(id=>!(M[id]&&M[id].src==='photo')); f.photoMat=null; f.photo=null; UI.modal=null; UI.photoNotice=null; restoreNoticeOpener(); UI.v2Prep='idea'; savePhotoSelection(f); if(canGenerate(f)){await doGenerate();break;} render(); window.scrollTo(0,0); break; }
     case 'noticeSignup': { UI.modal=null; UI.appNotice=null; persistFlow(); if(freeMode){rememberGuestCreateResume('create'); window.location.assign('/?view=signup'); break;} UI.view='signup'; render(); break; }
@@ -3187,6 +3270,7 @@ document.addEventListener('click',async e=>{
     case 'noticeDropPublish': { const f=UI.flow; const drop=UI.connectIds||[]; UI.modal=null; UI.appNotice=null; UI.connectIds=[]; if(f){f.selected=(f.selected||[]).filter(id=>!drop.includes(id)); persistFlow();} if(f&&(f.selected||[]).length){await doApprove();break;} showFieldHint('channels'); break; }
     case 'noticeDropPrep': { const f=UI.flow; const id=f&&(f.photoMat||(selectedPhotoMats(f)[0]&&selectedPhotoMats(f)[0].id)); if(f&&id){f.mats=(f.mats||[]).filter(x=>x!==id); if(f.photoMat===id)f.photoMat=null; setPhotoFromMats(f); savePhotoSelection(f); f.prepError='';} UI.modal=null; UI.appNotice=null; restoreNoticeOpener(); render(); break; }
     case 'noticePickPhoto': { UI.modal=null; UI.appNotice=null; restoreNoticeOpener(); if(UI.view==='create'){UI.v2Prep='photo'; if(UI.flow) UI.flow.stage='input'; render(); window.scrollTo(0,0); UI.uploadForPost=true; openPicker($('#fileAlbum')||$('#fileLib')); break;} UI.view='library'; render(); UI.uploadForPost=false; openPicker($('#fileLib')); break; }
+    case 'noticeResumeGuest': { UI.modal=null;UI.appNotice=null;await afterAuth();break; }
     case 'noticeReloadShop': { UI.modal=null;UI.appNotice=null;await afterAuth();break; }
     case 'noticeRetrySave': { const retry=UI.saveRetry, id=UI.saveRetryId; UI.modal=null; UI.appNotice=null; if(retry==='mat'&&id&&M[id]){await saveMat(M[id]); render(); break;} if(retry==='flow'){const ok=await persistFlow(true); if(!exampleMode) UI.v2Save=ok===false?'error':'saved'; render(); break;} await persist(true); render(); break; }
     case 'noticeRetryMat': { const m=M[UI.matRetry]; UI.modal=null; UI.appNotice=null; if(m){m.status='pending'; saveMat(m); runQueue();} render(); break; }
@@ -3224,6 +3308,7 @@ document.addEventListener('click',async e=>{
     }
     case 'v2Shorts': {
       if(UI.flow?.officialSubmitting&&(v==='use'||v==='image')){toast('게시 중에는 올릴 사진·영상을 바꿀 수 없어요. 게시가 끝난 뒤 다시 선택해 주세요.');break;}
+      if(['image','settings','type'].includes(v))acknowledgeShortsError();
       UI.v2ShortsUser=true;
       if(UI.flow&&(v==='use'||v==='image')){
         const f=UI.flow;
@@ -3404,10 +3489,11 @@ async function savePostEdit(){
 }
 async function startFromTopic(t){
   if(blockNewPost()) return;
+  const current=workspaceCurrent();
   const f=newFlow(t.title,(t.matIds||[]).filter(id=>M[id]&&usable(M[id])),t.kind);
   UI.flow=f;UI.view='create';
   if(useCreateV2()) UI.v2Prep='idea';
-  if(f.mats.length<3){const more=await selectMaterials(t.title,t.kind);more.forEach(id=>{if(!f.mats.includes(id)&&f.mats.length<5)f.mats.push(id);});}
+  if(f.mats.length<3){const more=await selectMaterials(t.title,t.kind);if(!current()||UI.flow!==f)return;more.forEach(id=>{if(!f.mats.includes(id)&&f.mats.length<5)f.mats.push(id);});}
   setPhotoFromMats(f);
   f.fromTopic=true;
   render();window.scrollTo(0,0);
@@ -3416,9 +3502,10 @@ async function startFromTopic(t){
 async function doTopics(btn){
   if(!cap.sample){toast('AI가 꺼져 있어 기본 제안을 보여드려요');return;}
   btn.disabled=true;btn.textContent='고르는 중…';
-  try{const list=await aiTopics();S.topics={date:today(),list};await persist(true);toast(USE_RDS&&AUTH.user?'맞춤 추천을 저장했어요. 내 계정에도 저장돼요':'맞춤 추천을 골랐어요');}
-  catch(e){toast(e&&e.code==='rate_limited'?'잠시 후 다시 눌러주세요':'추천을 못 받았어요. 기본 제안을 보여드려요');}
-  render();
+  const current=workspaceCurrent();
+  try{const list=await aiTopics();if(!current())return;S.topics={date:today(),list};const saved=await persist(true);if(!current()||saved===false)return;toast(USE_RDS&&AUTH.user?'맞춤 추천을 저장했어요. 내 계정에도 저장돼요':'맞춤 추천을 골랐어요');}
+  catch(e){if(current())toast(e&&e.code==='rate_limited'?'잠시 후 다시 눌러주세요':'추천을 못 받았어요. 기본 제안을 보여드려요');}
+  if(current())render();
 }
 function stopGenerate(f,message){
   f.generateError=message;
@@ -3563,6 +3650,7 @@ async function doApprove(){
 
 /* 파일 입력 */
 async function onUpload(files){
+  const current=workspaceCurrent();
   photoHold++;
   UI.photoFails=[];
   const forPost=!!UI.uploadForPost,quick=!!UI.uploadQuick;UI.uploadForPost=false;UI.uploadQuick=false;
@@ -3571,12 +3659,15 @@ async function onUpload(files){
   await flushUploadPaint();
   let revealed=false;
   try{
+    if(!current())return;
     if(!forPost){
       const ids=await ingestAny(files);
+      if(!current())return;
       UI.filter='전체';
       UI.photoBusy='';
       render();
       await revealUploaded([], ids);
+      if(!current())return;
       revealed=true;
       flushPhotoFails();
       return;
@@ -3597,14 +3688,14 @@ async function onUpload(files){
     UI.lastShotId=ids[0];f.stage='input';UI.view='create';rememberCover(f.photoMat);
     render();window.scrollTo(0,0);
     await waitCoverPainted();
+    if(!current())return;
     revealed=true;
     flushPhotoFails();
   }finally{
-    hideUpload();
-    updateGenerateButton();
     photoHold--;
-    if(UI.photoFails&&UI.photoFails.length) flushPhotoFails();
+    if(current()){hideUpload();updateGenerateButton();if(UI.photoFails&&UI.photoFails.length)flushPhotoFails();}
   }
+  if(!current())return;
   if(revealed&&quick)await doGenerate();
   else if(revealed&&forPost)void preparePhoto();
 }
@@ -3803,6 +3894,10 @@ if(freeMode){
     await loadIndustries();
     await refreshAi();
     if(USE_RDS&&AUTH.user&&!UI.v2Preview){
+      const next=sessionStorage.getItem('mj_next');
+      if(next==='create'||next==='shorts3'){
+        await afterAuth();resumeOfficialCallback();housekeeping();loadHomeNotice();render();runQueue();return;
+      }
       S=baseState(); S.seenLanding=true; S.accountEmail=AUTH.user.email; M={};
       const loaded=await loadCloudData();if(loaded==='stale')return;if(loaded==='unavailable'){UI.view='home';render();return;}
       await loadQuota(); await loadChannelCreds();

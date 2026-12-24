@@ -86,6 +86,20 @@ function matchesQuery(query: string, ...parts: Array<string | number | null | un
   return parts.some((part) => String(part ?? "").toLowerCase().includes(needle));
 }
 
+async function supportAdminRequest(path: string, init?: RequestInit) {
+  const response = await fetch(path, init);
+  if (response.status !== 401) return response;
+  // Legacy support endpoints also return 401 on a DB outage. Confirm expiry before redirecting.
+  try {
+    const session = await fetch("/api/auth/admin", { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(15000) });
+    if (session.status === 401) window.location.replace("/admin/login");
+    if (!session.ok) return session;
+    return new Response(JSON.stringify({ ok: false, error: "요청을 완료하지 못했어요. 잠시 후 다시 시도해 주세요." }), { status: 503, headers: { "content-type": "application/json" } });
+  } catch {
+    return new Response(JSON.stringify({ ok: false, error: "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요." }), { status: 503, headers: { "content-type": "application/json" } });
+  }
+}
+
 export function AdminSupport({ onDenied, initialTab = "inquiries", hideTabs = false }: { onDenied?: () => void; initialTab?: Tab; hideTabs?: boolean }) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [filter, setFilter] = useState<"received" | "answered">("received");
@@ -125,7 +139,7 @@ export function AdminSupport({ onDenied, initialTab = "inquiries", hideTabs = fa
   const [photoView, setPhotoView] = useState<{ url: string; downloadUrl?: string; name?: string } | null>(null);
 
   async function loadInquiries(next = filter) {
-    const res = await fetch(`/api/support/admin?status=${next}`, { credentials: "include" });
+    const res = await supportAdminRequest(`/api/support/admin?status=${next}`, { credentials: "include" });
     const data = await res.json();
     if (res.status === 401 || res.status === 403) {
       onDenied?.();
@@ -137,7 +151,7 @@ export function AdminSupport({ onDenied, initialTab = "inquiries", hideTabs = fa
   }
 
   async function openInquiry(id: string) {
-    const res = await fetch(`/api/support/admin?id=${encodeURIComponent(id)}`, { credentials: "include" });
+    const res = await supportAdminRequest(`/api/support/admin?id=${encodeURIComponent(id)}`, { credentials: "include" });
     const data = await res.json();
     if (!data.ok) {
       setError(data.error || "문의를 불러오지 못했어요.");
@@ -150,7 +164,7 @@ export function AdminSupport({ onDenied, initialTab = "inquiries", hideTabs = fa
   }
 
   async function loadPartners() {
-    const res = await fetch("/api/partners/admin", { credentials: "include" });
+    const res = await supportAdminRequest("/api/partners/admin", { credentials: "include" });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || "제휴 문의를 불러오지 못했어요.");
     setPartnerFresh(data.fresh || 0);
@@ -158,14 +172,14 @@ export function AdminSupport({ onDenied, initialTab = "inquiries", hideTabs = fa
   }
 
   async function loadNotices() {
-    const res = await fetch("/api/notices/admin", { credentials: "include" });
+    const res = await supportAdminRequest("/api/notices/admin", { credentials: "include" });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || "공지를 불러오지 못했어요.");
     setNotices(data.notices || []);
   }
 
   async function loadFaqs() {
-    const res = await fetch("/api/faqs/admin", { credentials: "include" });
+    const res = await supportAdminRequest("/api/faqs/admin", { credentials: "include" });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || "자주 묻는 질문을 불러오지 못했어요.");
     setFaqs(data.faqs || []);
@@ -189,7 +203,7 @@ export function AdminSupport({ onDenied, initialTab = "inquiries", hideTabs = fa
   async function saveInquiry(kind: "memo" | "answer") {
     if (!open) return;
     setError("");
-    const res = await fetch("/api/support/admin", {
+    const res = await supportAdminRequest("/api/support/admin", {
       method: "PATCH",
       credentials: "include",
       headers: { "content-type": "application/json" },
@@ -216,7 +230,7 @@ export function AdminSupport({ onDenied, initialTab = "inquiries", hideTabs = fa
   async function savePartner(kind: "memo" | "answer") {
     if (!partner) return;
     setError("");
-    const res = await fetch("/api/partners/admin", {
+    const res = await supportAdminRequest("/api/partners/admin", {
       method: "PATCH",
       credentials: "include",
       headers: { "content-type": "application/json" },
@@ -251,7 +265,7 @@ export function AdminSupport({ onDenied, initialTab = "inquiries", hideTabs = fa
   async function saveNotice(action: "save" | "hide" | "publish" | "delete" = "save") {
     if (action === "delete" && !window.confirm("이 공지를 삭제할까요? 삭제하면 목록에서 사라져요.")) return;
     setError("");
-    const res = await fetch("/api/notices/admin", {
+    const res = await supportAdminRequest("/api/notices/admin", {
       method: "POST",
       credentials: "include",
       headers: { "content-type": "application/json" },
@@ -303,7 +317,7 @@ export function AdminSupport({ onDenied, initialTab = "inquiries", hideTabs = fa
   async function saveFaq(action: "save" | "hide" | "publish" | "delete" = "save") {
     if (action === "delete" && !window.confirm("이 질문을 삭제할까요? 삭제하면 목록에서 사라져요.")) return;
     setError("");
-    const res = await fetch("/api/faqs/admin", {
+    const res = await supportAdminRequest("/api/faqs/admin", {
       method: "POST",
       credentials: "include",
       headers: { "content-type": "application/json" },

@@ -33,8 +33,11 @@ const payload = z.discriminatedUnion("action", [
     .strict(),
 ]);
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
-const error = (status: number, message: string) =>
-  Response.json({ error: message }, { status, headers });
+const error = (status: number, message: string, notAccepted = false) =>
+  Response.json(
+    { error: message, ...(notAccepted ? { code: "SHORTS_NOT_ACCEPTED" } : {}) },
+    { status, headers },
+  );
 const maxBytes = 15 * 1024 * 1024;
 
 async function readBody(request: Request) {
@@ -63,16 +66,17 @@ export async function handleShortsJob(request: Request) {
     (request.headers.get("sec-fetch-site") &&
       request.headers.get("sec-fetch-site") !== "same-origin")
   )
-    return error(403, "요청을 확인해 주세요.");
+    return error(403, "요청을 확인해 주세요.", true);
   if (Number(request.headers.get("content-length")) > maxBytes)
     return error(413, "사진 크기를 줄여 주세요.");
   const caller = await resolveCaller(request);
-  if (!caller) return error(401, "쇼츠를 시작한 계정으로 다시 로그인해 주세요.");
+  if (!caller) return error(401, "쇼츠를 시작한 계정으로 다시 로그인해 주세요.", true);
   const owner = ownerOf(caller);
   const parsed = payload.safeParse(await readBody(request).catch(() => null));
   if (!parsed.success) return error(400, "쇼츠의 사진과 설정을 확인해 주세요.");
   const { id, action } = parsed.data;
   const missing = () => error(404, "보관된 작업을 찾을 수 없어요. 다시 시작해 주세요.");
+  let admissionAttempted = false;
   try {
     if (action === "result") {
       const path = jobs.result(owner, id);
@@ -85,7 +89,8 @@ export async function handleShortsJob(request: Request) {
     let status;
     if (action === "start" || action === "retry") {
       if (!(await shortsCompletionService().pending(caller, id))) return missing();
-      if (!(await serverRendererAvailable())) return error(503, "서버 합성을 준비하지 못했어요.");
+      if (!(await serverRendererAvailable()))
+        return error(503, "서버 합성을 준비하지 못했어요.", action === "start");
       // Only session and forwarded client metadata survive the HTTP request. A browser disconnect
       // must neither keep the body alive nor abort provider calls already accepted by the server.
       const metadata = new Headers();
@@ -104,6 +109,9 @@ export async function handleShortsJob(request: Request) {
         );
       metadata.set("cookie", cookies.join("; "));
       const context = new Request(new URL(request.url).origin, { headers: metadata });
+      // A failure after this point may have left accepted work behind. Only failures
+      // before admission can explicitly tell the client to release its start receipt.
+      admissionAttempted = true;
       status =
         parsed.data.action === "start"
           ? jobs.start(owner, id, parsed.data.input, context)
@@ -113,6 +121,6 @@ export async function handleShortsJob(request: Request) {
   } catch (reason) {
     return reason instanceof RenderError
       ? error(409, reason.message)
-      : error(503, "서버 작업을 확인하지 못했어요. 다시 시도해 주세요.");
+      : error(503, "서버 작업을 확인하지 못했어요. 다시 시도해 주세요.", action === "start" && !admissionAttempted);
   }
 }

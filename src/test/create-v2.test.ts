@@ -127,6 +127,13 @@ const shortsBase = {
 };
 
 describe("create v2 steps 3 and 4", () => {
+  it("keeps server recovery available when its original photos are no longer selected", () => {
+    document.body.innerHTML = createV2Shorts({ ...shortsBase, example: false, screen: "settings", photoCount: 0, serverRecoveryPending: true });
+    expect(document.querySelector('[data-act="shortsGenerate"]')).toHaveTextContent("기존 작업 이어서 확인");
+    expect(document.querySelector('[data-act="shortsCaption"]')).toBeDisabled();
+    expect(document.querySelector('[data-act="addShortsPhoto"]')).toBeNull();
+  });
+
   it("keeps an older recovered video downloadable without attaching it to changed store content", () => {
     const html = createV2Shorts({ ...shortsBase, example: false, screen: "done", resultStale: true, videoUrl: "blob:old-video" });
     document.body.innerHTML = html;

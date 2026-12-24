@@ -48,7 +48,10 @@ export const Route = createFileRoute("/api/shop/materials")({
           const body = (await request.json().catch(() => ({}))) as {
             id?: string;
             data?: unknown;
+            expectedUserId?: string;
           };
+          if (body.expectedUserId && body.expectedUserId !== user.id)
+            return json({ ok: false, error: "로그인 계정이 바뀌었어요. 화면을 새로고침해 주세요." }, { status: 409 });
           const id = String(body.id || "").trim();
           if (!id || !body.data || typeof body.data !== "object" || Array.isArray(body.data)) {
             return json({ ok: false, error: "id and data required" }, { status: 400 });
@@ -76,6 +79,9 @@ export const Route = createFileRoute("/api/shop/materials")({
           const user = await getUserFromRequest(request);
           if (!user) return json({ ok: false, error: "unauthorized" }, { status: 401 });
           const url = new URL(request.url);
+          const expectedUserId = url.searchParams.get("expectedUserId");
+          if (expectedUserId && expectedUserId !== user.id)
+            return json({ ok: false, error: "로그인 계정이 바뀌었어요. 화면을 새로고침해 주세요." }, { status: 409 });
           const id = String(url.searchParams.get("id") || "").trim();
           if (!id) return json({ ok: false, error: "id required" }, { status: 400 });
           const db = getDb();
