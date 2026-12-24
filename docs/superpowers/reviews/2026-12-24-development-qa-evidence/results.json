@@ -1,0 +1,2296 @@
+{
+  "testedAt": "2026-12-24 Asia/Seoul",
+  "baseUrl": "https://dev.maonai.co.kr",
+  "deployedCommit": "679084d8598d4900c3070d94128b315f5144141c",
+  "publicRouteChecks": [
+    {
+      "width": 1440,
+      "path": "/",
+      "status": 200,
+      "finalPath": "/",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/?view=login",
+      "status": 200,
+      "finalPath": "/",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/?view=signup",
+      "status": 200,
+      "finalPath": "/",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/?mode=guest",
+      "status": 200,
+      "finalPath": "/?mode=guest",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/?mode=example",
+      "status": 200,
+      "finalPath": "/?mode=example",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/guide",
+      "status": 200,
+      "finalPath": "/guide",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/guide/accounts",
+      "status": 200,
+      "finalPath": "/guide/accounts",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/guide/accounts/instagram",
+      "status": 200,
+      "finalPath": "/guide/accounts/instagram",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/guide/accounts/facebook",
+      "status": 200,
+      "finalPath": "/guide/accounts/facebook",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/guide/accounts/threads",
+      "status": 200,
+      "finalPath": "/guide/accounts/threads",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/guide/accounts/youtube",
+      "status": 200,
+      "finalPath": "/guide/accounts/youtube",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/help",
+      "status": 200,
+      "finalPath": "/help",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/help/ask",
+      "status": 200,
+      "finalPath": "/help/ask",
+      "overflow": false,
+      "errors": [
+        "Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+      ]
+    },
+    {
+      "width": 1440,
+      "path": "/help/my",
+      "status": 200,
+      "finalPath": "/help/my",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/notice",
+      "status": 200,
+      "finalPath": "/notice",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/partners",
+      "status": 200,
+      "finalPath": "/partners",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/pricing",
+      "status": 200,
+      "finalPath": "/pricing",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/privacy",
+      "status": 200,
+      "finalPath": "/privacy",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/terms",
+      "status": 200,
+      "finalPath": "/terms",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/data-deletion",
+      "status": 200,
+      "finalPath": "/data-deletion",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/billing",
+      "status": 200,
+      "finalPath": "/",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/billing/checkout",
+      "status": 200,
+      "finalPath": "/",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/admin",
+      "status": 200,
+      "finalPath": "/admin/login",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/admin/login",
+      "status": 200,
+      "finalPath": "/admin/login",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "path": "/qa-nonexistent-page",
+      "status": 404,
+      "finalPath": "/qa-nonexistent-page",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/",
+      "status": 200,
+      "finalPath": "/",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/?view=login",
+      "status": 200,
+      "finalPath": "/",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/?view=signup",
+      "status": 200,
+      "finalPath": "/",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/?mode=guest",
+      "status": 200,
+      "finalPath": "/?mode=guest",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/?mode=example",
+      "status": 200,
+      "finalPath": "/?mode=example",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/guide",
+      "status": 200,
+      "finalPath": "/guide",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/guide/accounts",
+      "status": 200,
+      "finalPath": "/guide/accounts",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/guide/accounts/instagram",
+      "status": 200,
+      "finalPath": "/guide/accounts/instagram",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/guide/accounts/facebook",
+      "status": 200,
+      "finalPath": "/guide/accounts/facebook",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/guide/accounts/threads",
+      "status": 200,
+      "finalPath": "/guide/accounts/threads",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/guide/accounts/youtube",
+      "status": 200,
+      "finalPath": "/guide/accounts/youtube",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/help",
+      "status": 200,
+      "finalPath": "/help",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/help/ask",
+      "status": 200,
+      "finalPath": "/help/ask",
+      "overflow": false,
+      "errors": [
+        "Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+      ]
+    },
+    {
+      "width": 390,
+      "path": "/help/my",
+      "status": 200,
+      "finalPath": "/help/my",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/notice",
+      "status": 200,
+      "finalPath": "/notice",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/partners",
+      "status": 200,
+      "finalPath": "/partners",
+      "overflow": true,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/pricing",
+      "status": 200,
+      "finalPath": "/pricing",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/privacy",
+      "status": 200,
+      "finalPath": "/privacy",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/terms",
+      "status": 200,
+      "finalPath": "/terms",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/data-deletion",
+      "status": 200,
+      "finalPath": "/data-deletion",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/billing",
+      "status": 200,
+      "finalPath": "/",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/billing/checkout",
+      "status": 200,
+      "finalPath": "/",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/admin",
+      "status": 200,
+      "finalPath": "/admin/login",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/admin/login",
+      "status": 200,
+      "finalPath": "/admin/login",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "path": "/qa-nonexistent-page",
+      "status": 404,
+      "finalPath": "/qa-nonexistent-page",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 320,
+      "path": "/",
+      "status": 200,
+      "finalPath": "/",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 320,
+      "path": "/?view=login",
+      "status": 200,
+      "finalPath": "/",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 320,
+      "path": "/?view=signup",
+      "status": 200,
+      "finalPath": "/",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 320,
+      "path": "/?mode=guest",
+      "status": 200,
+      "finalPath": "/?mode=guest",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 320,
+      "path": "/?mode=example",
+      "status": 200,
+      "finalPath": "/?mode=example",
+      "overflow": false,
+      "errors": []
+    },
+    {
+      "width": 320,
+      "path": "/pricing",
+      "status": 200,
+      "finalPath": "/pricing",
+      "overflow": true,
+      "errors": []
+    },
+    {
+      "width": 320,
+      "path": "/admin/login",
+      "status": 200,
+      "finalPath": "/admin/login",
+      "overflow": false,
+      "errors": []
+    }
+  ],
+  "existingAccountApiChecks": [
+    {
+      "account": 1,
+      "grade": "member",
+      "apis": [
+        {
+          "path": "/api/auth/me",
+          "status": 200
+        },
+        {
+          "path": "/api/post/quota",
+          "status": 200
+        },
+        {
+          "path": "/api/points",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/state",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/materials",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/media",
+          "status": 200,
+          "fileCount": 0
+        },
+        {
+          "path": "/api/channels/credentials",
+          "status": 200
+        },
+        {
+          "path": "/api/billing/me",
+          "status": 200
+        },
+        {
+          "path": "/api/auth/admin",
+          "status": 403,
+          "error": "관리자 권한이 있는 계정으로 로그인해 주세요."
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=instagram&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=threads&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=facebook&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=youtube&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        }
+      ],
+      "pages": [
+        {
+          "path": "/",
+          "overflow": false,
+          "error": null
+        },
+        {
+          "path": "/billing",
+          "overflow": false,
+          "error": null
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 2,
+      "grade": "member",
+      "apis": [
+        {
+          "path": "/api/auth/me",
+          "status": 200
+        },
+        {
+          "path": "/api/post/quota",
+          "status": 200
+        },
+        {
+          "path": "/api/points",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/state",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/materials",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/media",
+          "status": 200,
+          "fileCount": 0
+        },
+        {
+          "path": "/api/channels/credentials",
+          "status": 200
+        },
+        {
+          "path": "/api/billing/me",
+          "status": 200
+        },
+        {
+          "path": "/api/auth/admin",
+          "status": 403,
+          "error": "관리자 권한이 있는 계정으로 로그인해 주세요."
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=instagram&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=threads&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=facebook&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=youtube&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        }
+      ],
+      "pages": [
+        {
+          "path": "/",
+          "overflow": false,
+          "error": null
+        },
+        {
+          "path": "/billing",
+          "overflow": false,
+          "error": null
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 3,
+      "grade": "member",
+      "apis": [
+        {
+          "path": "/api/auth/me",
+          "status": 200
+        },
+        {
+          "path": "/api/post/quota",
+          "status": 200
+        },
+        {
+          "path": "/api/points",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/state",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/materials",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/media",
+          "status": 200,
+          "fileCount": 0
+        },
+        {
+          "path": "/api/channels/credentials",
+          "status": 200
+        },
+        {
+          "path": "/api/billing/me",
+          "status": 200
+        },
+        {
+          "path": "/api/auth/admin",
+          "status": 403,
+          "error": "관리자 권한이 있는 계정으로 로그인해 주세요."
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=instagram&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=threads&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=facebook&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=youtube&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        }
+      ],
+      "pages": [
+        {
+          "path": "/",
+          "overflow": false,
+          "error": null
+        },
+        {
+          "path": "/billing",
+          "overflow": false,
+          "error": null
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 4,
+      "grade": "member",
+      "apis": [
+        {
+          "path": "/api/auth/me",
+          "status": 200
+        },
+        {
+          "path": "/api/post/quota",
+          "status": 200
+        },
+        {
+          "path": "/api/points",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/state",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/materials",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/media",
+          "status": 200,
+          "fileCount": 0
+        },
+        {
+          "path": "/api/channels/credentials",
+          "status": 200
+        },
+        {
+          "path": "/api/billing/me",
+          "status": 200
+        },
+        {
+          "path": "/api/auth/admin",
+          "status": 200
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=instagram&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=threads&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=facebook&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=youtube&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        }
+      ],
+      "pages": [
+        {
+          "path": "/",
+          "overflow": false,
+          "error": null
+        },
+        {
+          "path": "/billing",
+          "overflow": false,
+          "error": null
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 5,
+      "grade": "member",
+      "apis": [
+        {
+          "path": "/api/auth/me",
+          "status": 200
+        },
+        {
+          "path": "/api/post/quota",
+          "status": 200
+        },
+        {
+          "path": "/api/points",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/state",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/materials",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/media",
+          "status": 200,
+          "fileCount": 6
+        },
+        {
+          "path": "/api/channels/credentials",
+          "status": 200
+        },
+        {
+          "path": "/api/billing/me",
+          "status": 200
+        },
+        {
+          "path": "/api/auth/admin",
+          "status": 403,
+          "error": "관리자 권한이 있는 계정으로 로그인해 주세요."
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=instagram&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": true,
+          "accountCount": 1
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=threads&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": true,
+          "accountCount": 1
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=facebook&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": true,
+          "accountCount": 1
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=youtube&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": true,
+          "accountCount": 1
+        }
+      ],
+      "pages": [
+        {
+          "path": "/",
+          "overflow": false,
+          "error": null
+        },
+        {
+          "path": "/billing",
+          "overflow": false,
+          "error": null
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 6,
+      "grade": "member",
+      "apis": [
+        {
+          "path": "/api/auth/me",
+          "status": 200
+        },
+        {
+          "path": "/api/post/quota",
+          "status": 200
+        },
+        {
+          "path": "/api/points",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/state",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/materials",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/media",
+          "status": 200,
+          "fileCount": 0
+        },
+        {
+          "path": "/api/channels/credentials",
+          "status": 200
+        },
+        {
+          "path": "/api/billing/me",
+          "status": 200
+        },
+        {
+          "path": "/api/auth/admin",
+          "status": 403,
+          "error": "관리자 권한이 있는 계정으로 로그인해 주세요."
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=instagram&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=threads&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=facebook&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=youtube&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        }
+      ],
+      "pages": [
+        {
+          "path": "/",
+          "overflow": false,
+          "error": null
+        },
+        {
+          "path": "/billing",
+          "overflow": false,
+          "error": null
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 7,
+      "grade": "admin",
+      "apis": [
+        {
+          "path": "/api/auth/me",
+          "status": 200
+        },
+        {
+          "path": "/api/post/quota",
+          "status": 200
+        },
+        {
+          "path": "/api/points",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/state",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/materials",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/media",
+          "status": 200,
+          "fileCount": 0
+        },
+        {
+          "path": "/api/channels/credentials",
+          "status": 200
+        },
+        {
+          "path": "/api/billing/me",
+          "status": 200
+        },
+        {
+          "path": "/api/auth/admin",
+          "status": 200
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=instagram&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=threads&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=facebook&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=youtube&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        }
+      ],
+      "pages": [
+        {
+          "path": "/",
+          "overflow": false,
+          "error": null
+        },
+        {
+          "path": "/billing",
+          "overflow": false,
+          "error": null
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 8,
+      "grade": "member",
+      "apis": [
+        {
+          "path": "/api/auth/me",
+          "status": 200
+        },
+        {
+          "path": "/api/post/quota",
+          "status": 200
+        },
+        {
+          "path": "/api/points",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/state",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/materials",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/media",
+          "status": 200,
+          "fileCount": 3
+        },
+        {
+          "path": "/api/channels/credentials",
+          "status": 200
+        },
+        {
+          "path": "/api/billing/me",
+          "status": 200
+        },
+        {
+          "path": "/api/auth/admin",
+          "status": 403,
+          "error": "관리자 권한이 있는 계정으로 로그인해 주세요."
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=instagram&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=threads&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=facebook&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=youtube&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        }
+      ],
+      "pages": [
+        {
+          "path": "/",
+          "overflow": false,
+          "error": null
+        },
+        {
+          "path": "/billing",
+          "overflow": false,
+          "error": null
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 9,
+      "grade": "member",
+      "apis": [
+        {
+          "path": "/api/auth/me",
+          "status": 200
+        },
+        {
+          "path": "/api/post/quota",
+          "status": 200
+        },
+        {
+          "path": "/api/points",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/state",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/materials",
+          "status": 200
+        },
+        {
+          "path": "/api/shop/media",
+          "status": 200,
+          "fileCount": 0
+        },
+        {
+          "path": "/api/channels/credentials",
+          "status": 200
+        },
+        {
+          "path": "/api/billing/me",
+          "status": 200
+        },
+        {
+          "path": "/api/auth/admin",
+          "status": 403,
+          "error": "관리자 권한이 있는 계정으로 로그인해 주세요."
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=instagram&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=threads&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=facebook&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        },
+        {
+          "path": "/api/sns/official?mode=member&platform=youtube&action=status&expectedUserId=USER",
+          "status": 200,
+          "configured": true,
+          "connected": false,
+          "accountCount": 0
+        }
+      ],
+      "pages": [
+        {
+          "path": "/",
+          "overflow": false,
+          "error": null
+        },
+        {
+          "path": "/billing",
+          "overflow": false,
+          "error": null
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "existingAccountNavigation": [
+    {
+      "account": 1,
+      "views": [
+        {
+          "view": "home",
+          "overflow": false
+        },
+        {
+          "view": "store",
+          "overflow": false
+        },
+        {
+          "view": "library",
+          "overflow": false
+        },
+        {
+          "view": "status",
+          "overflow": false
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 2,
+      "views": [
+        {
+          "view": "home",
+          "overflow": false
+        },
+        {
+          "view": "store",
+          "overflow": false
+        },
+        {
+          "view": "library",
+          "overflow": false
+        },
+        {
+          "view": "status",
+          "overflow": false
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 3,
+      "views": [
+        {
+          "view": "home",
+          "overflow": false
+        },
+        {
+          "view": "store",
+          "overflow": false
+        },
+        {
+          "view": "library",
+          "overflow": false
+        },
+        {
+          "view": "status",
+          "overflow": false
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 4,
+      "views": [
+        {
+          "view": "home",
+          "overflow": false
+        },
+        {
+          "view": "store",
+          "overflow": false
+        },
+        {
+          "view": "library",
+          "overflow": false
+        },
+        {
+          "view": "status",
+          "overflow": false
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 5,
+      "views": [
+        {
+          "view": "home",
+          "overflow": false
+        },
+        {
+          "view": "store",
+          "overflow": false
+        },
+        {
+          "view": "library",
+          "overflow": false
+        },
+        {
+          "view": "status",
+          "overflow": false
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 6,
+      "views": [
+        {
+          "view": "home",
+          "overflow": false
+        },
+        {
+          "view": "store",
+          "overflow": false
+        },
+        {
+          "view": "library",
+          "overflow": false
+        },
+        {
+          "view": "status",
+          "overflow": false
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 7,
+      "views": [
+        {
+          "view": "home",
+          "overflow": false
+        },
+        {
+          "view": "store",
+          "overflow": false
+        },
+        {
+          "view": "library",
+          "overflow": false
+        },
+        {
+          "view": "status",
+          "overflow": false
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 8,
+      "views": [
+        {
+          "view": "home",
+          "overflow": false
+        },
+        {
+          "view": "store",
+          "overflow": false
+        },
+        {
+          "view": "library",
+          "overflow": false
+        },
+        {
+          "view": "status",
+          "overflow": false
+        }
+      ],
+      "errors": []
+    },
+    {
+      "account": 9,
+      "views": [
+        {
+          "view": "home",
+          "overflow": false
+        },
+        {
+          "view": "store",
+          "overflow": false
+        },
+        {
+          "view": "library",
+          "overflow": false
+        },
+        {
+          "view": "status",
+          "overflow": false
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "realAdminApiChecks": [
+    {
+      "name": "anonymous /api/admin?section=overview",
+      "pass": true,
+      "detail": {
+        "status": 401,
+        "error": "로그인해 주세요"
+      }
+    },
+    {
+      "name": "anonymous /api/admin?section=members",
+      "pass": true,
+      "detail": {
+        "status": 401,
+        "error": "로그인해 주세요"
+      }
+    },
+    {
+      "name": "anonymous /api/admin?section=settings",
+      "pass": true,
+      "detail": {
+        "status": 401,
+        "error": "로그인해 주세요"
+      }
+    },
+    {
+      "name": "anonymous /api/admin?section=posts",
+      "pass": true,
+      "detail": {
+        "status": 401,
+        "error": "로그인해 주세요"
+      }
+    },
+    {
+      "name": "anonymous /api/admin?section=freeUse",
+      "pass": true,
+      "detail": {
+        "status": 401,
+        "error": "로그인해 주세요"
+      }
+    },
+    {
+      "name": "anonymous /api/admin/payments",
+      "pass": true,
+      "detail": {
+        "status": 401,
+        "error": "로그인해 주세요"
+      }
+    },
+    {
+      "name": "anonymous /api/notices/admin",
+      "pass": true,
+      "detail": {
+        "status": 401,
+        "error": "로그인해 주세요."
+      }
+    },
+    {
+      "name": "anonymous /api/faqs/admin",
+      "pass": true,
+      "detail": {
+        "status": 401,
+        "error": "로그인해 주세요."
+      }
+    },
+    {
+      "name": "anonymous /api/support/admin",
+      "pass": true,
+      "detail": {
+        "status": 401,
+        "error": "로그인해 주세요."
+      }
+    },
+    {
+      "name": "anonymous /api/partners/admin",
+      "pass": true,
+      "detail": {
+        "status": 401,
+        "error": "로그인해 주세요."
+      }
+    },
+    {
+      "name": "member /api/admin?section=overview",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요"
+      }
+    },
+    {
+      "name": "member /api/admin?section=members",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요"
+      }
+    },
+    {
+      "name": "member /api/admin?section=settings",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요"
+      }
+    },
+    {
+      "name": "member /api/admin?section=posts",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요"
+      }
+    },
+    {
+      "name": "member /api/admin?section=freeUse",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요"
+      }
+    },
+    {
+      "name": "member /api/admin/payments",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요"
+      }
+    },
+    {
+      "name": "member /api/notices/admin",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요."
+      }
+    },
+    {
+      "name": "member /api/faqs/admin",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요."
+      }
+    },
+    {
+      "name": "member /api/support/admin",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요."
+      }
+    },
+    {
+      "name": "member /api/partners/admin",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요."
+      }
+    },
+    {
+      "name": "qa-admin /api/admin?section=overview",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "qa-admin /api/admin?section=members",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "qa-admin /api/admin?section=settings",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "qa-admin /api/admin?section=posts",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "qa-admin /api/admin?section=freeUse",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "qa-admin /api/admin/payments",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "qa-admin /api/notices/admin",
+      "pass": false,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요."
+      }
+    },
+    {
+      "name": "qa-admin /api/faqs/admin",
+      "pass": false,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요."
+      }
+    },
+    {
+      "name": "qa-admin /api/support/admin",
+      "pass": false,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요."
+      }
+    },
+    {
+      "name": "qa-admin /api/partners/admin",
+      "pass": false,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요."
+      }
+    },
+    {
+      "name": "QA account block",
+      "pass": true
+    },
+    {
+      "name": "blocked QA login denied",
+      "pass": true
+    },
+    {
+      "name": "QA account unblock",
+      "pass": true
+    },
+    {
+      "name": "existing-admin /api/admin?section=overview",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "existing-admin /api/admin?section=members",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "existing-admin /api/admin?section=settings",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "existing-admin /api/admin?section=posts",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "existing-admin /api/admin?section=freeUse",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "existing-admin /api/admin/payments",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "existing-admin /api/notices/admin",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "existing-admin /api/faqs/admin",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "existing-admin /api/support/admin",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "existing-admin /api/partners/admin",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    }
+  ],
+  "oauthAndExistingMediaChecks": [
+    {
+      "check": "oauth instagram",
+      "status": 200,
+      "authorizationHost": "www.facebook.com",
+      "callback": "https://dev.maonai.co.kr/api/sns/official?callback=instagram",
+      "hasState": true,
+      "scope": null
+    },
+    {
+      "check": "oauth threads",
+      "status": 200,
+      "authorizationHost": "threads.com",
+      "callback": "https://dev.maonai.co.kr/api/sns/official?callback=threads",
+      "hasState": true,
+      "scope": "threads_basic,threads_content_publish"
+    },
+    {
+      "check": "oauth facebook",
+      "status": 200,
+      "authorizationHost": "www.facebook.com",
+      "callback": "https://dev.maonai.co.kr/api/sns/official?callback=facebook",
+      "hasState": true,
+      "scope": "pages_show_list,pages_read_engagement,pages_manage_posts"
+    },
+    {
+      "check": "oauth youtube",
+      "status": 200,
+      "authorizationHost": "accounts.google.com",
+      "callback": "https://dev.maonai.co.kr/api/sns/official?callback=youtube",
+      "hasState": true,
+      "scope": "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
+    },
+    {
+      "check": "existing media ownership",
+      "account": 5,
+      "role": "video",
+      "ownStatus": 200,
+      "objectStatus": 206,
+      "wrongOwnerStatus": 404
+    },
+    {
+      "check": "existing media ownership",
+      "account": 5,
+      "role": "video",
+      "ownStatus": 200,
+      "objectStatus": 206,
+      "wrongOwnerStatus": 404
+    },
+    {
+      "check": "existing media ownership",
+      "account": 5,
+      "role": "video",
+      "ownStatus": 200,
+      "objectStatus": 206,
+      "wrongOwnerStatus": 404
+    },
+    {
+      "check": "existing media ownership",
+      "account": 5,
+      "role": "original",
+      "ownStatus": 200,
+      "objectStatus": 206,
+      "wrongOwnerStatus": 404
+    },
+    {
+      "check": "existing media ownership",
+      "account": 5,
+      "role": "original",
+      "ownStatus": 200,
+      "objectStatus": 206,
+      "wrongOwnerStatus": 404
+    },
+    {
+      "check": "existing media ownership",
+      "account": 5,
+      "role": "original",
+      "ownStatus": 200,
+      "objectStatus": 206,
+      "wrongOwnerStatus": 404
+    },
+    {
+      "check": "existing media ownership",
+      "account": 8,
+      "role": "original",
+      "ownStatus": 200,
+      "objectStatus": 206,
+      "wrongOwnerStatus": 404
+    },
+    {
+      "check": "existing media ownership",
+      "account": 8,
+      "role": "original",
+      "ownStatus": 200,
+      "objectStatus": 206,
+      "wrongOwnerStatus": 404
+    },
+    {
+      "check": "existing media ownership",
+      "account": 8,
+      "role": "original",
+      "ownStatus": 200,
+      "objectStatus": 206,
+      "wrongOwnerStatus": 404
+    }
+  ],
+  "qaMediaChecks": [
+    {
+      "name": "member password login",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "member /api/admin?section=overview",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요"
+      }
+    },
+    {
+      "name": "member /api/admin?section=members",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요"
+      }
+    },
+    {
+      "name": "member /api/admin?section=settings",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요"
+      }
+    },
+    {
+      "name": "member /api/admin?section=posts",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요"
+      }
+    },
+    {
+      "name": "member /api/admin?section=freeUse",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요"
+      }
+    },
+    {
+      "name": "member /api/admin/payments",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요"
+      }
+    },
+    {
+      "name": "member /api/notices/admin",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요."
+      }
+    },
+    {
+      "name": "member /api/faqs/admin",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요."
+      }
+    },
+    {
+      "name": "member /api/support/admin",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요."
+      }
+    },
+    {
+      "name": "member /api/partners/admin",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "관리자만 볼 수 있어요."
+      }
+    },
+    {
+      "name": "original S3 reserve",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "original S3 upload",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "original media complete",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "original signed access",
+      "pass": true
+    },
+    {
+      "name": "original S3 read",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "contentType": "image/png",
+        "bytesMatch": true
+      }
+    },
+    {
+      "name": "original QA media cleanup",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "video S3 reserve",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "video S3 upload",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "video media complete",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "video signed access",
+      "pass": true
+    },
+    {
+      "name": "video S3 read",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "contentType": "video/mp4",
+        "bytesMatch": true
+      }
+    },
+    {
+      "name": "video QA media cleanup",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "media tests quota unchanged",
+      "pass": true
+    },
+    {
+      "name": "media tests points unchanged",
+      "pass": true
+    }
+  ],
+  "storeAndFormChecks": {
+    "checks": [
+      {
+        "name": "store basics saved",
+        "pass": true
+      },
+      {
+        "name": "uniform hours saved",
+        "hours": "화–일 09:00–18:00 · 브레이크 12:00–13:00 · 월요일 휴무"
+      },
+      {
+        "name": "invalid weekly break rejected",
+        "stillEditing": true,
+        "notice": "월요일의 브레이크는 영업시간 안에 있어야 해요.",
+        "weeklyStored": false
+      },
+      {
+        "name": "weekly hours saved",
+        "monday": {
+          "day": "월",
+          "open": "09:00",
+          "close": "18:00",
+          "closed": false,
+          "breakEnd": "13:00",
+          "breakStart": "12:00"
+        }
+      },
+      {
+        "name": "Korean menu price parsed",
+        "menu": []
+      },
+      {
+        "name": "/help/ask blank validation",
+        "status": 400,
+        "body": {
+          "ok": false,
+          "error": "내용을 10자 이상 적어 주세요."
+        },
+        "notice": "내용을 10자 이상 적어 주세요."
+      },
+      {
+        "name": "/partners blank validation",
+        "status": 400,
+        "body": {
+          "ok": false,
+          "error": "개인정보 수집·이용에 동의해 주세요."
+        },
+        "notice": "개인정보 수집·이용에 동의해 주세요."
+      }
+    ],
+    "errors": []
+  },
+  "menuPriceChecks": [
+    {
+      "input": "1만 2천원",
+      "notice": "메뉴 이름과 가격을 적어주세요. 예: 8,000~12,000원 또는 5,000원부터",
+      "saved": null,
+      "overflow": false
+    },
+    {
+      "input": "12,000",
+      "notice": "메뉴 이름과 가격을 적어주세요. 예: 8,000~12,000원 또는 5,000원부터",
+      "saved": {
+        "name": "QA 가격 1",
+        "price": 12000
+      },
+      "overflow": false
+    },
+    {
+      "input": "8,000~12,000원",
+      "notice": "메뉴 이름과 가격을 적어주세요. 예: 8,000~12,000원 또는 5,000원부터",
+      "saved": {
+        "name": "QA 가격 2",
+        "price": 8000,
+        "priceMax": 12000,
+        "priceKind": "range"
+      },
+      "overflow": false
+    },
+    {
+      "input": "5,000원부터",
+      "notice": "메뉴 이름과 가격을 적어주세요. 예: 8,000~12,000원 또는 5,000원부터",
+      "saved": {
+        "name": "QA 가격 3",
+        "price": 5000,
+        "priceKind": "from"
+      },
+      "overflow": false
+    }
+  ],
+  "existingDataIntegrity": [
+    {
+      "account": 1,
+      "stateUnchanged": true,
+      "materialsUnchanged": true,
+      "postsUnchanged": true
+    },
+    {
+      "account": 2,
+      "stateUnchanged": true,
+      "materialsUnchanged": true,
+      "postsUnchanged": true
+    },
+    {
+      "account": 3,
+      "stateUnchanged": true,
+      "materialsUnchanged": true,
+      "postsUnchanged": true
+    },
+    {
+      "account": 4,
+      "stateUnchanged": true,
+      "materialsUnchanged": true,
+      "postsUnchanged": true
+    },
+    {
+      "account": 5,
+      "stateUnchanged": true,
+      "materialsUnchanged": true,
+      "postsUnchanged": true
+    },
+    {
+      "account": 6,
+      "stateUnchanged": true,
+      "materialsUnchanged": true,
+      "postsUnchanged": true
+    },
+    {
+      "account": 7,
+      "stateUnchanged": true,
+      "materialsUnchanged": true,
+      "postsUnchanged": true
+    },
+    {
+      "account": 8,
+      "stateUnchanged": true,
+      "materialsUnchanged": true,
+      "postsUnchanged": true
+    },
+    {
+      "account": 9,
+      "stateUnchanged": true,
+      "materialsUnchanged": true,
+      "postsUnchanged": true
+    }
+  ],
+  "cleanup": {
+    "temporaryExistingSessionsRevoked": 9,
+    "remainingTemporarySessions": 0,
+    "temporaryQaAccountsRemoved": 3,
+    "remainingQaMedia": 0,
+    "createdSupportInquiries": 0,
+    "existingAccountCount": 9
+  },
+  "finalHealth": [
+    {
+      "path": "/",
+      "status": 200
+    },
+    {
+      "path": "/api/health/db",
+      "status": 200
+    },
+    {
+      "path": "/api/notices",
+      "status": 200
+    },
+    {
+      "path": "/api/faqs",
+      "status": 200
+    },
+    {
+      "check": "revoked existing QA session rejected",
+      "status": 200,
+      "noAuthenticatedUser": true
+    },
+    {
+      "check": "removed QA admin session rejected",
+      "status": 401
+    }
+  ],
+  "unitTests": {
+    "filesPassed": 104,
+    "filesSkipped": 2,
+    "testsPassed": 1085,
+    "testsSkipped": 5,
+    "testsFailed": 0
+  },
+  "helpFreshContextChecks": [
+    {
+      "width": 1440,
+      "pageErrors": [],
+      "partnerOverflow": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "elements": []
+      }
+    },
+    {
+      "width": 390,
+      "pageErrors": [
+        "Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+      ],
+      "partnerOverflow": {
+        "width": 390,
+        "scrollWidth": 429,
+        "elements": [
+          {
+            "tag": "SPAN",
+            "cls": "",
+            "right": 397.15625,
+            "width": 339.15625,
+            "text": "필수 개인정보 수집·이용 동의 (담당자 연락처, 답변 후 1년 보관)"
+          },
+          {
+            "tag": "A",
+            "cls": "",
+            "right": 429.0625,
+            "width": 23.90625,
+            "text": "보기"
+          }
+        ]
+      }
+    }
+  ],
+  "naverWorkerChecks": [
+    {
+      "mode": "guest",
+      "naverConfig": 200,
+      "config": {
+        "enabled": true
+      },
+      "handshake": 200,
+      "status": 200,
+      "connection": false,
+      "keys": [
+        "connected",
+        "saved",
+        "username",
+        "jobs",
+        "capacity"
+      ]
+    },
+    {
+      "mode": "member",
+      "naverConfig": 200,
+      "config": {
+        "enabled": true
+      },
+      "handshake": 200,
+      "status": 200,
+      "connection": false,
+      "keys": [
+        "connected",
+        "saved",
+        "username",
+        "jobs",
+        "capacity"
+      ]
+    }
+  ]
+}

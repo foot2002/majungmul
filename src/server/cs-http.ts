@@ -7,7 +7,8 @@ import { sendMail } from "./mail";
 import { createPostgresFaqStore, publicFaq, type Faq, type FaqStore } from "./faqs";
 import { createPostgresNoticeStore, type Notice, type NoticeStore } from "./notices";
 import { createPostgresPartnerStore, submitPartner, type PartnerStore } from "./partners";
-import { hashSupportIp, isSupportAdmin } from "./support";
+import { hashSupportIp } from "./support";
+import { managementAccess } from "./management-access";
 
 function originOk(request: Request) {
   const url = new URL(request.url);
@@ -36,7 +37,7 @@ function publicNotice(row: Notice) {
 async function requireCsAdmin(request: Request, email?: string | null) {
   const user = email !== undefined ? (email ? { email } : null) : hasDatabaseUrl() ? await getUserFromRequest(request).catch(() => null) : null;
   if (!user) return json({ ok: false, error: "로그인해 주세요." }, { status: 401 });
-  if (!isSupportAdmin(user.email)) return json({ ok: false, error: "관리자만 볼 수 있어요." }, { status: 403 });
+  if (!managementAccess(user)) return json({ ok: false, error: "관리자만 볼 수 있어요." }, { status: 403 });
   return user;
 }
 
