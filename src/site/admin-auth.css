@@ -1,0 +1,24 @@
+.admin-login{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:40px 20px;background:var(--bg)}
+.admin-login-panel{width:100%;max-width:440px;padding:36px;background:var(--surface);border:1px solid var(--line);border-radius:20px;border-top:5px solid var(--accent)}
+.admin-login-brand{display:inline-flex;margin-bottom:32px}
+.admin-login-brand img{display:block;object-fit:contain;object-position:left center;max-width:100%}
+.admin-login-panel h1{font-size:28px}
+.admin-login-description{margin-top:10px;color:var(--muted)}
+.admin-login-form{display:flex;flex-direction:column;margin-top:28px;gap:10px}
+.admin-login-form label{font-weight:700}
+.admin-login-form>input,.admin-login-password input{width:100%;min-width:0;min-height:48px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:16px}
+.admin-login-form>input{margin-bottom:10px}
+.admin-login-password{display:flex;align-items:center;position:relative}
+.admin-login-password input{padding-right:76px}
+.admin-login-password button{position:absolute;right:4px;border:0;background:transparent;min-height:44px;min-width:64px;color:var(--accent-text);font-weight:700;border-radius:8px}
+.admin-login-form .admin-login-submit{width:100%;min-height:50px;justify-content:center;margin-top:14px}
+.admin-login-form button:disabled,.admin-logout button:disabled{cursor:wait;opacity:.65}
+.admin-login-form .admin-alert{margin-top:6px;font-size:14px}
+.admin-login-back{display:inline-block;margin-top:28px;color:var(--muted);text-underline-offset:4px}
+.admin-login-status{margin-top:28px;color:var(--muted)}
+.admin-logout{margin-top:auto;padding:12px}
+.admin-logout .btn{white-space:nowrap}
+.admin-logout p{max-width:240px;margin-top:8px;font-size:13px;color:var(--bad)}
+.admin-support-session{display:flex;justify-content:flex-end;background:var(--surface);border-bottom:1px solid var(--line)}
+@media(max-width:800px){.admin-side .admin-logout{margin-top:0;padding:0;align-self:center}}
+@media(max-width:480px){.admin-login{padding:24px 16px}.admin-login-panel{padding:28px 20px}.admin-login-panel h1{font-size:25px}}
