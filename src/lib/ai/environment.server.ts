@@ -52,6 +52,7 @@ export function developmentEnvironment(directory: string): Record<string, string
           "ADMIN_EMAILS",
           "PORTONE_STORE_ID",
           "PORTONE_CHANNEL_KEY",
+          "PORTONE_PAY_CHANNEL_KEY",
           "PORTONE_API_SECRET",
           "PORTONE_WEBHOOK_SECRET",
           "BILLING_KEY_SECRET",

@@ -31,6 +31,7 @@ import { Route as BillingIndexRouteImport } from './routes/billing.index'
 import { Route as BillingCancelRouteImport } from './routes/billing.cancel'
 import { Route as BillingCheckoutRouteImport } from './routes/billing.checkout'
 import { Route as BillingFailRouteImport } from './routes/billing.fail'
+import { Route as BillingPreviewRouteImport } from './routes/billing.preview'
 import { Route as BillingSuccessRouteImport } from './routes/billing.success'
 import { Route as GuideIndexRouteImport } from './routes/guide.index'
 import { Route as GuideAccountsRouteImport } from './routes/guide.accounts'
@@ -186,6 +187,11 @@ const BillingCheckoutRoute = BillingCheckoutRouteImport.update({
 const BillingFailRoute = BillingFailRouteImport.update({
   id: '/fail',
   path: '/fail',
+  getParentRoute: () => BillingRoute,
+} as any)
+const BillingPreviewRoute = BillingPreviewRouteImport.update({
+  id: '/preview',
+  path: '/preview',
   getParentRoute: () => BillingRoute,
 } as any)
 const BillingSuccessRoute = BillingSuccessRouteImport.update({
@@ -441,6 +447,7 @@ export interface FileRoutesByFullPath {
   '/billing/cancel': typeof BillingCancelRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/fail': typeof BillingFailRoute
+  '/billing/preview': typeof BillingPreviewRoute
   '/billing/success': typeof BillingSuccessRoute
   '/guide/accounts': typeof GuideAccountsRouteWithChildren
   '/help/ask': typeof HelpAskRoute
@@ -507,6 +514,7 @@ export interface FileRoutesByTo {
   '/billing/cancel': typeof BillingCancelRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/fail': typeof BillingFailRoute
+  '/billing/preview': typeof BillingPreviewRoute
   '/billing/success': typeof BillingSuccessRoute
   '/help/ask': typeof HelpAskRoute
   '/help/my': typeof HelpMyRoute
@@ -577,6 +585,7 @@ export interface FileRoutesById {
   '/billing/cancel': typeof BillingCancelRoute
   '/billing/checkout': typeof BillingCheckoutRoute
   '/billing/fail': typeof BillingFailRoute
+  '/billing/preview': typeof BillingPreviewRoute
   '/billing/success': typeof BillingSuccessRoute
   '/guide/accounts': typeof GuideAccountsRouteWithChildren
   '/help/ask': typeof HelpAskRoute
@@ -649,6 +658,7 @@ export interface FileRouteTypes {
     | '/billing/cancel'
     | '/billing/checkout'
     | '/billing/fail'
+    | '/billing/preview'
     | '/billing/success'
     | '/guide/accounts'
     | '/help/ask'
@@ -715,6 +725,7 @@ export interface FileRouteTypes {
     | '/billing/cancel'
     | '/billing/checkout'
     | '/billing/fail'
+    | '/billing/preview'
     | '/billing/success'
     | '/help/ask'
     | '/help/my'
@@ -784,6 +795,7 @@ export interface FileRouteTypes {
     | '/billing/cancel'
     | '/billing/checkout'
     | '/billing/fail'
+    | '/billing/preview'
     | '/billing/success'
     | '/guide/accounts'
     | '/help/ask'
@@ -1040,6 +1052,13 @@ declare module '@tanstack/react-router' {
       path: '/fail'
       fullPath: '/billing/fail'
       preLoaderRoute: typeof BillingFailRouteImport
+      parentRoute: typeof BillingRoute
+    }
+    '/billing/preview': {
+      id: '/billing/preview'
+      path: '/preview'
+      fullPath: '/billing/preview'
+      preLoaderRoute: typeof BillingPreviewRouteImport
       parentRoute: typeof BillingRoute
     }
     '/billing/success': {
@@ -1371,6 +1390,7 @@ interface BillingRouteChildren {
   BillingCancelRoute: typeof BillingCancelRoute
   BillingCheckoutRoute: typeof BillingCheckoutRoute
   BillingFailRoute: typeof BillingFailRoute
+  BillingPreviewRoute: typeof BillingPreviewRoute
   BillingSuccessRoute: typeof BillingSuccessRoute
   BillingIndexRoute: typeof BillingIndexRoute
 }
@@ -1379,6 +1399,7 @@ const BillingRouteChildren: BillingRouteChildren = {
   BillingCancelRoute: BillingCancelRoute,
   BillingCheckoutRoute: BillingCheckoutRoute,
   BillingFailRoute: BillingFailRoute,
+  BillingPreviewRoute: BillingPreviewRoute,
   BillingSuccessRoute: BillingSuccessRoute,
   BillingIndexRoute: BillingIndexRoute,
 }

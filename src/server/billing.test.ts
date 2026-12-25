@@ -20,6 +20,7 @@ import {
   changePlan,
   confirmBilling,
   createBillingIntent,
+  refundBillingPayment,
   renewDue,
   resumeSubscription,
 } from "./billing-flow";
@@ -34,7 +35,7 @@ const user = { id: "user-1", email: "owner@example.com", name: "사장님" };
 
 function portoneFake() {
   const calls: { path: string; method: string; body?: unknown; idempotency?: string | null }[] = [];
-  const paid = new Map<string, { amount: number; receiptUrl: string }>();
+  const paid = new Map<string, { amount: number; receiptUrl: string; cancelled: number }>();
   let mode: "ok" | "fail" | "timeout" = "ok";
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = String(input);
@@ -60,11 +61,14 @@ function portoneFake() {
     if (method === "GET" && path.startsWith("/payments/")) {
       const paymentId = decodeURIComponent(path.slice("/payments/".length));
       const saved = paid.get(paymentId);
+      const cancelled = saved?.cancelled || 0;
+      const total = saved?.amount ?? PLANS.basic.amount;
       return Response.json({
-        status: "PAID",
+        status: cancelled >= total ? "CANCELLED" : cancelled > 0 ? "PARTIAL_CANCELLED" : "PAID",
         id: paymentId,
-        amount: { total: saved?.amount ?? PLANS.basic.amount },
+        amount: { total, cancelled },
         receiptUrl: saved?.receiptUrl || "https://receipt.example/recovered",
+        cancellations: cancelled > 0 ? [{ status: "SUCCEEDED", totalAmount: cancelled, reason: "관리자 환불", cancelledAt: "2026-06-01T00:00:00.000Z" }] : [],
       });
     }
     if (mode === "timeout") throw new Error("timeout");
@@ -72,11 +76,19 @@ function portoneFake() {
     if (method === "POST" && path.endsWith("/billing-key")) {
       const paymentId = decodeURIComponent(path.slice("/payments/".length, -"/billing-key".length));
       const amount = Number(body?.amount?.total || 0);
-      paid.set(paymentId, { amount, receiptUrl: "https://receipt.example/1" });
+      paid.set(paymentId, { amount, receiptUrl: "https://receipt.example/1", cancelled: 0 });
       return Response.json({ payment: { pgTxId: "pg-1", paidAt: "2026-01-31T02:00:00.000Z" } });
     }
     if (method === "POST" && path.endsWith("/cancel")) {
-      return Response.json({ cancellation: { status: "SUCCEEDED" } });
+      const paymentId = decodeURIComponent(path.slice("/payments/".length, -"/cancel".length));
+      const saved = paid.get(paymentId) || { amount: PLANS.basic.amount, receiptUrl: "https://receipt.example/1", cancelled: 0 };
+      if (saved.cancelled >= saved.amount) {
+        return Response.json({ type: "PAYMENT_ALREADY_CANCELLED", message: "이미 취소된 결제입니다." }, { status: 409 });
+      }
+      const amount = Number(body?.amount || saved.amount - saved.cancelled);
+      saved.cancelled += amount;
+      paid.set(paymentId, saved);
+      return Response.json({ cancellation: { status: "SUCCEEDED", totalAmount: amount } });
     }
     return Response.json({ type: "NOT_FOUND", message: "not found" }, { status: 404 });
   };
@@ -90,6 +102,14 @@ function portoneFake() {
     }),
     setMode(next: typeof mode) {
       mode = next;
+    },
+    markPaid(paymentId: string, amount: number) {
+      paid.set(paymentId, { amount, receiptUrl: "https://receipt.example/once", cancelled: 0 });
+    },
+    markCancelled(paymentId: string, amount: number) {
+      const saved = paid.get(paymentId) || { amount, receiptUrl: "https://receipt.example/once", cancelled: 0 };
+      saved.cancelled = amount;
+      paid.set(paymentId, saved);
     },
   };
 }
@@ -126,9 +146,15 @@ describe("billing plans and dates", () => {
     expect(TOPUP.points).toBe(5);
     expect(FREE_GUEST_LIMIT).toBe(5);
     const html = renderToStaticMarkup(createElement(PricingPage));
-    const checkout = renderToStaticMarkup(createElement(CheckoutPage));
+    const chooser = renderToStaticMarkup(createElement(CheckoutPage, {}));
+    const checkout = renderToStaticMarkup(createElement(CheckoutPage, { plan: "basic", pay: "auto" }));
+    const onceCheckout = renderToStaticMarkup(createElement(CheckoutPage, { plan: "basic", pay: "once" }));
+    expect(chooser).toContain("결제 방법");
+    expect(chooser).toContain("1개월 일반결제");
     expect(checkout).toContain("휴대폰 번호");
     expect(checkout).toContain("결제자 이름");
+    expect(onceCheckout).toContain("1개월 이용 후 자동 연장 없음");
+    expect(onceCheckout).toContain("결제하기");
     expect(() => renderToStaticMarkup(createElement(SuccessPage))).not.toThrow();
     expect(() => renderToStaticMarkup(createElement(FailPage))).not.toThrow();
     expect(html).toContain(won(PLANS.basic.amount));
@@ -144,6 +170,8 @@ describe("billing plans and dates", () => {
     expect(html).toContain(`${FREE_GUEST_LIMIT}회`);
     expect(html).toContain("2편");
     expect(html).toContain(`가입 없이 바로 써요 · 무료로 가입하면 글 세트 ${FREE_MEMBER_POSTS}회·쇼츠 ${FREE_SHORTS}편을 한 번 더 받아요`);
+    expect(html).toContain("1개월 일반결제");
+    expect(html).toContain("매달 자동결제");
     expect(html).toContain("가입하지 않아도 쓸 수 있나요?");
     expect(html.indexOf("가입하지 않아도 쓸 수 있나요?")).toBeLessThan(html.indexOf("무료 체험이 끝나면 자동으로 결제되나요?"));
   });
@@ -200,6 +228,62 @@ describe("billing confirm and renew", () => {
     expect(charges).toHaveLength(1);
     expect(charges[0]?.body).toMatchObject({ amount: { total: PLANS.basic.amount }, customer: { phoneNumber: "01012345678" } });
     expect(charges[0]?.idempotency).toBe(`"sub-${intent.intentId}"`);
+  });
+
+  it("confirms a one-month payment from the PortOne lookup and does not renew it", async () => {
+    const now = new Date("2026-06-01T00:00:00.000Z");
+    const { deps: billing, fake } = deps(now);
+    const intent = await createBillingIntent(billing, user, { kind: "once", plan: "basic" });
+    expect(intent.ok).toBe(true);
+    if (!intent.ok) return;
+    fake.markPaid(intent.intentId, PLANS.basic.amount);
+    const confirmed = await confirmBilling(billing, user, {
+      intentId: intent.intentId,
+      customerKey: intent.customerKey,
+      paymentId: intent.intentId,
+    });
+    expect(confirmed).toMatchObject({ ok: true, kind: "once", amount: PLANS.basic.amount });
+    const live = await billing.store.liveSubscription(user.id);
+    expect(live).toMatchObject({ status: "canceled", cancelAtPeriodEnd: true, cancelReason: "once", planCode: "basic" });
+    expect(await resumeSubscription(billing, user)).toMatchObject({ ok: false, code: "ONCE_PLAN" });
+    expect(await cancelSubscription(billing, user, "그만")).toMatchObject({ ok: false, code: "ONCE_PLAN" });
+    expect(fake.calls.filter((call) => call.method === "POST" && call.path.endsWith("/billing-key"))).toHaveLength(0);
+    live!.currentPeriodEnd = now;
+    await billing.store.saveSubscription(live!);
+    await renewDue(billing, async () => user);
+    expect(billing.store.subscriptions.find((item) => item.userId === user.id)?.status).toBe("expired");
+    expect(fake.calls.filter((call) => call.method === "POST" && call.path.endsWith("/billing-key"))).toHaveLength(0);
+  });
+
+  it("refunds a paid plan and records the cancelled amount", async () => {
+    const now = new Date("2026-06-01T00:00:00.000Z");
+    const { deps: billing, fake } = deps(now);
+    const intent = await createBillingIntent(billing, user, { kind: "once", plan: "basic" });
+    if (!intent.ok) throw new Error("intent");
+    fake.markPaid(intent.intentId, PLANS.basic.amount);
+    await confirmBilling(billing, user, { intentId: intent.intentId, customerKey: intent.customerKey, paymentId: intent.intentId });
+    const payment = billing.store.payments.find((item) => item.kind === "once");
+    if (!payment) throw new Error("payment");
+    const refunded = await refundBillingPayment(billing, payment.id, { cancelReason: "관리자 환불", cancelAmount: PLANS.basic.amount });
+    expect(refunded).toMatchObject({ ok: true, status: "canceled", canceledAmount: PLANS.basic.amount });
+    expect(billing.store.payments.find((item) => item.id === payment.id)?.status).toBe("canceled");
+    expect(billing.store.payments.find((item) => item.id === payment.id)?.refundDetail).toMatchObject([{ amount: PLANS.basic.amount, reason: "관리자 환불" }]);
+    expect((await billing.store.liveSubscription(user.id))).toBeNull();
+  });
+
+  it("syncs a refund that PortOne already cancelled", async () => {
+    const now = new Date("2026-06-01T00:00:00.000Z");
+    const { deps: billing, fake } = deps(now);
+    const intent = await createBillingIntent(billing, user, { kind: "once", plan: "basic" });
+    if (!intent.ok) throw new Error("intent");
+    fake.markPaid(intent.intentId, PLANS.basic.amount);
+    await confirmBilling(billing, user, { intentId: intent.intentId, customerKey: intent.customerKey, paymentId: intent.intentId });
+    const payment = billing.store.payments.find((item) => item.kind === "once");
+    if (!payment) throw new Error("payment");
+    fake.markCancelled(intent.intentId, PLANS.basic.amount);
+    const refunded = await refundBillingPayment(billing, payment.id, { cancelReason: "관리자 환불", cancelAmount: PLANS.basic.amount });
+    expect(refunded).toMatchObject({ ok: true, status: "canceled", canceledAmount: PLANS.basic.amount });
+    expect(fake.calls.filter((call) => call.method === "POST" && call.path.endsWith("/cancel"))).toHaveLength(0);
   });
 
   it("rejects another member's intent and that member's customer key", async () => {

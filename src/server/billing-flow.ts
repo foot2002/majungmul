@@ -10,7 +10,7 @@ import {
   upgradeAmount,
   type PaidPlanCode,
 } from "./billing-plans";
-import { newId, type BillingStore, type Intent, type Payment, type Subscription } from "./billing-store";
+import { newId, type BillingStore, type Intent, type Payment, type RefundRecord, type Subscription } from "./billing-store";
 import type { createPortOne } from "./portone";
 
 type PortOne = ReturnType<typeof createPortOne>;
@@ -62,6 +62,15 @@ function fail(code: string, message: string, status = 400) {
   return { ok: false as const, code, message, status };
 }
 
+function isOncePlan(subscription: Subscription | null) {
+  return Boolean(subscription && subscription.cancelAtPeriodEnd && subscription.cancelReason === "once");
+}
+
+function payChannelKey(kind: string) {
+  if (kind === "once") return process.env["PORTONE_PAY_CHANNEL_KEY"]?.trim() || process.env["PORTONE_CHANNEL_KEY"] || "";
+  return process.env["PORTONE_CHANNEL_KEY"] || "";
+}
+
 async function customerOf(deps: BillingDeps, userId: string) {
   const existing = await deps.store.customer(userId);
   if (existing) return existing;
@@ -94,6 +103,8 @@ function paymentRow(input: Partial<Payment> & Pick<Payment, "userId" | "kind" | 
     failureCode: input.failureCode || "",
     failureMessage: input.failureMessage || "",
     canceledAmount: input.canceledAmount || 0,
+    cancelReason: input.cancelReason || "",
+    refundDetail: input.refundDetail || [],
     approvedAt: input.approvedAt ?? null,
     createdAt: input.createdAt || new Date(),
   };
@@ -131,16 +142,18 @@ export async function createBillingIntent(
     return fail("RATE_LIMITED", "결제 요청이 많아요. 잠시 후 다시 시도해 주세요.", 429);
   }
   const kind = input.kind;
-  if (kind !== "subscribe" && kind !== "topup" && kind !== "card_change") {
+  if (kind !== "subscribe" && kind !== "topup" && kind !== "card_change" && kind !== "once") {
     return fail("BAD_KIND", "결제 종류를 확인해 주세요.");
   }
   const live = await deps.store.liveSubscription(user.id);
-  if (kind === "subscribe") {
+  if (kind === "subscribe" || kind === "once") {
     if (!input.plan || !isPaidPlan(input.plan)) return fail("BAD_PLAN", "요금제를 골라 주세요.");
-    if (live && live.status !== "expired") return fail("ALREADY_SUBSCRIBED", "이미 이용 중인 요금제가 있어요.", 409);
+    if (live && live.status !== "expired" && !(kind === "once" && isOncePlan(live)) && !(kind === "subscribe" && isOncePlan(live))) {
+      return fail("ALREADY_SUBSCRIBED", "이미 이용 중인 요금제가 있어요.", 409);
+    }
   }
   const plan = input.plan && isPaidPlan(input.plan) ? input.plan : null;
-  const amount = kind === "subscribe" && plan ? await catalogAmount(deps, plan) : kind === "topup" ? await catalogAmount(deps, "topup") : 0;
+  const amount = (kind === "subscribe" || kind === "once") && plan ? await catalogAmount(deps, plan) : kind === "topup" ? await catalogAmount(deps, "topup") : 0;
   const customer = await customerOf(deps, user.id);
   const intent: Intent = {
     id: newId(),
@@ -159,10 +172,11 @@ export async function createBillingIntent(
     intentId: intent.id,
     customerKey: customer.customerKey,
     storeId: process.env["PORTONE_STORE_ID"] || "",
-    channelKey: process.env["PORTONE_CHANNEL_KEY"] || "",
+    channelKey: payChannelKey(kind),
     customerEmail: user.email,
     customerName: user.name,
     amount,
+    paymentId: intent.id,
   };
 }
 
@@ -206,10 +220,60 @@ async function openSubscription(
   return subscription;
 }
 
+async function openOncePlan(
+  deps: BillingDeps,
+  user: BillingUser,
+  plan: PaidPlanCode,
+  now: Date,
+  payment: Payment,
+) {
+  const live = await deps.store.liveSubscription(user.id);
+  if (live && isOncePlan(live) && live.currentPeriodEnd > now) {
+    live.planCode = plan;
+    live.currentPeriodEnd = nextBillingDate(live.billingAnchorDay, live.currentPeriodEnd);
+    live.status = "canceled";
+    live.cancelAtPeriodEnd = true;
+    live.cancelReason = "once";
+    live.serviceGrantId = await activatePlan(deps, user, plan, {
+      start: live.currentPeriodStart,
+      end: live.currentPeriodEnd,
+      anchorDay: live.billingAnchorDay,
+    }, live.serviceGrantId || undefined);
+    await deps.store.saveSubscription(live);
+    payment.subscriptionId = live.id;
+    await deps.store.savePayment(payment);
+    return live;
+  }
+  if (live && isOncePlan(live)) {
+    live.status = "expired";
+    await deps.store.saveSubscription(live);
+  }
+  const period = firstBillingPeriod(now);
+  const grantId = await activatePlan(deps, user, plan, period);
+  const subscription: Subscription = {
+    id: newId(),
+    userId: user.id,
+    planCode: plan,
+    pendingPlanCode: null,
+    status: "canceled",
+    billingAnchorDay: period.anchorDay,
+    currentPeriodStart: period.start,
+    currentPeriodEnd: period.end,
+    cancelAtPeriodEnd: true,
+    cancelReason: "once",
+    graceUntil: null,
+    serviceGrantId: grantId,
+  };
+  await deps.store.saveSubscription(subscription);
+  payment.subscriptionId = subscription.id;
+  await deps.store.savePayment(payment);
+  return subscription;
+}
+
 export async function confirmBilling(
   deps: BillingDeps,
   user: BillingUser,
-  input: { intentId?: string; customerKey?: string; billingKey?: string; amount?: number },
+  input: { intentId?: string; customerKey?: string; billingKey?: string; paymentId?: string; amount?: number },
 ) {
   const now = nowOf(deps);
   const intent = await deps.store.lockIntent(String(input.intentId || ""), user.id, now);
@@ -240,6 +304,10 @@ export async function confirmBilling(
     await deps.store.saveIntent(intent);
     return fail("CUSTOMER_MISMATCH", "카드 등록 정보가 맞지 않아요.", 403);
   }
+  if (intent.kind === "once") {
+    return confirmOncePayment(deps, user, intent, String(input.paymentId || intent.id), now);
+  }
+  const liveBefore = await deps.store.liveSubscription(user.id);
   const issued = await deps.portone.verifyBillingKey({
     billingKey: String(input.billingKey || ""),
     customerKey: customer.customerKey,
@@ -251,6 +319,34 @@ export async function confirmBilling(
     return intent.result;
   }
   await saveCard(deps, user.id, issued.data.billingKey, issued.data.card.company, issued.data.card.number);
+  if (intent.kind === "subscribe" && liveBefore && isOncePlan(liveBefore) && liveBefore.currentPeriodEnd > now && intent.planCode) {
+    liveBefore.planCode = intent.planCode;
+    liveBefore.status = "active";
+    liveBefore.cancelAtPeriodEnd = false;
+    liveBefore.cancelReason = "";
+    liveBefore.serviceGrantId = await activatePlan(deps, user, intent.planCode, {
+      start: liveBefore.currentPeriodStart,
+      end: liveBefore.currentPeriodEnd,
+      anchorDay: liveBefore.billingAnchorDay,
+    }, liveBefore.serviceGrantId || undefined);
+    await deps.store.saveSubscription(liveBefore);
+    intent.status = "done";
+    intent.result = {
+      ok: true,
+      kind: "subscribe",
+      amount: 0,
+      receiptUrl: "",
+      cardCompany: issued.data.card.company,
+      cardNumber: issued.data.card.number,
+      nextBillingAt: liveBefore.currentPeriodEnd.toISOString(),
+    };
+    await deps.store.saveIntent(intent);
+    return intent.result;
+  }
+  if (intent.kind === "subscribe" && liveBefore && isOncePlan(liveBefore)) {
+    liveBefore.status = "expired";
+    await deps.store.saveSubscription(liveBefore);
+  }
   if (intent.kind === "card_change") {
     intent.status = "done";
     const live = await deps.store.liveSubscription(user.id);
@@ -343,6 +439,70 @@ export async function confirmBilling(
     cardCompany: issued.data.card.company,
     cardNumber: issued.data.card.number,
     nextBillingAt: saved?.currentPeriodEnd.toISOString() || null,
+  };
+  await deps.store.saveIntent(intent);
+  return intent.result;
+}
+
+async function confirmOncePayment(
+  deps: BillingDeps,
+  user: BillingUser,
+  intent: Intent,
+  paymentId: string,
+  now: Date,
+) {
+  const plan = intent.planCode;
+  if (!plan) {
+    intent.status = "failed";
+    intent.result = fail("BAD_PLAN", "요금제를 골라 주세요.");
+    await deps.store.saveIntent(intent);
+    return intent.result;
+  }
+  if (paymentId !== intent.id) {
+    intent.status = "pending";
+    await deps.store.saveIntent(intent);
+    return fail("PAYMENT_MISMATCH", "결제 정보가 맞지 않아요.", 403);
+  }
+  const looked = await deps.portone.findOrder(paymentId);
+  if (!looked.ok || looked.data.status !== "PAID") {
+    const unknown = !looked.ok && looked.unknown;
+    intent.status = unknown ? "processing" : "failed";
+    intent.result = looked.ok
+      ? fail(looked.data.status || "NOT_PAID", "결제가 완료되지 않았어요.")
+      : fail(looked.code, looked.message, unknown ? 504 : 402);
+    await deps.store.saveIntent(intent);
+    return intent.result;
+  }
+  if (looked.data.totalAmount !== intent.amount) {
+    intent.status = "failed";
+    intent.result = fail("AMOUNT_MISMATCH", "결제 금액이 맞지 않아요.");
+    await deps.store.saveIntent(intent);
+    return intent.result;
+  }
+  const payment = paymentRow({
+    userId: user.id,
+    intentId: intent.id,
+    kind: "once",
+    planCode: plan,
+    orderId: paymentId,
+    orderName: `마중물ON ${PLANS[plan].name} (1개월)`,
+    amount: intent.amount,
+    status: "done",
+    paymentKey: looked.data.paymentKey,
+    receiptUrl: looked.data.receiptUrl,
+    approvedAt: now,
+    createdAt: now,
+  });
+  const saved = await openOncePlan(deps, user, plan, now, payment);
+  intent.status = "done";
+  intent.result = {
+    ok: true,
+    kind: "once",
+    amount: intent.amount,
+    receiptUrl: looked.data.receiptUrl,
+    cardCompany: "",
+    cardNumber: "",
+    nextBillingAt: saved.currentPeriodEnd.toISOString(),
   };
   await deps.store.saveIntent(intent);
   return intent.result;
@@ -568,6 +728,7 @@ export async function changePlan(deps: BillingDeps, user: BillingUser, plan: str
 export async function cancelSubscription(deps: BillingDeps, user: BillingUser, reason = "") {
   const subscription = await deps.store.liveSubscription(user.id);
   if (!subscription) return fail("NO_SUBSCRIPTION", "이용 중인 요금제가 없어요.", 404);
+  if (isOncePlan(subscription)) return fail("ONCE_PLAN", "1개월 일반결제는 기간이 끝나면 자동으로 끝나요.");
   subscription.status = "canceled";
   subscription.cancelAtPeriodEnd = true;
   subscription.cancelReason = reason.slice(0, 200);
@@ -578,6 +739,7 @@ export async function cancelSubscription(deps: BillingDeps, user: BillingUser, r
 export async function resumeSubscription(deps: BillingDeps, user: BillingUser) {
   const subscription = await deps.store.liveSubscription(user.id);
   if (!subscription || subscription.status !== "canceled") return fail("NO_CANCEL", "해지 예약이 없어요.", 404);
+  if (isOncePlan(subscription)) return fail("ONCE_PLAN", "1개월 일반결제는 자동결제로 이어서 쓸 수 없어요. 매달 자동결제로 바꿔 주세요.");
   if (subscription.currentPeriodEnd <= nowOf(deps)) return fail("EXPIRED", "이미 끝난 이용 기간이에요.");
   subscription.status = "active";
   subscription.cancelAtPeriodEnd = false;
@@ -636,7 +798,7 @@ export async function topupWithCard(deps: BillingDeps, user: BillingUser) {
 export async function refundBillingPayment(
   deps: BillingDeps,
   paymentId: string,
-  input: { cancelAmount?: number; cancelReason: string },
+  input: { cancelAmount?: number; cancelReason: string; detail?: Omit<RefundRecord, "amount" | "reason" | "at"> },
 ) {
   const payments = await deps.store.allPayments(500);
   const payment = payments.find((item) => item.id === paymentId);
@@ -644,20 +806,41 @@ export async function refundBillingPayment(
   const left = payment.amount - payment.canceledAmount;
   const amount = input.cancelAmount ?? left;
   if (!Number.isInteger(amount) || amount <= 0 || amount > left) return fail("BAD_AMOUNT", "환불 금액을 확인해 주세요.");
-  const canceled = await deps.portone.cancel(payment.paymentKey, {
-    cancelReason: input.cancelReason,
-    currentCancellableAmount: left,
-    ...(amount < left ? { cancelAmount: amount } : {}),
-  }, `cancel-${payment.id}-${payment.canceledAmount + amount}`);
-  if (!canceled.ok) return fail(canceled.code, canceled.message, 402);
-  payment.canceledAmount += amount;
+  const targetCanceled = payment.canceledAmount + amount;
+  const looked = await deps.portone.findOrder(payment.paymentKey);
+  const alreadyCanceled = looked.ok ? looked.data.cancelledAmount : 0;
+  if (!(looked.ok && alreadyCanceled >= targetCanceled)) {
+    const canceled = await deps.portone.cancel(payment.paymentKey, {
+      cancelReason: input.cancelReason,
+      currentCancellableAmount: left,
+      ...(amount < left ? { cancelAmount: amount } : {}),
+    }, `cancel-${payment.id}-${targetCanceled}`);
+    if (!canceled.ok) {
+      const again = await deps.portone.findOrder(payment.paymentKey);
+      if (!(again.ok && again.data.cancelledAmount >= targetCanceled)) {
+        return fail(canceled.code, canceled.message, 402);
+      }
+    }
+  }
+  payment.canceledAmount = Math.min(payment.amount, Math.max(targetCanceled, alreadyCanceled));
   payment.status = payment.canceledAmount >= payment.amount ? "canceled" : "partial_canceled";
+  payment.cancelReason = input.cancelReason;
+  payment.refundDetail = [
+    ...(payment.refundDetail || []),
+    {
+      amount,
+      reason: input.cancelReason,
+      remainingLabel: input.detail?.remainingLabel || "",
+      formula: input.detail?.formula || "",
+      at: nowOf(deps).toISOString(),
+    },
+  ];
   await deps.store.savePayment(payment);
   if (payment.kind === "topup") {
     const topup = await deps.store.topupByPayment(payment.id);
     if (topup) await deps.store.saveTopup({ ...topup, remaining: 0 });
   }
-  if ((payment.kind === "subscribe" || payment.kind === "renew") && payment.canceledAmount >= payment.amount && payment.subscriptionId) {
+  if ((payment.kind === "subscribe" || payment.kind === "renew" || payment.kind === "once") && payment.canceledAmount >= payment.amount && payment.subscriptionId) {
     const live = await deps.store.liveSubscription(payment.userId);
     if (live && live.id === payment.subscriptionId) {
       live.status = "expired";

@@ -8,7 +8,7 @@ it.each([undefined, "cloudflare-module", "lovable-fetch-bundle"])(
     const aliases = shortsRuntimeAliases("build", preset);
     const mapped = (id: string) => aliases.find((alias) => alias.find.test(id))?.replacement;
     for (const module of ["@/server/shorts-encoder", "@/server/shorts-job-api"])
-      expect(mapped(module)).toMatch(/\/src\/server\/shorts-worker\.ts$/);
+      expect(mapped(module)?.replace(/\\/g, "/")).toMatch(/\/src\/server\/shorts-worker\.ts$/);
     expect(mapped("@/server/shorts-completion")).toBeUndefined();
     expect(mapped("@/lib/ai/replicate-shorts.server")).toBeUndefined();
   },

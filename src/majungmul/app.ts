@@ -208,7 +208,7 @@ function exampleState(){
 }
 let S=exampleMode?exampleState():baseState();
 let M={};                 // 자료: id -> material
-let UI={view:'home',flow:null,filter:'전체',modal:null,qDraft:'',qAsk:null,storeEdit:null,inboxOpen:false,authErr:''};
+let UI={view:'home',flow:null,filter:'전체',modal:null,qDraft:'',qAsk:null,storeEdit:null,inboxOpen:false,authErr:'',authDraft:null,authFocus:''};
 let AUTH={user:null,admin:false}; // {email,name} | null — 로컬 시연용 (추후 Supabase Auth로 교체)
 let QUOTA=null; // 회원사용 {status,period,createLimit,editLimit,created,remaining,edits}
 let HOME_NOTICE=null;
@@ -1131,6 +1131,7 @@ function applyMemberShopName(name, previous){
 }
 async function afterAuth(shopName, fromSignup){
   UI.authErr='';
+  UI.authFocus='';
   const account=AUTH.user?.id,generation=authGen;
   const sameLogin=()=>AUTH.user?.id===account&&authGen===generation;
   if(USE_RDS){ const loaded=await loadCloudData(); if(loaded==='stale'||!sameLogin())return;if(loaded==='unavailable'){UI.view='home';render();return;} await loadQuota();if(!sameLogin())return;await loadChannelCreds();if(!sameLogin())return; }
@@ -1156,30 +1157,49 @@ async function afterAuth(shopName, fromSignup){
   render(); window.scrollTo(0,0);
 }
 
-function v2PassField(id, label, autocomplete, placeholder){
-  return `<label class="mj-v2-field"><span>${label}</span><span class="mj-v2-pass"><input id="${id}" type="password" autocomplete="${autocomplete}" placeholder="${placeholder}"><button type="button" data-act="authEye" data-v="${id}" aria-label="비밀번호 보기">${v2Icon('eye',22)}</button></span></label>`;
+function v2PassField(id, label, autocomplete, placeholder, value){
+  return `<label class="mj-v2-field"><span>${label}</span><span class="mj-v2-pass"><input id="${id}" type="password" autocomplete="${autocomplete}" placeholder="${placeholder}" value="${esc(value||'')}"><button type="button" data-act="authEye" data-v="${id}" aria-label="비밀번호 보기">${v2Icon('eye',22)}</button></span></label>`;
+}
+function rememberAuthDraft(){
+  const name=$('#authName'), email=$('#authEmail'), pass=$('#authPass'), pass2=$('#authPass2'), terms=$('#authTerms');
+  if(!name&&!email&&!pass) return;
+  UI.authDraft={
+    name:name?name.value:'',
+    email:email?email.value:'',
+    pass:pass?pass.value:'',
+    pass2:pass2?pass2.value:'',
+    terms:!!(terms&&terms.checked)
+  };
+}
+function showAuthError(message, focusId){
+  rememberAuthDraft();
+  UI.authErr=message;
+  UI.authFocus=focusId||'';
+  render();
 }
 function viewLogin(){
+  const draft=UI.authDraft||{email:'',pass:''};
   const err=UI.authErr?`<div class="banner warn"><span>${esc(UI.authErr)}</span></div>`:'';
   return `<div class="mj-v2-auth"><div class="mj-v2-authbody"><h1>다시 오셨네요</h1><p class="mj-v2-helptext">가입한 이메일로 들어와 주세요.</p>${err}
-    <label class="mj-v2-field"><span>이메일</span><input id="authEmail" class="mj-v2-input" type="email" autocomplete="username" placeholder="예) boss@store.com"></label>
-    ${v2PassField('authPass','비밀번호','current-password','비밀번호')}
+    <label class="mj-v2-field"><span>이메일</span><input id="authEmail" class="mj-v2-input" type="email" autocomplete="username" placeholder="예) boss@store.com" value="${esc(draft.email||'')}"></label>
+    ${v2PassField('authPass','비밀번호','current-password','비밀번호',draft.pass)}
     <button type="button" class="mj-v2-flow-go" data-act="doLogin">로그인</button>
     <a class="mj-v2-textlink" href="/?mode=guest">가입 없이 무료로 써 보기</a>
     <p class="mj-v2-helptext">아직 계정이 없나요? <button type="button" class="mj-v2-textlink" data-act="nav" data-v="signup">회원가입</button></p></div>${publicFooterMarkup()}</div>`;
 }
 
 function viewSignup(){
+  const draft=UI.authDraft||{name:'',email:'',pass:'',pass2:'',terms:false};
   const err=UI.authErr?`<div class="banner warn"><span>${esc(UI.authErr)}</span></div>`:'';
   return `<div class="mj-v2-auth"><div class="mj-v2-authbody"><h1>가게 계정을 만들어요</h1><p class="mj-v2-helptext">가입하면 글 세트 5회와 쇼츠 2편을 새로 받아요.</p>${err}
-    <label class="mj-v2-field"><span>이름</span><input id="authName" class="mj-v2-input" autocomplete="name" placeholder="예) 온기카페 사장님"></label>
-    <label class="mj-v2-field"><span>이메일</span><input id="authEmail" class="mj-v2-input" type="email" autocomplete="username" placeholder="예) boss@store.com"></label>
-    ${v2PassField('authPass','비밀번호','new-password','8자 이상')}
+    <label class="mj-v2-field"><span>이름</span><input id="authName" class="mj-v2-input" autocomplete="name" placeholder="예) 온기카페 사장님" value="${esc(draft.name||'')}"></label>
+    <label class="mj-v2-field"><span>이메일</span><input id="authEmail" class="mj-v2-input" type="email" autocomplete="username" placeholder="예) boss@store.com" value="${esc(draft.email||'')}"></label>
+    ${v2PassField('authPass','비밀번호','new-password','8자 이상',draft.pass)}
     <p class="mj-v2-rule" id="authRuleLen">8자 이상</p>
-    ${v2PassField('authPass2','비밀번호 확인','new-password','한 번 더')}
+    ${v2PassField('authPass2','비밀번호 확인','new-password','한 번 더',draft.pass2)}
     <p class="mj-v2-rule" id="authRuleSame">비밀번호 확인이 같아야 해요</p>
-    <label class="mj-v2-helptext"><input id="authTerms" type="checkbox"> <a href="/terms">이용약관</a>과 <a href="/privacy">개인정보 처리방침</a>에 동의해요</label>
-    <button type="button" class="mj-v2-flow-go" data-act="doSignup" id="authSignupGo" disabled>가입하고 시작하기</button>
+    <label class="mj-v2-helptext"><input id="authTerms" type="checkbox"${draft.terms?' checked':''}> <a href="/terms">이용약관</a>과 <a href="/privacy">개인정보 처리방침</a>에 동의해요</label>
+    <button type="button" class="mj-v2-flow-go" data-act="doSignup" id="authSignupGo">가입하고 시작하기</button>
     <p class="mj-v2-helptext">이미 계정이 있나요? <button type="button" class="mj-v2-textlink" data-act="nav" data-v="login">로그인</button></p></div>${publicFooterMarkup()}</div>`;
 }
 
@@ -1597,10 +1617,9 @@ function useCreateV2(){return syncUiVersion();}
 function paintSignupRules(){
   const pass=(($('#authPass')||{}).value)||'';
   const pass2=(($('#authPass2')||{}).value)||'';
-  const len=$('#authRuleLen'); const same=$('#authRuleSame'); const go=$('#authSignupGo'); const terms=$('#authTerms');
+  const len=$('#authRuleLen'); const same=$('#authRuleSame');
   if(len){len.textContent=pass.length>=8?'8자 이상 · 맞아요':'8자 이상';len.classList.toggle('is-ok',pass.length>=8);}
   if(same){same.textContent=pass&&pass===pass2?'비밀번호 확인이 같아요':'비밀번호 확인이 같아야 해요';same.classList.toggle('is-ok',!!pass&&pass===pass2);}
-  if(go) go.disabled=!(pass.length>=8&&pass===pass2&&terms&&terms.checked);
 }
 function rewriteCap(){return QUOTA&&QUOTA.editLimit?QUOTA.editLimit:3;}
 function rewriteUsed(f,c){return f&&f.rewriteUsed&&f.rewriteUsed[c]||0;}
@@ -2684,7 +2703,7 @@ function render(){
   document.body.classList.toggle('mj-v2-public',useCreateV2()&&isMarketing);
   $('#main').innerHTML=v==='landing'?viewLanding():v==='login'?viewLogin():v==='signup'?viewSignup():v==='account'?viewAccount():v==='setup'?viewSetup():v==='home'?viewHome():v==='library'?viewLibrary():v==='create'?viewCreate():v==='status'?viewStatus():viewStore();
   if(v==='landing') initLanding(); else stopLanding();
-  if(v==='login'||v==='signup'||v==='account') setTimeout(()=>{const el=$('#authEmail')||$('#acctEmail');el&&el.focus();if(v==='signup')paintSignupRules();},0);
+  if(v==='login'||v==='signup'||v==='account') setTimeout(()=>{const el=UI.authFocus?$('#'+UI.authFocus):(v==='signup'?$('#authName'):($('#authEmail')||$('#acctEmail')));el&&el.focus();if(v==='signup')paintSignupRules();},0);
   $('#modal').innerHTML=UI.modal==='picker'?pickerModal():UI.modal==='libAdd'?libAddModal():UI.modal==='delMat'?delMatModal():UI.modal==='photoNotice'?photoNoticeModal():UI.modal==='notice'?noticeModal():UI.modal==='text'?textModal():UI.modal==='post'?postModal():UI.modal==='editMat'?editMatModal():UI.modal==='channelCred'?channelCredModal():UI.modal==='v2Resume'?v2ResumeModal():'';
   if(UI.noticeFocusOpen){UI.noticeFocusOpen=false;const title=$('#mj-v2-notice-title')||$('#emh');if(title)title.focus();}
   if(UI.noticeFocusBack){const back=UI.noticeFocusBack;UI.noticeFocusBack=null;const node=back.act?document.querySelector(back.v?`[data-act="${back.act}"][data-v="${back.v}"]`:`[data-act="${back.act}"]`):null;if(node)node.focus();}
@@ -2942,20 +2961,21 @@ document.addEventListener('click',async e=>{
         if(!UI.flow||UI.flow.stage==='done'){UI.flow=createFlow();S.draftFlow=null;persist();}
         if(useCreateV2()) UI.v2Prep='photo';
       }
-      UI.v2Step=0; UI.v2Panel=''; UI.v2FillEdit=false; UI.view=v; UI.modal=null; UI.authErr=''; render(); window.scrollTo(0,0); break;
+      UI.v2Step=0; UI.v2Panel=''; UI.v2FillEdit=false; UI.view=v; UI.modal=null; UI.authErr=''; UI.authDraft=null; UI.authFocus=''; render(); window.scrollTo(0,0); break;
     }
     case 'doLogin': {
       const email=((($('#authEmail')||{}).value)||'').trim().toLowerCase();
       const pass=((($('#authPass')||{}).value)||'');
-      if(!validEmail(email)){UI.authErr='이메일 형식을 확인해 주세요';render();break;}
-      if(!pass){UI.authErr='비밀번호를 입력해 주세요';render();break;}
+      if(!validEmail(email)){showAuthError('이메일 형식을 확인해 주세요','authEmail');break;}
+      if(!pass){showAuthError('비밀번호를 입력해 주세요','authPass');break;}
       b.disabled=true;
       try{
         const {res,data}=await apiFetch('/api/auth/login',{method:'POST',body:JSON.stringify({email,password:pass})});
-        if(res.status===503){UI.authErr='서버 DB가 아직 연결되지 않았어요';b.disabled=false;render();break;}
-        if(!res.ok||!data||!data.ok){UI.authErr=(data&&data.error)||'로그인에 실패했어요';b.disabled=false;render();break;}
+        if(res.status===503){showAuthError('서버 DB가 아직 연결되지 않았어요');break;}
+        if(!res.ok||!data||!data.ok){showAuthError((data&&data.error)||'로그인에 실패했어요');break;}
         authGen++;
         USE_RDS=true;
+        UI.authDraft=null;
         saveSession({id:data.user.id,email:data.user.email,name:data.user.name||''});
         AUTH.admin=!!data.admin;
         if(freeMode||exampleMode){window.location.assign('/');break;}
@@ -2963,31 +2983,32 @@ document.addEventListener('click',async e=>{
         if(next&&next.startsWith('/billing')){sessionStorage.removeItem('mj_next');window.location.assign(next);break;}
         toast(`${data.user.name||'사장님'}, 환영해요`);
         await afterAuth(); break;
-      }catch(_){UI.authErr='서버에 연결하지 못했어요';b.disabled=false;render();break;}
+      }catch(_){showAuthError('서버에 연결하지 못했어요');break;}
     }
     case 'doSignup': {
       const name=((($('#authName')||{}).value)||'').trim();
       const email=((($('#authEmail')||{}).value)||'').trim().toLowerCase();
       const pass=((($('#authPass')||{}).value)||'');
       const pass2=((($('#authPass2')||{}).value)||'');
-      if(!name){UI.authErr='이름을 입력해 주세요';render();break;}
-      if(!validEmail(email)){UI.authErr='이메일 형식을 확인해 주세요';render();break;}
-      if(pass.length<8){UI.authErr='비밀번호는 8자 이상으로 해주세요';render();break;}
-      if(pass!==pass2){UI.authErr='비밀번호 확인이 같지 않아요';render();break;}
-      if(useCreateV2()&&!(($('#authTerms')||{}).checked)){UI.authErr='약관에 동의해 주세요';render();break;}
+      if(!name){showAuthError('이름을 입력해 주세요','authName');break;}
+      if(!validEmail(email)){showAuthError('이메일 형식을 확인해 주세요','authEmail');break;}
+      if(pass.length<8){showAuthError('비밀번호는 8자 이상으로 해주세요','authPass');break;}
+      if(pass!==pass2){showAuthError('비밀번호 확인이 같지 않아요','authPass2');break;}
+      if(useCreateV2()&&!(($('#authTerms')||{}).checked)){showAuthError('약관에 동의해 주세요','authTerms');break;}
       b.disabled=true;
       try{
         const {res,data}=await apiFetch('/api/auth/signup',{method:'POST',body:JSON.stringify({email,password:pass,name})});
-        if(res.status===503){UI.authErr='서버 DB가 아직 연결되지 않았어요';b.disabled=false;render();break;}
-        if(!res.ok||!data||!data.ok){UI.authErr=(data&&data.error)||'가입에 실패했어요';b.disabled=false;render();break;}
+        if(res.status===503){showAuthError('서버 DB가 아직 연결되지 않았어요');break;}
+        if(!res.ok||!data||!data.ok){showAuthError((data&&data.error)||'가입에 실패했어요');break;}
         authGen++;
         USE_RDS=true;
+        UI.authDraft=null;
         saveSession({id:data.user.id,email:data.user.email,name:data.user.name||name});
         AUTH.admin=false;
         if(freeMode||exampleMode){window.location.assign('/');break;}
         toast(sessionStorage.getItem('mj_next')==='shorts3'||sessionStorage.getItem('mj_next')==='create'?'가입했어요. 만들던 화면으로 돌아갈게요':'가입했어요. 가게 정보를 적어 볼까요?');
         await afterAuth(data.user.name||name, true); break;
-      }catch(_){UI.authErr='서버에 연결하지 못했어요';b.disabled=false;render();break;}
+      }catch(_){showAuthError('서버에 연결하지 못했어요');break;}
     }
     case 'saveAccount': {
       if(!AUTH.user){UI.view='login';render();break;}

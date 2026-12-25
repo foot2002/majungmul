@@ -18,6 +18,7 @@ import { getDb, hasDatabaseUrl } from "./db";
 import { SHORTS_POINT_COST, readPointBalance } from "./points";
 import { periodStart } from "./post-quota";
 import { createPortOne, portOneReady } from "./portone";
+import { readRefundQuote } from "./refund-quote";
 
 function asUser(user: AuthUser): BillingUser {
   return { id: user.id, email: user.email, name: user.name || "" };
@@ -58,6 +59,7 @@ async function member(request: Request) {
 
 function reply(result: { ok: boolean; status?: unknown; message?: string }) {
   const status = result.ok ? 200 : typeof result.status === "number" ? result.status : 400;
+  if (!result.ok && result.message) return json({ ...result, error: result.message }, { status });
   return json(result, { status });
 }
 
@@ -150,6 +152,7 @@ export async function billingMe(request: Request) {
           cancelAtPeriodEnd: live.cancelAtPeriodEnd,
           pendingPlanCode: live.pendingPlanCode,
           dailyLimit: PLANS[live.planCode].createLimit,
+          payMode: live.cancelReason === "once" ? "once" : "auto",
         }
       : null,
     card: customer?.cardNumberMasked
@@ -198,6 +201,7 @@ export async function billingConfirm(request: Request) {
     intentId?: string;
     customerKey?: string;
     billingKey?: string;
+    paymentId?: string;
     amount?: number;
   };
   const result = await confirmBilling(context.deps, asUser(context.user), body);
@@ -265,6 +269,38 @@ export async function adminPayments(request: Request) {
   const context = await ready();
   if (context instanceof Response) return context;
   if (request.method === "GET") {
+    const paymentId = new URL(request.url).searchParams.get("paymentId") || "";
+    if (paymentId) {
+      const payments = await context.deps.store.allPayments(500);
+      const payment = payments.find((item) => item.id === paymentId);
+      if (!payment || !payment.paymentKey) return json({ ok: false, error: "결제를 찾지 못했어요." }, { status: 404 });
+      if (new URL(request.url).searchParams.get("history") === "1") {
+        const stored = payment.refundDetail || [];
+        if (stored.length) return json({ ok: true, refund: { canceledAmount: payment.canceledAmount, records: stored } });
+        const looked = await context.deps.portone.findOrder(payment.paymentKey);
+        const records = looked.ok
+          ? looked.data.cancellations.map((item) => ({
+              amount: item.amount || payment.canceledAmount,
+              reason: item.reason || payment.cancelReason || "",
+              remainingLabel: "",
+              formula: "",
+              at: item.cancelledAt,
+            }))
+          : [];
+        if (!records.length && payment.canceledAmount > 0) {
+          records.push({
+            amount: payment.canceledAmount,
+            reason: payment.cancelReason || "",
+            remainingLabel: "",
+            formula: "",
+            at: "",
+          });
+        }
+        return json({ ok: true, refund: { canceledAmount: payment.canceledAmount, records } });
+      }
+      const quote = await readRefundQuote(context.db, context.deps.store, payment);
+      return json({ ok: true, quote });
+    }
     const payments = await context.deps.store.allPayments(100);
     const users = await context.db`select id, email, name from users`;
     const names = new Map(users.map((row) => [String(row["id"]), `${row["name"] || ""} ${row["email"] || ""}`.trim()]));
@@ -281,6 +317,7 @@ export async function adminPayments(request: Request) {
         receiptUrl: item.receiptUrl,
         refundable: Boolean(item.paymentKey),
         canceledAmount: item.canceledAmount,
+        cancelReason: item.cancelReason,
       })),
     });
   }
@@ -302,14 +339,23 @@ export async function adminPayments(request: Request) {
     return json({ ok: true });
   }
   if (!portOneReady()) {
-    return json({ ok: false, message: "결제 설정이 아직 없어요" }, { status: 503 });
+    return json({ ok: false, error: "결제 설정이 아직 없어요", message: "결제 설정이 아직 없어요" }, { status: 503 });
   }
-  return reply(
-    await refundBillingPayment(context.deps, String(body.paymentId || ""), {
-      cancelReason: String(body.cancelReason || "관리자 환불"),
-      ...(body.cancelAmount ? { cancelAmount: Number(body.cancelAmount) } : {}),
-    }),
-  );
+  try {
+    const payments = await context.deps.store.allPayments(500);
+    const payment = payments.find((item) => item.id === String(body.paymentId || ""));
+    const quote = payment ? await readRefundQuote(context.db, context.deps.store, payment) : null;
+    return reply(
+      await refundBillingPayment(context.deps, String(body.paymentId || ""), {
+        cancelReason: String(body.cancelReason || "관리자 환불"),
+        ...(body.cancelAmount ? { cancelAmount: Number(body.cancelAmount) } : {}),
+        ...(quote ? { detail: { remainingLabel: quote.remainingLabel, formula: quote.formula } } : {}),
+      }),
+    );
+  } catch (reason) {
+    const message = reason instanceof Error && reason.message ? reason.message : "환불을 처리하지 못했어요.";
+    return json({ ok: false, error: message, message }, { status: 500 });
+  }
 }
 
 export type { PaidPlanCode };
