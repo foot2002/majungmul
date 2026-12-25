@@ -119,27 +119,45 @@ export async function ensureBillingServices(db: Sql) {
     on conflict (code) do nothing
   `;
   await ensureOncePaymentKinds(db);
-  await db.unsafe("ALTER TABLE payments ADD COLUMN IF NOT EXISTS cancel_reason TEXT NOT NULL DEFAULT ''");
-  await db.unsafe("ALTER TABLE payments ADD COLUMN IF NOT EXISTS refund_detail JSONB NOT NULL DEFAULT '[]'::jsonb");
+  await alterSchema(db, "ALTER TABLE payments ADD COLUMN IF NOT EXISTS cancel_reason TEXT NOT NULL DEFAULT ''");
+  await alterSchema(db, "ALTER TABLE payments ADD COLUMN IF NOT EXISTS refund_detail JSONB NOT NULL DEFAULT '[]'::jsonb");
+}
+
+async function alterSchema(db: Sql, statement: string) {
+  const unsafe = (db as Sql & { unsafe?: (query: string) => Promise<unknown> }).unsafe;
+  if (typeof unsafe !== "function") return;
+  try {
+    await unsafe.call(db, statement);
+  } catch (error) {
+    const code = typeof error === "object" && error && "code" in error ? String((error as { code?: unknown }).code || "") : "";
+    const message = error instanceof Error ? error.message : String(error);
+    if (code === "42501" || /must be owner/i.test(message)) return;
+    throw error;
+  }
 }
 
 async function ensureOncePaymentKinds(db: Sql) {
-  const rows = await db`
-    select c.conname, pg_get_constraintdef(c.oid) as def
-    from pg_constraint c
-    join pg_class t on t.oid = c.conrelid
-    where t.relname in ('billing_intents', 'payments')
-      and c.conname in ('billing_intents_kind_check', 'payments_kind_check')
-  `;
+  let rows: Row[] = [];
+  try {
+    rows = await db`
+      select c.conname, pg_get_constraintdef(c.oid) as def
+      from pg_constraint c
+      join pg_class t on t.oid = c.conrelid
+      where t.relname in ('billing_intents', 'payments')
+        and c.conname in ('billing_intents_kind_check', 'payments_kind_check')
+    `;
+  } catch {
+    return;
+  }
   const intentDef = String(rows.find((row) => row["conname"] === "billing_intents_kind_check")?.["def"] || "");
   const paymentDef = String(rows.find((row) => row["conname"] === "payments_kind_check")?.["def"] || "");
   if (!intentDef.includes("'once'")) {
-    await db.unsafe("ALTER TABLE billing_intents DROP CONSTRAINT IF EXISTS billing_intents_kind_check");
-    await db.unsafe("ALTER TABLE billing_intents ADD CONSTRAINT billing_intents_kind_check CHECK (kind IN ('subscribe','topup','card_change','once'))");
+    await alterSchema(db, "ALTER TABLE billing_intents DROP CONSTRAINT IF EXISTS billing_intents_kind_check");
+    await alterSchema(db, "ALTER TABLE billing_intents ADD CONSTRAINT billing_intents_kind_check CHECK (kind IN ('subscribe','topup','card_change','once'))");
   }
   if (!paymentDef.includes("'once'")) {
-    await db.unsafe("ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_kind_check");
-    await db.unsafe("ALTER TABLE payments ADD CONSTRAINT payments_kind_check CHECK (kind IN ('subscribe','renew','upgrade','topup','once'))");
+    await alterSchema(db, "ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_kind_check");
+    await alterSchema(db, "ALTER TABLE payments ADD CONSTRAINT payments_kind_check CHECK (kind IN ('subscribe','renew','upgrade','topup','once'))");
   }
 }
 

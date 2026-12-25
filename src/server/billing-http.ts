@@ -68,7 +68,6 @@ export async function billingMe(request: Request) {
   if (!user) return json({ ok: false, error: "로그인해 주세요" }, { status: 401 });
   if (!hasDatabaseUrl()) return json({ ok: false, error: "DATABASE_URL missing" }, { status: 503 });
   const db = getDb();
-  await ensureBillingServices(db);
   const context = {
     db,
     user,
