@@ -210,7 +210,7 @@ async function requireUser(next: string) {
   return false;
 }
 
-export function CheckoutPage(props: { plan?: string; pay?: string } = {}) {
+export function CheckoutPage(props: { plan?: string; pay?: string }) {
   usePublicV2();
   const [plan, setPlan] = useState(() => props.plan || (typeof location === "undefined" ? "basic" : new URLSearchParams(location.search).get("plan") || "basic"));
   const [payMode, setPayMode] = useState(() => props.pay ?? (typeof location === "undefined" ? "" : new URLSearchParams(location.search).get("pay") || ""));

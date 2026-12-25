@@ -146,7 +146,7 @@ describe("billing plans and dates", () => {
     expect(TOPUP.points).toBe(5);
     expect(FREE_GUEST_LIMIT).toBe(5);
     const html = renderToStaticMarkup(createElement(PricingPage));
-    const chooser = renderToStaticMarkup(createElement(CheckoutPage));
+    const chooser = renderToStaticMarkup(createElement(CheckoutPage, {}));
     const checkout = renderToStaticMarkup(createElement(CheckoutPage, { plan: "basic", pay: "auto" }));
     const onceCheckout = renderToStaticMarkup(createElement(CheckoutPage, { plan: "basic", pay: "once" }));
     expect(chooser).toContain("결제 방법");

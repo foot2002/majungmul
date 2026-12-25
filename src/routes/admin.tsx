@@ -818,8 +818,8 @@ function AdminPage() {
                                   {refundQuoteBusy === item.id ? <span>남은 개수를 확인하고 있어요.</span> : null}
                                   {refundQuote[item.id] ? (
                                     <>
-                                      <b>{refundQuote[item.id].remainingLabel}</b>
-                                      <span>{refundQuote[item.id].formula}</span>
+                                      <b>{refundQuote[item.id]?.remainingLabel}</b>
+                                      <span>{refundQuote[item.id]?.formula}</span>
                                     </>
                                   ) : null}
                                 </div>
