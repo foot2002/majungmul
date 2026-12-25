@@ -20,7 +20,12 @@ export async function adminRequest(path: string, init?: RequestInit, redirectOnE
     const data = await res.json().catch(() => null) as Record<string, unknown> | null;
     if (res.status === 401 && redirectOnExpiry) window.location.replace("/admin/login");
     if (!res.ok || data?.["ok"] !== true) {
-      throw new AdminApiError(typeof data?.["error"] === "string" ? data["error"] : "요청 결과를 확인하지 못했어요. 다시 시도해 주세요.", res.status);
+      const message = typeof data?.["error"] === "string"
+        ? data["error"]
+        : typeof data?.["message"] === "string"
+          ? data["message"]
+          : "요청 결과를 확인하지 못했어요. 다시 시도해 주세요.";
+      throw new AdminApiError(message, res.status);
     }
     return data;
   } catch (error) {

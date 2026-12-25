@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { PaidPlanCode } from "./billing-plans";
 
-export type IntentKind = "subscribe" | "topup" | "card_change";
+export type IntentKind = "subscribe" | "topup" | "card_change" | "once";
 export type IntentStatus = "pending" | "processing" | "done" | "failed" | "expired";
-export type PaymentKind = "subscribe" | "renew" | "upgrade" | "topup";
+export type PaymentKind = "subscribe" | "renew" | "upgrade" | "topup" | "once";
 export type PaymentStatus = "pending" | "done" | "failed" | "unknown" | "canceled" | "partial_canceled";
 export type SubscriptionStatus = "active" | "past_due" | "canceled" | "expired";
 
@@ -42,8 +42,17 @@ export type Payment = {
   failureCode: string;
   failureMessage: string;
   canceledAmount: number;
+  cancelReason: string;
+  refundDetail: RefundRecord[];
   approvedAt: Date | null;
   createdAt: Date;
+};
+export type RefundRecord = {
+  amount: number;
+  reason: string;
+  remainingLabel: string;
+  formula: string;
+  at: string;
 };
 export type Subscription = {
   id: string;

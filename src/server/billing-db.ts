@@ -54,9 +54,29 @@ function payment(row: Row): Payment {
     failureCode: String(row["failure_code"] || ""),
     failureMessage: String(row["failure_message"] || ""),
     canceledAmount: Number(row["canceled_amount"] || 0),
+    cancelReason: String(row["cancel_reason"] || ""),
+    refundDetail: refundRecords(row["refund_detail"]),
     approvedAt: dateOf(row["approved_at"]),
     createdAt: new Date(row["created_at"] as string | Date),
   };
+}
+
+function refundRecords(value: unknown) {
+  let parsed = value;
+  if (typeof value === "string") {
+    try { parsed = JSON.parse(value) as unknown; } catch { parsed = []; }
+  }
+  const rows = Array.isArray(parsed) ? parsed : [];
+  return rows.map((item) => {
+    const row = item && typeof item === "object" ? item as Record<string, unknown> : {};
+    return {
+      amount: Number(row["amount"] || 0),
+      reason: String(row["reason"] || ""),
+      remainingLabel: String(row["remainingLabel"] || ""),
+      formula: String(row["formula"] || ""),
+      at: String(row["at"] || ""),
+    };
+  }).filter((item) => item.amount > 0 || item.reason);
 }
 
 function subscription(row: Row): Subscription {
@@ -98,6 +118,29 @@ export async function ensureBillingServices(db: Sql) {
     values (${plan.name}, '', 'active', ${plan.period}, ${plan.createLimit}, ${plan.editLimit}, ${plan.pointAmount}, 'trial', ${plan.pointPeriod}, ${plan.monthlyPosts}, ${plan.storageLabel}, ${plan.makePriority})
     on conflict (code) do nothing
   `;
+  await ensureOncePaymentKinds(db);
+  await db.unsafe("ALTER TABLE payments ADD COLUMN IF NOT EXISTS cancel_reason TEXT NOT NULL DEFAULT ''");
+  await db.unsafe("ALTER TABLE payments ADD COLUMN IF NOT EXISTS refund_detail JSONB NOT NULL DEFAULT '[]'::jsonb");
+}
+
+async function ensureOncePaymentKinds(db: Sql) {
+  const rows = await db`
+    select c.conname, pg_get_constraintdef(c.oid) as def
+    from pg_constraint c
+    join pg_class t on t.oid = c.conrelid
+    where t.relname in ('billing_intents', 'payments')
+      and c.conname in ('billing_intents_kind_check', 'payments_kind_check')
+  `;
+  const intentDef = String(rows.find((row) => row["conname"] === "billing_intents_kind_check")?.["def"] || "");
+  const paymentDef = String(rows.find((row) => row["conname"] === "payments_kind_check")?.["def"] || "");
+  if (!intentDef.includes("'once'")) {
+    await db.unsafe("ALTER TABLE billing_intents DROP CONSTRAINT IF EXISTS billing_intents_kind_check");
+    await db.unsafe("ALTER TABLE billing_intents ADD CONSTRAINT billing_intents_kind_check CHECK (kind IN ('subscribe','topup','card_change','once'))");
+  }
+  if (!paymentDef.includes("'once'")) {
+    await db.unsafe("ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_kind_check");
+    await db.unsafe("ALTER TABLE payments ADD CONSTRAINT payments_kind_check CHECK (kind IN ('subscribe','renew','upgrade','topup','once'))");
+  }
 }
 
 export async function grantTrial(db: Sql, userId: string) {
@@ -209,11 +252,11 @@ export function createPostgresBilling(db: Sql): BillingStore {
       await db`
         insert into payments (
           id, user_id, subscription_id, intent_id, kind, plan_code, period_start, order_id, order_name,
-          amount, status, payment_key, receipt_url, failure_code, failure_message, canceled_amount, approved_at, created_at
+          amount, status, payment_key, receipt_url, failure_code, failure_message, canceled_amount, cancel_reason, refund_detail, approved_at, created_at
         ) values (
           ${row.id}::uuid, ${row.userId}::uuid, ${row.subscriptionId}::uuid, ${row.intentId}::uuid, ${row.kind}, ${row.planCode},
           ${row.periodStart}, ${row.orderId}, ${row.orderName}, ${row.amount}, ${row.status}, ${row.paymentKey || null},
-          ${row.receiptUrl || null}, ${row.failureCode || null}, ${row.failureMessage || null}, ${row.canceledAmount}, ${row.approvedAt}, ${row.createdAt}
+          ${row.receiptUrl || null}, ${row.failureCode || null}, ${row.failureMessage || null}, ${row.canceledAmount}, ${row.cancelReason || ""}, ${db.json(row.refundDetail || [])}, ${row.approvedAt}, ${row.createdAt}
         )
         on conflict (id) do update set
           subscription_id = excluded.subscription_id,
@@ -223,6 +266,8 @@ export function createPostgresBilling(db: Sql): BillingStore {
           failure_code = excluded.failure_code,
           failure_message = excluded.failure_message,
           canceled_amount = excluded.canceled_amount,
+          cancel_reason = excluded.cancel_reason,
+          refund_detail = excluded.refund_detail,
           approved_at = excluded.approved_at
       `;
     },

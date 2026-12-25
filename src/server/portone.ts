@@ -14,7 +14,9 @@ export type PortOnePayment = {
   paymentKey: string;
   orderId: string;
   totalAmount: number;
+  cancelledAmount: number;
   receiptUrl: string;
+  cancellations: { amount: number; reason: string; cancelledAt: string }[];
 };
 export type PortOneFailure = { ok: false; code: string; message: string; unknown?: boolean };
 export type PortOneSuccess<T> = { ok: true; data: T };
@@ -45,7 +47,18 @@ function paymentOf(body: Record<string, unknown>, fallbackId = ""): PortOnePayme
     paymentKey: id,
     orderId: id,
     totalAmount: Number(amount["total"] || 0),
+    cancelledAmount: Number(amount["cancelled"] || amount["canceled"] || 0),
     receiptUrl: String(body["receiptUrl"] || ""),
+    cancellations: Array.isArray(body["cancellations"])
+      ? body["cancellations"].map((item) => {
+          const row = asRecord(item);
+          return {
+            amount: Number(row["totalAmount"] || 0),
+            reason: String(row["reason"] || ""),
+            cancelledAt: String(row["cancelledAt"] || row["requestedAt"] || ""),
+          };
+        })
+      : [],
   };
 }
 
@@ -220,8 +233,10 @@ export function createPortOne(options: {
             status,
             paymentKey: paymentId,
             orderId: paymentId,
-            totalAmount: Number(asRecord(cancellation["totalAmount"])["value"] || body.cancelAmount || 0),
+            totalAmount: Number(asRecord(cancellation["totalAmount"])["value"] || cancellation["totalAmount"] || body.cancelAmount || 0),
+            cancelledAmount: Number(asRecord(cancellation["totalAmount"])["value"] || cancellation["totalAmount"] || body.cancelAmount || 0),
             receiptUrl: "",
+            cancellations: [],
           },
         };
       });

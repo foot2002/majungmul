@@ -796,7 +796,7 @@ body.landing main{max-width:none;padding:0;gap:0}
 .admin-nav-group{display:flex;flex-direction:column;gap:2px;padding:6px 0}
 .admin-nav-group+.admin-nav-group{border-top:1px solid var(--line);margin-top:6px}
 .admin-brand{font-weight:800;padding:8px 12px 16px;color:var(--ink);text-decoration:none}
-.admin-main{padding:28px 22px 48px;max-width:none}
+.admin-main{padding:28px 22px 48px;max-width:none;min-width:0}
 .admin-main h1{margin:0 0 8px;font-size:28px}
 .admin-main h2{margin:0;font-size:18px}
 .admin-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
@@ -806,6 +806,15 @@ body.landing main{max-width:none;padding:0;gap:0}
 .admin-table{overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:16px}
 .admin-service-table th,.admin-service-table td{white-space:nowrap;vertical-align:middle}
 .admin-service-table th{background:var(--chip);font-weight:800}
+.admin-payments-table th:last-child,.admin-payments-table td:last-child{min-width:96px}
+.admin-payments-table .btn.admin-refund-open,.admin-refund-actions .btn.sm{white-space:nowrap;flex:none;height:38px;min-height:38px}
+.admin-refund{display:flex;flex-direction:column;gap:8px;min-width:280px;white-space:normal}
+.admin-refund .inp{width:100%;min-height:36px;padding:6px 10px;border-radius:8px}
+.admin-refund-main{display:flex;align-items:flex-start;gap:10px}
+.admin-refund-main .inp{width:108px;min-width:108px;flex:none}
+.admin-refund-quote{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;line-height:1.45;color:var(--muted);text-align:left}
+.admin-refund-quote b{color:var(--ink);font-size:12px}
+.admin-refund-actions{display:flex;gap:8px;justify-content:flex-end}
 .admin-service-modal{max-width:920px}
 .admin-payment-member{display:flex;flex-direction:column;gap:8px;padding:12px;border:2px solid var(--accent);border-radius:14px;background:var(--accent-soft)}
 .admin-payment-member .lbl{color:var(--accent-text);font-size:14px}
@@ -1440,6 +1449,7 @@ body.mj-v2-channels .mj-v2-home-card{background:#fff}
 .mj-v2-postmore button{border:0;background:transparent;color:#0B6E8A;font-weight:600;min-height:44px}
 .mj-v2-auth{min-height:100dvh;background:#fff;display:flex;flex-direction:column}
 .mj-v2-auth main,.mj-v2-auth .mj-v2-authbody{flex:1;display:flex;flex-direction:column;gap:16px;padding:24px 20px 32px;max-width:440px;width:100%;margin:0 auto;box-sizing:border-box}
+.mj-v2-auth .mj-v2-input{width:100%;box-sizing:border-box;min-height:52px;border:1px solid #E3E8EA;border-radius:12px;padding:0 14px;background:#fff;color:#0A2A33;font:inherit}
 .mj-v2-pass{display:flex;align-items:center;gap:8px;border:1px solid #E3E8EA;border-radius:12px;padding-right:4px}
 .mj-v2-pass input{border:0;flex:1;min-height:52px;padding:0 14px;font:inherit}
 .mj-v2-pass button{width:44px;height:44px;border:0;background:transparent;color:#5E6E76}

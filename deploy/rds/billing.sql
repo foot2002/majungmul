@@ -17,6 +17,8 @@ ALTER TABLE member_service_grants ADD COLUMN IF NOT EXISTS point_period TEXT
 ALTER TABLE member_service_grants ADD COLUMN IF NOT EXISTS starts_at TIMESTAMPTZ;
 ALTER TABLE member_service_grants ADD COLUMN IF NOT EXISTS ends_at TIMESTAMPTZ;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS period_end TIMESTAMPTZ;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS cancel_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS refund_detail JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE TABLE IF NOT EXISTS billing_customers (
   user_id            UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -30,7 +32,7 @@ CREATE TABLE IF NOT EXISTS billing_customers (
 CREATE TABLE IF NOT EXISTS billing_intents (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind        TEXT NOT NULL CHECK (kind IN ('subscribe','topup','card_change')),
+  kind        TEXT NOT NULL CHECK (kind IN ('subscribe','topup','card_change','once')),
   plan_code   TEXT,
   amount      INTEGER NOT NULL CHECK (amount >= 0),
   status      TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','done','failed','expired')),
@@ -62,7 +64,7 @@ CREATE TABLE IF NOT EXISTS payments (
   user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   subscription_id UUID REFERENCES subscriptions(id) ON DELETE SET NULL,
   intent_id       UUID REFERENCES billing_intents(id) ON DELETE SET NULL,
-  kind            TEXT NOT NULL CHECK (kind IN ('subscribe','renew','upgrade','topup')),
+  kind            TEXT NOT NULL CHECK (kind IN ('subscribe','renew','upgrade','topup','once')),
   plan_code       TEXT,
   period_start    TIMESTAMPTZ,
   order_id        TEXT NOT NULL UNIQUE,

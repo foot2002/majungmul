@@ -573,6 +573,67 @@ it("Preserved #14: fresh signup enters shop setup rather than the create flow", 
   expect(document.querySelector("[data-act=generate]")).toBeNull();
   expect(document.body.textContent).toContain("이름과 동네");
 });
+it("keeps the other signup fields when the name is missing", async () => {
+  window.history.replaceState(null, "", "/?view=signup");
+  document.body.innerHTML = SHELL_HTML;
+  const { startMajungmul } = await import("@/majungmul/app");
+  startMajungmul();
+  await new Promise((r) => setTimeout(r, 40));
+  expect(document.activeElement).toBe(document.querySelector("#authName"));
+  fireEvent.input(document.querySelector("#authEmail")!, { target: { value: "boss@store.com" } });
+  fireEvent.input(document.querySelector("#authPass")!, { target: { value: "password1" } });
+  fireEvent.input(document.querySelector("#authPass2")!, { target: { value: "password1" } });
+  fireEvent.click(document.querySelector("#authTerms")!);
+  await click("[data-act=doSignup]");
+  expect(document.body.textContent).toContain("이름을 입력해 주세요");
+  expect((document.querySelector("#authName") as HTMLInputElement).value).toBe("");
+  expect((document.querySelector("#authEmail") as HTMLInputElement).value).toBe("boss@store.com");
+  expect((document.querySelector("#authPass") as HTMLInputElement).value).toBe("password1");
+  expect((document.querySelector("#authPass2") as HTMLInputElement).value).toBe("password1");
+  expect((document.querySelector("#authTerms") as HTMLInputElement).checked).toBe(true);
+});
+it("shows a warning when signup is submitted with empty fields", async () => {
+  window.history.replaceState(null, "", "/?view=signup");
+  document.body.innerHTML = SHELL_HTML;
+  const { startMajungmul } = await import("@/majungmul/app");
+  startMajungmul();
+  await new Promise((r) => setTimeout(r, 40));
+  await click("[data-act=doSignup]");
+  expect(document.body.textContent).toContain("이름을 입력해 주세요");
+  expect(document.querySelector(".banner.warn")).not.toBeNull();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(document.activeElement).toBe(document.querySelector("#authName"));
+});
+it("focuses the signup field that matches the warning", async () => {
+  window.history.replaceState(null, "", "/?view=signup");
+  document.body.innerHTML = SHELL_HTML;
+  const { startMajungmul } = await import("@/majungmul/app");
+  startMajungmul();
+  await new Promise((r) => setTimeout(r, 40));
+  fireEvent.input(document.querySelector("#authName")!, { target: { value: "사장님" } });
+  fireEvent.input(document.querySelector("#authEmail")!, { target: { value: "bad-email" } });
+  await click("[data-act=doSignup]");
+  expect(document.body.textContent).toContain("이메일 형식을 확인해 주세요");
+  await new Promise((r) => setTimeout(r, 20));
+  expect(document.activeElement).toBe(document.querySelector("#authEmail"));
+  fireEvent.input(document.querySelector("#authEmail")!, { target: { value: "boss@store.com" } });
+  fireEvent.input(document.querySelector("#authPass")!, { target: { value: "short" } });
+  await click("[data-act=doSignup]");
+  expect(document.body.textContent).toContain("비밀번호는 8자 이상으로 해주세요");
+  await new Promise((r) => setTimeout(r, 20));
+  expect(document.activeElement).toBe(document.querySelector("#authPass"));
+  fireEvent.input(document.querySelector("#authPass")!, { target: { value: "password1" } });
+  fireEvent.input(document.querySelector("#authPass2")!, { target: { value: "password2" } });
+  await click("[data-act=doSignup]");
+  expect(document.body.textContent).toContain("비밀번호 확인이 같지 않아요");
+  await new Promise((r) => setTimeout(r, 20));
+  expect(document.activeElement).toBe(document.querySelector("#authPass2"));
+  fireEvent.input(document.querySelector("#authPass2")!, { target: { value: "password1" } });
+  await click("[data-act=doSignup]");
+  expect(document.body.textContent).toContain("약관에 동의해 주세요");
+  await new Promise((r) => setTimeout(r, 20));
+  expect(document.activeElement).toBe(document.querySelector("#authTerms"));
+});
 it("Preserved #9 #10: notice identifies each photo reason and consent updates only that photo", async () => {
   await boot(
     {

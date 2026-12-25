@@ -75,6 +75,18 @@ type FreeEvent = {
   result: string;
   createdAt: string;
 };
+type RefundQuote = {
+  suggestedAmount: number;
+  remainingLabel: string;
+  formula: string;
+};
+type RefundRecord = {
+  amount: number;
+  reason: string;
+  remainingLabel: string;
+  formula: string;
+  at: string;
+};
 
 const NAV_GROUPS: { id: Section; label: string }[][] = [
   [{ id: "home", label: "메인" }],
@@ -145,6 +157,7 @@ function paymentKindLabel(kind: string) {
   if (kind === "renew") return "정기 결제";
   if (kind === "upgrade") return "요금제 변경";
   if (kind === "topup") return "쇼츠 충전";
+  if (kind === "once") return "1개월 결제";
   return kind;
 }
 function paymentStatusLabel(status: string) {
@@ -215,7 +228,7 @@ function AdminPage() {
   const [loaded, setLoaded] = useState<Section | "">("");
   const [freeIps, setFreeIps] = useState<FreeIp[]>([]);
   const [freeEvents, setFreeEvents] = useState<FreeEvent[]>([]);
-  const [payments, setPayments] = useState<{ id: string; user: string; kind: string; orderName: string; amount: number; status: string; at: string; receiptUrl: string; refundable: boolean }[]>([]);
+  const [payments, setPayments] = useState<{ id: string; user: string; kind: string; orderName: string; amount: number; status: string; at: string; receiptUrl: string; refundable: boolean; canceledAmount?: number }[]>([]);
   const [paymentEditor, setPaymentEditor] = useState(false);
   const [paymentMembers, setPaymentMembers] = useState<Member[]>([]);
   const [paymentServices, setPaymentServices] = useState<Service[]>([]);
@@ -226,6 +239,12 @@ function AdminPage() {
   const paymentMemberQueryRef = useRef("");
   const [refundAmount, setRefundAmount] = useState<Record<string, string>>({});
   const [refundReason, setRefundReason] = useState<Record<string, string>>({});
+  const [refundOpenId, setRefundOpenId] = useState("");
+  const [refundQuote, setRefundQuote] = useState<Record<string, RefundQuote>>({});
+  const [refundQuoteBusy, setRefundQuoteBusy] = useState("");
+  const [refundHistoryId, setRefundHistoryId] = useState("");
+  const [refundHistory, setRefundHistory] = useState<Record<string, RefundRecord[]>>({});
+  const [refundHistoryBusy, setRefundHistoryBusy] = useState("");
   useEffect(() => {
     if (section !== "payments") return;
     void api("/api/admin/payments")
@@ -304,6 +323,34 @@ function AdminPage() {
     };
   }, [gate, section, selectedId, load]);
 
+  function openRefundHistory(paymentId: string) {
+    setError("");
+    setRefundOpenId("");
+    setRefundHistoryId(paymentId);
+    setRefundHistoryBusy(paymentId);
+    void api(`/api/admin/payments?paymentId=${encodeURIComponent(paymentId)}&history=1`)
+      .then((data) => {
+        const records = (data as { refund?: { records?: RefundRecord[] } }).refund?.records || [];
+        setRefundHistory((current) => ({ ...current, [paymentId]: records }));
+      })
+      .catch((reason: Error) => setError(reason.message))
+      .finally(() => setRefundHistoryBusy((current) => (current === paymentId ? "" : current)));
+  }
+  function openRefund(paymentId: string) {
+    setError("");
+    setRefundHistoryId("");
+    setRefundOpenId(paymentId);
+    setRefundQuoteBusy(paymentId);
+    void api(`/api/admin/payments?paymentId=${encodeURIComponent(paymentId)}`)
+      .then((data) => {
+        const quote = (data as { quote?: RefundQuote }).quote;
+        if (!quote) throw new Error("환불 금액을 계산하지 못했어요.");
+        setRefundQuote((current) => ({ ...current, [paymentId]: quote }));
+        setRefundAmount((current) => ({ ...current, [paymentId]: String(quote.suggestedAmount) }));
+      })
+      .catch((reason: Error) => setError(reason.message))
+      .finally(() => setRefundQuoteBusy((current) => (current === paymentId ? "" : current)));
+  }
   function openPaymentRegister(userId = "") {
     setError("");
     void Promise.all([api("/api/admin?section=members"), api("/api/admin?section=settings")])
@@ -729,7 +776,7 @@ function AdminPage() {
               </div>
             </div>
             <p className="muted">요금제 결제와 여기서 등록한 결제가 저장돼요. 등록한 상품은 그 회원의 서비스 권한에 들어가요.</p>
-            <div className="admin-table admin-service-table">
+            <div className="admin-table admin-service-table admin-payments-table">
               <table>
                 <thead>
                   <tr><th>결제일시</th><th>회원</th><th>구분</th><th>상품</th><th>금액</th><th>상태</th><th>영수증</th><th>환불</th></tr>
@@ -745,12 +792,52 @@ function AdminPage() {
                       <td>{paymentStatusLabel(item.status)}</td>
                       <td>{item.receiptUrl ? <a href={item.receiptUrl} target="_blank" rel="noreferrer">영수증</a> : "-"}</td>
                       <td>
-                        {item.refundable && (item.status === "done" || item.status === "partial_canceled") ? (
-                          <div className="row">
-                            <input className="inp" placeholder="금액" value={refundAmount[item.id] || ""} onChange={(event) => setRefundAmount({ ...refundAmount, [item.id]: event.target.value })} />
-                            <input className="inp" placeholder="사유" value={refundReason[item.id] || ""} onChange={(event) => setRefundReason({ ...refundReason, [item.id]: event.target.value })} />
-                            <button className="btn sm" type="button" onClick={() => void api("/api/admin/payments", { method: "POST", body: JSON.stringify({ paymentId: item.id, cancelReason: refundReason[item.id] || "관리자 환불", ...(refundAmount[item.id] ? { cancelAmount: Number(refundAmount[item.id]) } : {}) }) }).then(async () => { setNotice("환불을 요청했어요"); const data = await api("/api/admin/payments"); setPayments((data as { payments: typeof payments }).payments || []); }).catch((reason: Error) => setError(reason.message))}>환불</button>
+                        {refundHistoryId === item.id ? (
+                          <div className="admin-refund">
+                            {refundHistoryBusy === item.id ? <span className="admin-refund-quote">환불 내역을 확인하고 있어요.</span> : null}
+                            {(refundHistory[item.id] || []).map((record, index) => (
+                              <div className="admin-refund-quote" key={`${item.id}-${index}`}>
+                                <b>환불 금액 {record.amount.toLocaleString("ko-KR")}원</b>
+                                <span>환불 사유 {record.reason || "-"}</span>
+                                {record.remainingLabel ? <span>{record.remainingLabel}</span> : null}
+                                {record.formula ? <span>{record.formula}</span> : null}
+                                {record.at ? <span>{when(record.at)}</span> : null}
+                              </div>
+                            ))}
+                            {refundHistoryBusy !== item.id && !(refundHistory[item.id] || []).length ? <span className="admin-refund-quote">저장된 환불 내역이 없어요.</span> : null}
+                            <div className="admin-refund-actions">
+                              <button className="btn sm" type="button" onClick={() => setRefundHistoryId("")}>닫기</button>
+                            </div>
                           </div>
+                        ) : item.refundable && (item.status === "done" || item.status === "partial_canceled") ? (
+                          refundOpenId === item.id ? (
+                            <div className="admin-refund">
+                              <div className="admin-refund-main">
+                                <input className="inp" inputMode="numeric" placeholder="환불 금액" value={refundAmount[item.id] || ""} onChange={(event) => setRefundAmount({ ...refundAmount, [item.id]: event.target.value })} />
+                                <div className="admin-refund-quote">
+                                  {refundQuoteBusy === item.id ? <span>남은 개수를 확인하고 있어요.</span> : null}
+                                  {refundQuote[item.id] ? (
+                                    <>
+                                      <b>{refundQuote[item.id].remainingLabel}</b>
+                                      <span>{refundQuote[item.id].formula}</span>
+                                    </>
+                                  ) : null}
+                                </div>
+                              </div>
+                              <input className="inp" placeholder="환불 사유" value={refundReason[item.id] || ""} onChange={(event) => setRefundReason({ ...refundReason, [item.id]: event.target.value })} />
+                              <div className="admin-refund-actions">
+                                <button className="btn sm" type="button" onClick={() => setRefundOpenId("")}>닫기</button>
+                                <button className="btn dark sm" type="button" disabled={refundQuoteBusy === item.id || !Number.isInteger(Number(refundAmount[item.id])) || Number(refundAmount[item.id]) <= 0} onClick={() => void api("/api/admin/payments", { method: "POST", body: JSON.stringify({ paymentId: item.id, cancelReason: refundReason[item.id] || "관리자 환불", cancelAmount: Number(refundAmount[item.id]) }) }).then(async () => { setNotice("환불을 요청했어요"); setRefundOpenId(""); const data = await api("/api/admin/payments"); setPayments((data as { payments: typeof payments }).payments || []); }).catch((reason: Error) => setError(reason.message))}>환불 처리</button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="admin-refund-actions">
+                              {item.status === "partial_canceled" ? <button className="btn sm admin-refund-open" type="button" onClick={() => openRefundHistory(item.id)}>환불 내역</button> : null}
+                              <button className="btn sm admin-refund-open" type="button" onClick={() => openRefund(item.id)}>환불하기</button>
+                            </div>
+                          )
+                        ) : item.refundable && item.status === "canceled" ? (
+                          <button className="btn sm admin-refund-open" type="button" onClick={() => openRefundHistory(item.id)}>환불 내역</button>
                         ) : "-"}
                       </td>
                     </tr>
